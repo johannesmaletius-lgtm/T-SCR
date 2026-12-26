@@ -20,8 +20,9 @@ describe('shifts', () => {
       const on = skaterById(m, ME).onIce;
       if (!on) sat = true;
       if (sat && on) returned = true;
-      expect(myIce(m)).toHaveLength(3);
-      expect(new Set(myIce(m).map((s) => s.role)).size).toBe(3);
+      const full = m.teams[0].box ? 2 : 3;
+      expect(myIce(m)).toHaveLength(full);
+      expect(new Set(myIce(m).map((s) => s.role)).size).toBe(full);
     }
     expect([sat, returned]).toEqual([true, true]);
     expect(eventsOf(m, 'shiftEnd').some((e) => e.actor === ME && e.seconds! > 10)).toBe(true);

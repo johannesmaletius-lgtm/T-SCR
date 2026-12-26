@@ -3,11 +3,12 @@ import { think } from './ai';
 import { updateGoalies } from './goalie';
 import { moveSkater, separateSkaters } from './movement';
 import { contestPuck, movePuck } from './possession';
+import { endPenalty, penalise, updatePenalties } from './penalties';
 import { createRng } from './rng';
 import { createRoster, defaultSquads } from './roster';
 import { callChange, updateShifts } from './shifts';
 import { DT, PLAYER_ID, active, activeSkaters, attackDir, emit, skaterById } from './state';
-import { nearestDot, setupFaceoff, whistle } from './stoppage';
+import { faceoffTaker, nearestDot, setupFaceoff, whistle } from './stoppage';
 import { idleCommand, type Command, type MatchState, type PlayerChoice, type Skater, type Squad, type TeamId } from './types';
 import { dist, length } from './vec';
 
@@ -39,8 +40,9 @@ export function createMatch(config: MatchConfig): MatchState {
     events: [],
     controlledId: first.id,
     chain: [],
-    teams: [{ line: 0, shiftTime: 0 }, { line: 0, shiftTime: 0 }],
+    teams: [{ line: 0, shiftTime: 0, box: null }, { line: 0, shiftTime: 0, box: null }],
     deadTime: 0,
+    foul: null,
   };
   setupFaceoff(state, { x: 0, z: 0 });
   for (const s of state.skaters) if (s.onIce) emit(state, 'shiftStart', s.team, { actor: s.id });
@@ -88,7 +90,7 @@ export function step(state: MatchState, command: Command) {
 }
 
 function dropPuck(state: MatchState, command: Command) {
-  const centers = ([0, 1] as TeamId[]).map((t) => activeSkaters(state, t).find((s) => s.role === 'C'));
+  const centers = ([0, 1] as TeamId[]).map((t) => faceoffTaker(state, t));
   const mine = !state.config.autoplay && centers[0]?.id === state.controlledId;
   const humanFirst = mine && (command.pass || command.shoot);
   state.timer -= DT;
@@ -141,6 +143,7 @@ function play(state: MatchState, command: Command) {
     commands.set(s, human ? command : think(state, s));
   }
   for (const [s, c] of commands) act(state, s, c);
+  if (penalise(state)) return;
   for (const [s, c] of commands) moveSkater(state, s, c);
   if (updateGoalies(state)) return;
   separateSkaters(state);
@@ -150,6 +153,7 @@ function play(state: MatchState, command: Command) {
   contestPuck(state);
 
   updateShifts(state);
+  updatePenalties(state);
   state.time += DT;
   state.clock -= DT;
   if (state.clock <= 0) return endPeriod(state);
@@ -173,6 +177,9 @@ function goal(state: MatchState, team: TeamId) {
     assists,
     onIce: active(state).filter((s) => s.role !== 'G').map((s) => s.id),
   });
+  // A power-play goal brings the short side back to full strength.
+  const other: TeamId = team === 0 ? 1 : 0;
+  if (state.teams[other].box && !state.teams[team].box) endPenalty(state, other);
   state.puck.owner = null;
   state.puck.shooter = null;
   state.puck.passFrom = null;

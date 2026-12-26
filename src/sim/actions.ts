@@ -1,4 +1,5 @@
 import { DT, activeSkaters, attackDir, emit } from './state';
+import { foulOf } from './penalties';
 import { GOAL } from './rink';
 import type { Command, MatchState, Skater } from './types';
 import { angleOf, clamp, dist, fromAngle, length, normalize, sub, type Vec } from './vec';
@@ -96,6 +97,8 @@ export function check(state: MatchState, s: Skater) {
   }
   if (!target) return;
   const onCarrier = state.puck.owner === target.id;
+  const reason = foulOf(state, s, target, onCarrier);
+  if (reason) state.foul = { actor: s.id, target: target.id, reason, z: s.pos.z };
   target.stun = 0.8;
   target.charge = -1;
   target.vel = { x: f.x * 5, z: f.z * 5 };

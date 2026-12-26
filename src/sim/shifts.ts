@@ -38,7 +38,7 @@ function swap(state: MatchState, out: Skater) {
   emit(state, 'shiftStart', next.team, { actor: next.id });
 }
 
-function shiftStart(state: MatchState, id: string): number {
+export function shiftStart(state: MatchState, id: string): number {
   for (let i = state.events.length - 1; i >= 0; i--) {
     const e = state.events[i];
     if (e.type === 'shiftStart' && e.actor === id) return e.time;

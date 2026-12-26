@@ -9,6 +9,12 @@ const DOTS: Vec[] = [
   ...[-20, -5.5, 5.5, 20].flatMap((x) => [{ x, z: -7 }, { x, z: 7 }]),
 ];
 
+/** The centre, or whoever is left while the centre sits in the box. */
+export const faceoffTaker = (state: MatchState, team: TeamId): Skater | undefined => {
+  const mine = activeSkaters(state, team);
+  return mine.find((s) => s.role === 'C') ?? mine.find((s) => s.role === 'W') ?? mine[0];
+};
+
 export const nearestDot = (p: Vec): Vec =>
   DOTS.reduce((a, b) => (Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a));
 
@@ -36,8 +42,9 @@ export function setupFaceoff(state: MatchState, spot: Vec) {
   for (const team of [0, 1] as TeamId[]) {
     const dir = attackDir(state, team);
     const facing = dir > 0 ? 0 : Math.PI;
+    const taker = faceoffTaker(state, team);
     for (const s of activeSkaters(state, team)) {
-      if (s.role === 'C') stand(s, spot.x - dir * 0.85, spot.z, facing);
+      if (s === taker) stand(s, spot.x - dir * 0.85, spot.z, facing);
       else if (s.role === 'W') stand(s, spot.x - dir * 1.2, spot.z + wing * 4.5, facing);
       else stand(s, spot.x - dir * 5.5, spot.z - wing * 2.5, facing);
     }

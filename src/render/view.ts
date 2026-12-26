@@ -1,0 +1,136 @@
+import * as THREE from 'three';
+import type { MatchState } from '../sim/types';
+import { clamp, type Vec } from '../sim/vec';
+import { createPlayer, type PlayerModel } from './playerMesh';
+import { createRink } from './rinkMesh';
+
+export interface ViewOptions {
+  attract: boolean; // slow drifting camera behind the menu
+  puckHalo: boolean;
+}
+
+export class View {
+  private renderer = new THREE.WebGLRenderer({ antialias: true });
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(36, 1, 0.5, 300);
+  private players = new Map<string, PlayerModel>();
+  private previous = new Map<string, { x: number; z: number; facing: number }>();
+  private puckPrevious: Vec = { x: 0, z: 0 };
+  private puck = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.07, 16), new THREE.MeshBasicMaterial({ color: 0x0a0c10 }));
+  private halo = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.34, 32), new THREE.MeshBasicMaterial({ color: 0x174d9c, transparent: true, opacity: 0.55 }));
+  private marker = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.9, 40), new THREE.MeshBasicMaterial({ color: 0x3d8bff }));
+  private sun = new THREE.DirectionalLight(0xffffff, 1.5);
+  private focus = new THREE.Vector2();
+  private time = 0;
+
+  constructor(private container: HTMLElement) {
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    container.appendChild(this.renderer.domElement);
+    this.scene.background = new THREE.Color(0x06101f);
+    this.scene.fog = new THREE.Fog(0x06101f, 70, 160);
+    this.scene.add(new THREE.HemisphereLight(0xdfeaff, 0x20304a, 1.25));
+    this.sun.position.set(-14, 30, 12);
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const c = this.sun.shadow.camera;
+    Object.assign(c, { left: -34, right: 34, top: 20, bottom: -20, near: 1, far: 80 });
+    this.scene.add(this.sun);
+    this.halo.rotation.x = this.marker.rotation.x = -Math.PI / 2;
+    this.scene.add(createRink(), this.puck, this.halo, this.marker);
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  setQuality(high: boolean) {
+    this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : 1);
+    this.renderer.shadowMap.enabled = high;
+    this.sun.castShadow = high;
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.needsUpdate = true;
+    });
+    this.resize();
+  }
+
+  resize() {
+    const { clientWidth: w, clientHeight: h } = this.container;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  setMatch(state: MatchState) {
+    for (const model of this.players.values()) this.scene.remove(model.group);
+    this.players.clear();
+    for (const s of state.skaters) {
+      const model = createPlayer(s.team, s);
+      this.players.set(s.id, model);
+      this.scene.add(model.group);
+    }
+    this.snapshot(state);
+  }
+
+  /** Call before every simulation tick so rendering can interpolate. */
+  snapshot(state: MatchState) {
+    for (const s of state.skaters) this.previous.set(s.id, { x: s.pos.x, z: s.pos.z, facing: s.facing });
+    this.puckPrevious = { ...state.puck.pos };
+  }
+
+  render(state: MatchState, alpha: number, dt: number, options: ViewOptions) {
+    this.time += dt;
+    const mix = (a: number, b: number) => (Math.abs(b - a) > 2 ? b : a + (b - a) * alpha);
+    const playerMode = state.config.mode === 'player';
+
+    for (const s of state.skaters) {
+      const model = this.players.get(s.id)!;
+      model.group.visible = s.onIce;
+      if (!s.onIce) continue;
+      const p = this.previous.get(s.id)!;
+      const turn = Math.atan2(Math.sin(s.facing - p.facing), Math.cos(s.facing - p.facing));
+      model.group.position.set(mix(p.x, s.pos.x), 0, mix(p.z, s.pos.z));
+      model.group.rotation.y = Math.PI / 2 - (p.facing + turn * alpha);
+      model.pose(s);
+    }
+
+    const px = mix(this.puckPrevious.x, state.puck.pos.x);
+    const pz = mix(this.puckPrevious.z, state.puck.pos.z);
+    this.puck.position.set(px, 0.045, pz);
+    this.halo.position.set(px, 0.012, pz);
+    this.halo.visible = options.puckHalo;
+
+    const me = this.players.get(state.controlledId);
+    const meOnIce = !!me?.group.visible && !options.attract;
+    this.marker.visible = meOnIce;
+    if (meOnIce) this.marker.position.set(me!.group.position.x, 0.011, me!.group.position.z);
+
+    const weight = meOnIce && playerMode ? 0.35 : 0;
+    const x = clamp(px * (1 - weight) + (me?.group.position.x ?? 0) * weight, -19, 19);
+    const z = clamp(pz * 0.3, -3.5, 3.5);
+    const k = 1 - Math.exp(-dt * 3.5);
+    this.focus.x += (x - this.focus.x) * k;
+    this.focus.y += (z - this.focus.y) * k;
+
+    const zoom = Math.max(1, Math.pow(1.6 / this.camera.aspect, 0.75));
+    if (options.attract) {
+      const drift = Math.sin(this.time * 0.06);
+      this.camera.position.set(drift * 14, 24 * zoom, 34 * zoom);
+      this.camera.lookAt(drift * 5, 0, -1);
+    } else {
+      this.camera.position.set(this.focus.x, 17 * zoom, this.focus.y + 21 * zoom);
+      this.camera.lookAt(this.focus.x, 0, this.focus.y - 0.5);
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Screen position in CSS pixels of a point above the ice. */
+  project(p: Vec, height: number) {
+    const v = new THREE.Vector3(p.x, height, p.z).project(this.camera);
+    return { x: (v.x * 0.5 + 0.5) * this.container.clientWidth, y: (0.5 - v.y * 0.5) * this.container.clientHeight };
+  }
+
+  skaterPosition(id: string): Vec | null {
+    const model = this.players.get(id);
+    return model?.group.visible ? { x: model.group.position.x, z: model.group.position.z } : null;
+  }
+}
+

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coachFeedback, grades, playerStats } from '../src/sim/report';
+import { coachFeedback, firstShiftTask, grades, playerStats } from '../src/sim/report';
 import type { EventType, MatchEvent } from '../src/sim/types';
 
 const ME = 'h-christopher';
@@ -62,5 +62,12 @@ describe('post-match report', () => {
   it('does not praise a player who never had the puck', () => {
     const text = coachFeedback(playerStats([], ME)).join(' ');
     expect(text).not.toMatch(/stark|gut gemacht|sehr gut/i);
+  });
+});
+
+describe("Carsten's first task", () => {
+  it('ticks off a completed pass, the way back to the bench and a clean shift', () => {
+    expect(firstShiftTask([], ME)).toEqual({ pass: false, bench: false, clean: true });
+    expect(firstShiftTask(events, ME)).toEqual({ pass: true, bench: true, clean: false });
   });
 });

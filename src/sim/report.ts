@@ -82,3 +82,11 @@ export function coachFeedback(s: PlayerStats): string[] {
   if (s.longShifts) lines.push(`Dein längster Wechsel ging ${s.longestShift} Sekunden. Nach 40 gehst du runter.`);
   return lines;
 }
+
+export function firstShiftTask(events: MatchEvent[], id: string) {
+  return {
+    pass: events.some((e) => e.type === 'passComplete' && e.actor === id),
+    bench: events.some((e) => e.type === 'shiftEnd' && e.actor === id),
+    clean: !events.some((e) => e.type === 'check' && e.actor === id && e.onCarrier === false),
+  };
+}

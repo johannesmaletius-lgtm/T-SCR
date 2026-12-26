@@ -1,4 +1,4 @@
-import { DT, emit, skaterById, PLAYER_ID } from './state';
+import { DT, PLAYER_ID, attackDir, emit, skaterById } from './state';
 import type { MatchState, Skater, TeamId } from './types';
 import { dist, type Vec } from './vec';
 
@@ -56,9 +56,8 @@ export function updateShifts(state: MatchState) {
     info.shiftTime += DT;
     // Change when it is safe: the puck is ours or deep in the other end.
     const carrier = state.puck.owner ? skaterById(state, state.puck.owner) : null;
-    const deep = state.puck.pos.x * ((state.period % 2 === 1) === (team === 0) ? 1 : -1) > 7;
-    const safe = carrier ? carrier.team === team && state.puck.pos.x !== 0 : deep;
-    if (info.shiftTime > SHIFT && (safe || deep || info.shiftTime > SHIFT + 15)) callChange(state, team);
+    const deep = state.puck.pos.x * attackDir(state, team) > 7;
+    if (info.shiftTime > SHIFT && (carrier?.team === team || deep || info.shiftTime > SHIFT + 15)) callChange(state, team);
 
     for (const s of onTheIce(state, team)) {
       if (s.leaving < 0) continue;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseCut, goalAngle, goalShot } from '../src/render/director';
+import { ENTRANCE, chooseCut, crowdLevel, entranceShot, finalShot, goalAngle, goalShot, houseLights, replayShot } from '../src/render/director';
 import { scrape } from '../src/render/iceEffects';
 import { isInsideRink } from '../src/sim/rink';
 import { newMatch, stepFor } from './helpers';
@@ -58,5 +58,31 @@ describe('snow', () => {
     const turn = scrape({ anim: 'turnLeft', vel: { x: 5.99, z: 0.15 } }, vel);
     expect(stop).toBeGreaterThan(turn);
     expect(turn).toBeGreaterThan(0);
+  });
+});
+
+describe('staged shots', () => {
+  it('keeps the low cameras on the ice', () => {
+    for (const at of [{ x: 27, z: 11 }, { x: -28, z: -13 }, { x: 0, z: 14 }, { x: 0, z: 0 }]) {
+      for (let t = 0; t <= 5; t += 0.5) expect(isInsideRink(finalShot(at, t).eye, 0.5)).toBe(true);
+    }
+    for (let t = 0; t < 7; t += 0.5) expect(isInsideRink(replayShot(1, { x: 20, z: 0 }, t).eye, 0.5)).toBe(true);
+    expect(isInsideRink(entranceShot(ENTRANCE).eye, 0.5)).toBe(true);
+  });
+
+  it('turns the lights up for the faceoff', () => {
+    expect(houseLights(0)).toBeLessThan(0.5);
+    expect(houseLights(ENTRANCE)).toBe(1);
+  });
+
+  it('is loudest for our goals and silent at theirs', () => {
+    const goal = (team: 0 | 1) => {
+      const m = newMatch();
+      m.phase = 'goal';
+      m.events.push({ id: 99, time: 0, period: 1, type: 'goal', team, pos: { x: 0, z: 0 } });
+      return crowdLevel(m);
+    };
+    expect(goal(0)).toBe(1);
+    expect(goal(1)).toBeLessThan(crowdLevel(newMatch()));
   });
 });

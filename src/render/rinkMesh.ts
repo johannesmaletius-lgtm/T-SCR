@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GOAL, RINK } from '../sim/rink';
 
-// Functional grey-box rink: only what the game needs to be readable.
+// Ice, lines, boards, glass, goals and benches. The hall around it is in arena.ts.
 
 function roundedRect<T extends THREE.Path>(path: T, hl: number, hw: number, r: number): T {
   path.moveTo(-hl + r, -hw);
@@ -23,7 +23,7 @@ const flat = (mesh: THREE.Mesh, y: number) => {
 };
 
 const paint = (color: number, opacity = 1) =>
-  new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
+  new THREE.MeshLambertMaterial({ color, transparent: opacity < 1, opacity, emissive: color, emissiveIntensity: 0.12 });
 
 function wall(height: number, thickness: number, grow: number, material: THREE.Material, y: number) {
   const shape = roundedRect(new THREE.Shape(), RINK.halfLength + grow + thickness, RINK.halfWidth + grow + thickness, RINK.corner + grow + thickness);
@@ -112,13 +112,100 @@ function goal(end: 1 | -1) {
   return group;
 }
 
+/** Freshly resurfaced ice: faint swirls, old scratches and the soft reflection of the lamps. */
+function iceTexture() {
+  const c = document.createElement('canvas');
+  c.width = 2048;
+  c.height = 1024;
+  const g = c.getContext('2d')!;
+  const at = (x: number, z: number): [number, number] => [(x / RINK.halfLength + 1) * 1024, (z / RINK.halfWidth + 1) * 512];
+  g.fillStyle = '#dfe9f4';
+  g.fillRect(0, 0, 2048, 1024);
+  for (let x = -24; x <= 24; x += 8) {
+    for (const z of [-10, 0, 10]) {
+      const [px, pz] = at(x + (z === 0 ? 4 : 0), z * 0.9);
+      const pool = g.createRadialGradient(px, pz, 10, px, pz, 190);
+      pool.addColorStop(0, 'rgba(255,255,255,0.75)');
+      pool.addColorStop(0.35, 'rgba(255,255,255,0.28)');
+      pool.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = pool;
+      g.fillRect(px - 190, pz - 190, 380, 380);
+    }
+  }
+  // Fixed pattern, so the ice looks the same on every visit.
+  let seed = 7;
+  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 900; i++) {
+    const [x, z] = [next() * 2048, next() * 1024];
+    const r = 20 + next() * 130;
+    const from = next() * Math.PI * 2;
+    g.strokeStyle = next() < 0.5 ? `rgba(255,255,255,${0.15 + next() * 0.3})` : `rgba(120,150,190,${0.05 + next() * 0.13})`;
+    g.lineWidth = 0.6 + next();
+    g.beginPath();
+    g.arc(x, z, r, from, from + 0.2 + next() * 0.7);
+    g.stroke();
+  }
+  g.save();
+  g.translate(...at(0, 0));
+  g.scale(1, 1);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '800 150px "Barlow Condensed", sans-serif';
+  g.fillStyle = 'rgba(23,77,156,0.2)';
+  g.fillText('SCR', 0, 8);
+  g.restore();
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  // Shape coordinates are meters; the texture covers the whole sheet.
+  map.repeat.set(1 / (RINK.halfLength * 2), 1 / (RINK.halfWidth * 2));
+  map.offset.set(0.5, 0.5);
+  return map;
+}
+
+/** Plain lettering on the far boards. No sponsors. */
+function lettering(text: string, x: number, width: number) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#174d9c';
+  g.font = '800 104px "Barlow Condensed", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.letterSpacing = '10px';
+  g.fillText(text, 512, 70);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 8), new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false }));
+  mesh.position.set(x, 0.6, -RINK.halfWidth + 0.02);
+  return mesh;
+}
+
+/** Glass posts on the far side and round the ends. */
+function posts() {
+  const spots: [number, number][] = [];
+  const limit = RINK.halfLength - RINK.corner;
+  for (let x = -limit; x <= limit + 0.1; x += (limit * 2) / 16) spots.push([x, -RINK.halfWidth - 0.08]);
+  for (const end of [-1, 1]) {
+    for (let a = 1; a <= 5; a++) {
+      const t = (a / 6) * (Math.PI / 2);
+      for (const side of [-1, 1]) spots.push([end * (limit + Math.sin(t) * (RINK.corner + 0.08)), side * (RINK.halfWidth - RINK.corner + Math.cos(t) * (RINK.corner + 0.08))]);
+    }
+    for (let z = -6; z <= 6; z += 3) spots.push([end * (RINK.halfLength + 0.08), z]);
+  }
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 1.15, 0.05), new THREE.MeshLambertMaterial({ color: 0x8fa3b8 }), spots.length);
+  spots.forEach(([x, z], i) => mesh.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 1.7, z)));
+  return mesh;
+}
+
 export function createRink(): THREE.Group {
   const rink = new THREE.Group();
 
   const ice = flat(
     new THREE.Mesh(
       new THREE.ShapeGeometry(roundedRect(new THREE.Shape(), RINK.halfLength, RINK.halfWidth, RINK.corner), 24),
-      new THREE.MeshStandardMaterial({ color: 0xe6eef7, roughness: 0.55, metalness: 0 }),
+      new THREE.MeshStandardMaterial({ map: iceTexture(), roughness: 0.42, metalness: 0 }),
     ),
     0,
   );
@@ -126,7 +213,9 @@ export function createRink(): THREE.Group {
   rink.add(ice);
   lines(rink);
 
-  rink.add(wall(1.05, 0.14, 0, new THREE.MeshStandardMaterial({ color: 0xd6dee9, roughness: 0.6 }), 0));
+  rink.add(wall(1.05, 0.14, 0, new THREE.MeshStandardMaterial({ color: 0xe3e9f1, roughness: 0.6 }), 0));
+  rink.add(wall(0.2, 0.15, -0.015, new THREE.MeshLambertMaterial({ color: 0x8fa3b8 }), 0));
+  rink.add(lettering('SC RIESSERSEE', -15.5, 8), lettering('GARMISCH', 0, 8), lettering('SC RIESSERSEE', 15.5, 8), posts());
   rink.add(wall(0.09, 0.18, -0.02, new THREE.MeshStandardMaterial({ color: 0x174d9c }), 1.05));
 
   // Glass only on the far side and the ends, so nothing sits between camera and puck.
@@ -147,7 +236,20 @@ export function createRink(): THREE.Group {
     rink.add(marker);
   }
 
-  const floor = flat(new THREE.Mesh(new THREE.PlaneGeometry(400, 400), paint(0x06101f)), -0.05);
+  // Players' benches behind the far boards, penalty boxes across the ice.
+  const bench = new THREE.MeshLambertMaterial({ color: 0x5b4231 });
+  for (const x of [-6, 6]) {
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(8, 0.1, 0.4), bench);
+    seat.position.set(x, 0.62, -RINK.halfWidth - 1.5);
+    rink.add(seat);
+  }
+  for (const [x, color] of [[-4, 0x174d9c], [4, 0x6b7280]] as const) {
+    const mark = flat(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.3), paint(color, 0.45)), 0.007);
+    mark.position.set(x, 0.007, RINK.halfWidth - 0.3);
+    rink.add(mark);
+  }
+
+  const floor = flat(new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: 0x1c2432 })), -0.05);
   rink.add(floor);
   return rink;
 }

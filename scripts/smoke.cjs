@@ -34,11 +34,11 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   const wholeMatch = (async () => {
     const fast = await browser.newPage({ viewport: { width: 192, height: 108 } });
     fast.on('pageerror', (e) => errors.push(e.message));
-    await fast.addInitScript(() => localStorage.setItem('t-scr.settings.v1', JSON.stringify({ minutes: 1, highQuality: false })));
+    await fast.addInitScript(() => localStorage.setItem('t-scr.settings.v1', JSON.stringify({ pace: 1, highQuality: false })));
     // Software rendering is the slow part, so nothing is drawn while the match is wound forward.
     await fast.addInitScript(() => {
       window.skipDrawing = true;
-      for (const name of ['drawElements', 'drawArrays']) {
+      for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
         const draw = WebGL2RenderingContext.prototype[name];
         WebGL2RenderingContext.prototype[name] = function (...args) {
           if (!window.skipDrawing) draw.apply(this, args);
@@ -47,16 +47,22 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     });
     await fast.clock.install();
     await fast.goto(game);
-    for (const action of ['career', 'create', 'hub', 'play', 'start']) await fast.click(`[data-action="${action}"]`);
+    for (const action of ['career', 'create', 'hub', 'play', 'decide', 'brief', 'start']) await fast.click(`[data-action="${action}"]`);
     let finished = false;
+    let pauses = 0;
     for (let i = 0; i < 60 && !finished; i++) {
       await fast.clock.runFor(8000);
+      if (await fast.$('.score-line')) {
+        pauses++;
+        await fast.click('[data-action="resume"]');
+      }
       finished = (await fast.$('.grades')) !== null;
     }
     await fast.evaluate(() => (window.skipDrawing = false));
     await fast.setViewportSize({ width: 1280, height: 720 });
     await fast.clock.runFor(100);
     await fast.screenshot({ path: path.join(out, '7-final.png') });
+    expect(pauses >= 2, 'intermissions');
     if (finished) {
       await fast.click('[data-action="hub"]');
       if (!(await fast.textContent('#screen')).includes('Spieltag 2 von 4')) errors.push('smoke: result not booked');
@@ -127,8 +133,18 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
 
   // First career match, left in the middle: it can only be settled, not replayed.
   await click('play');
+  await shot('s1-scene');
+  await click('decide');
+  await shot('s2-after');
+  await click('brief');
+  await shot('s3-brief');
   await click('start');
+  await page.waitForTimeout(1500);
+  await shot('3-entrance');
+  expect(await page.$('.is-staged'), 'entrance');
+  await page.keyboard.press('Enter');
   await page.waitForTimeout(3000);
+  expect(!(await page.$('.is-staged')), 'entrance can be skipped');
   await shot('3-match');
   expect((await page.evaluate(() => window.sounds)) > 1, 'match sounds');
   await page.reload();
@@ -138,12 +154,35 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   await click('settle');
   expect((await text()).includes('Spieltag 2 von 4'), 'settled matchday');
 
+  // The rest of the season by simulation: every scene, the playoffs, the ending and the review.
+  for (let day = 2; day <= 6; day++) {
+    await click('play');
+    expect(await page.$('.paths'), `scene before match ${day}`);
+    await page.click(`.paths button:nth-child(${1 + (day % 2)})`);
+    await click('brief');
+    await click('start');
+    await page.waitForTimeout(400);
+    await page.reload();
+    await click('career');
+    await click('settle');
+  }
+  expect((await text()).includes('Saisonende'), 'ending');
+  await shot('s4-ending');
+  await click('review');
+  expect((await text()).includes('Deine Saison'), 'review');
+  await shot('s5-review');
+  await click('table');
+  await shot('s6-table');
+
   // Phone-sized touch layout
   const phone = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   phone.on('pageerror', (e) => errors.push(e.message));
   await phone.goto(game);
   await phone.click('[data-action="quick"]');
+  await phone.waitForTimeout(1500);
+  await phone.touchscreen.tap(400, 200);
   await phone.waitForTimeout(3000);
+  if (await phone.$('.is-staged')) errors.push('smoke: tap does not skip');
   await phone.screenshot({ path: path.join(out, '6-touch.png') });
   await phone.close();
 

@@ -7,6 +7,12 @@ export class Sound {
   private out!: GainNode;
   private crowd!: GainNode;
   private noise!: AudioBuffer;
+  private edges!: GainNode;
+  private music!: GainNode;
+  private nextClap = 0;
+  private nextChord = 0;
+  private chord = 0;
+  private playing = false;
 
   /** Browsers only start audio after a click or key press. */
   unlock() {
@@ -36,11 +42,73 @@ export class Sound {
     this.crowd.gain.value = 0;
     source.connect(filter).connect(this.crowd).connect(this.out);
     source.start();
+
+    // Blades on ice: the same noise, much brighter, as loud as the controlled skater is fast.
+    const ice = ctx.createBufferSource();
+    ice.buffer = this.noise;
+    ice.loop = true;
+    const hiss = ctx.createBiquadFilter();
+    hiss.type = 'bandpass';
+    hiss.frequency.value = 3800;
+    hiss.Q.value = 0.9;
+    this.edges = ctx.createGain();
+    this.edges.gain.value = 0;
+    ice.connect(hiss).connect(this.edges).connect(this.out);
+    ice.start(0, 0.7);
+
+    this.music = ctx.createGain();
+    this.music.gain.value = 0;
+    this.music.connect(this.out);
   }
 
-  /** The murmur is only there while a match is on screen. */
+  /** Called every frame while a match is on screen. `mood` 0..1, `skating` 0..1. */
+  follow(mood: number, skating: number) {
+    if (!this.ctx || !this.playing) return;
+    const t = this.ctx.currentTime;
+    const on = this.enabled ? 1 : 0;
+    this.crowd.gain.setTargetAtTime(on * (0.05 + mood * 0.17), t, mood > 0.5 ? 0.15 : 0.8);
+    this.edges.gain.setTargetAtTime(on * skating * 0.035, t, 0.08);
+    // Two slow claps, three quick ones: the hall carries a good attack.
+    if (this.enabled && mood > 0.3 && t > this.nextClap) {
+      const beat = 0.3;
+      for (const at of [0, 2, 4, 5, 6]) this.clap(t + 0.05 + at * beat, Math.min(0.16, mood * 0.2));
+      this.nextClap = t + beat * 8;
+    }
+  }
+
+  /** Quiet chords under the story. */
+  score(on: boolean) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.music.gain.setTargetAtTime(on && this.enabled ? 0.5 : 0, t, on ? 1.2 : 0.5);
+    if (!on || !this.enabled || t < this.nextChord) return;
+    const chords = [[110, 164.81, 261.63], [87.31, 174.61, 220], [130.81, 196, 329.63], [98, 146.83, 246.94]];
+    for (const frequency of chords[this.chord++ % chords.length]) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = frequency;
+      osc.detune.value = (Math.random() - 0.5) * 8;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.07, t + 2.2);
+      gain.gain.linearRampToValueAtTime(0.0001, t + 7.5);
+      osc.connect(gain).connect(this.music);
+      osc.start(t);
+      osc.stop(t + 7.6);
+    }
+    this.nextChord = t + 5.6;
+  }
+
+  private clap(t: number, level: number) {
+    for (let i = 0; i < 3; i++) this.burst(t + Math.random() * 0.035, 1300 + Math.random() * 700, 0.07, level);
+  }
+
+  /** Murmur and blades are only there while a match is on screen. */
   setCrowd(on: boolean) {
-    if (this.ctx) this.crowd.gain.setTargetAtTime(on && this.enabled ? 0.05 : 0, this.ctx.currentTime, 0.4);
+    this.playing = on;
+    if (!this.ctx || on) return;
+    this.crowd.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4);
+    this.edges.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
   }
 
   play(cue: Cue) {
@@ -57,6 +125,12 @@ export class Sound {
       case 'hit':
         this.tone(t, 85, 0.18, 0.7, 'sine');
         return this.burst(t, 240, 0.14, 0.6);
+      case 'boards':
+        this.tone(t, 120, 0.1, 0.35, 'triangle');
+        return this.burst(t, 700, 0.12, 0.5);
+      case 'post':
+        this.tone(t, 1480, 0.5, 0.2, 'sine');
+        return this.tone(t, 2230, 0.35, 0.12, 'sine');
       case 'whistle':
         this.tone(t, 2900, 0.35, 0.12, 'square');
         return this.tone(t, 3050, 0.35, 0.12, 'square');

@@ -25,13 +25,13 @@ export const CLUBS: Club[] = [
     kit: { jersey: 0x1d5cba, trim: 0xf5f8fc, dark: 0x092b58 }, motto: '', scouting: '', players: [],
   },
   {
-    id: 'NOR', name: 'Nordtal', skills: skills(57, 57, 56, 63), goalie: 60, tactic: 'balanced', style: { check: 2.2, shoot: 1, pass: 0.8 },
+    id: 'NOR', name: 'Nordtal', skills: skills(54, 55, 54, 58), goalie: 58, tactic: 'balanced', style: { check: 1.9, shoot: 1, pass: 0.8 },
     kit: { jersey: 0x3f5a4c, trim: 0xf2efe8, dark: 0x18231d }, motto: 'Hart am Mann',
     scouting: 'Die fahren jeden Check zu Ende. Gib die Scheibe ab, bevor sie da sind.',
     players: ['A. Nordkamm', 'P. Schrofner', 'D. Wildbacher', 'S. Eisgruber', 'K. Talheim', 'R. Moorhuber', 'V. Steinach'],
   },
   {
-    id: 'TAL', name: 'Talheim', skills: skills(54, 55, 57, 60), goalie: 66, tactic: 'defensive', style: { check: 0.9, shoot: 0.8, pass: 1 },
+    id: 'TAL', name: 'Talheim', skills: skills(60, 62, 62, 64), goalie: 67, tactic: 'defensive', style: { check: 1, shoot: 1, pass: 1 },
     kit: { jersey: 0x4a515e, trim: 0xf2efe8, dark: 0x1b1f27 }, motto: 'Dicht hinten',
     scouting: 'Die warten an der Mittellinie auf deinen Fehler. Und ihr Torwart ist der beste der Liga.',
     players: ['B. Ahornleitner', 'C. Rieder', 'E. Gschwend', 'F. Hollerbach', 'G. Kitzsteiner', 'H. Lechtaler', 'I. Murnauer'],

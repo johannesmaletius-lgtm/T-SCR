@@ -1,4 +1,5 @@
 import { ACTIONS, ACTION_LABELS, type Action } from '../input/bindings';
+import type { Task } from '../career/objectives';
 import { coachFeedback, grades, playerStats } from '../sim/report';
 import { PLAYER_ID } from '../sim/state';
 import type { MatchState } from '../sim/types';
@@ -7,17 +8,17 @@ import type { Settings } from './settings';
 
 export const title = () => `
 <div class="screen arena">
-  <p class="meta">Inoffizieller privater Prototyp · Platzhalter-Grafik</p>
+  <p class="meta">Inoffizielles privates Projekt</p>
   <div class="stack">
     <h1>T-SCR</h1>
     <div class="menu">
-      ${entry('career', 'Mein Weg', 'Du bist Christopher.<br>Nur ihn steuerst du.')}
+      ${entry('career', 'Mein Weg', 'Eine Saison als Christopher.<br>Rund eine Stunde.')}
       ${entry('manager', 'Manager', 'Aufstellung, Training,<br>Transfers.')}
-      ${entry('quick', 'Schnellspiel', 'Du steuerst<br>das ganze Team.')}
+      ${entry('quick', 'Schnellspiel', 'Ein Spiel, du steuerst<br>das ganze Team.')}
       ${entry('controls', 'Steuerung', 'Tasten ansehen<br>und ändern')}
     </div>
   </div>
-  <p class="fine">Testformat: 3 gegen 3 plus Torwart. Alle Namen und Ergebnisse sind erfunden.</p>
+  <p class="fine">3 gegen 3 plus Torwart. Alle Namen und Ergebnisse sind erfunden.</p>
 </div>`;
 
 export const setup = (s: Settings) => `
@@ -30,22 +31,11 @@ export const setup = (s: Settings) => `
     <div class="row">
       <label class="field"><span class="meta">Nummer</span><input class="number" data-input="number" type="number" min="1" max="99" value="${s.player.number}"></label>
       <div class="field"><span class="meta">Schusshand</span>${choice('hand', s.player.handedness, [['L', 'Links'], ['R', 'Rechts']])}</div>
-      <div class="field"><span class="meta">Minuten je Drittel</span>${choice('minutes', String(s.minutes), [['1', '1'], ['2', '2'], ['3', '3']])}</div>
+      <div class="field"><span class="meta">Spiellänge</span>${choice('pace', String(s.pace), [['2', 'Kurz'], ['3', 'Normal'], ['4', 'Lang']])}</div>
     </div>
     ${button('create', 'Weiter')}
   </div>
-  <p class="fine">Gemessen wird reine Spielzeit. Ein Wechsel dauert rund 40 Sekunden.</p>
-</div>`;
-
-export const intro = () => `
-<div class="screen locker">
-  <p class="meta">Carsten · Trainer</p>
-  <div class="stack">
-    <p class="quote">„Christopher. Heute zählt nur eins: ein sauberer Wechsel. Finde einen Mitspieler. Und komm zurück zur Bank.“</p>
-    <p class="fine">Pass an einen Mitspieler, zur markierten Bank zurückfahren, keinen Spieler ohne Scheibe checken.</p>
-    ${button('start', 'Aufs Eis')}
-  </div>
-  ${button('home', 'Zurück', 'link')}
+  <p class="fine">Eine Saison hat sechs Spiele. Bei normaler Länge dauert sie rund eine Stunde.</p>
 </div>`;
 
 export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice') => `
@@ -84,12 +74,39 @@ export const controls = (s: Settings, waiting: Action | null) => `
   <p></p>
 </div>`;
 
+type Club = { id: string; name: string };
+const periodName = (state: MatchState) => (state.period > state.config.periods ? 'Verlängerung' : `${state.period}. Drittel`);
+const COUNTED: [string, string][] = [['Schüsse', 'shot'], ['Paraden', 'save'], ['Angekommene Pässe', 'passComplete'], ['Checks', 'check'], ['Strafen', 'penalty']];
+
+function comparison(state: MatchState, opponent: Club): string {
+  const count = (type: string, team: number) => state.events.filter((e) => e.type === type && e.team === team).length;
+  return `<table><tr><th></th><th>SCR</th><th>${opponent.id}</th></tr>${COUNTED.map(([n, type]) => `<tr><td>${n}</td><td>${count(type, 0)}</td><td>${count(type, 1)}</td></tr>`).join('')}</table>`;
+}
+
+const taskList = (tasks: Task[]) => (tasks.length ? `<ul class="tasks">${tasks.map((t) => `<li class="${t.done ? 'done' : ''}">${t.label}</li>`).join('')}</ul>` : '');
+
+/** Between the periods: the score, what Carsten saw, what is still to do. */
+export function intermission(state: MatchState, opponent: Club, tasks: Task[]): string {
+  const stats = playerStats(state.events, PLAYER_ID);
+  const line = state.config.mode === 'player' ? coachFeedback(stats)[0] : '';
+  const next = state.period >= state.config.periods ? 'Verlängerung' : `${state.period + 1}. Drittel`;
+  return `
+<div class="screen">
+  <p class="meta">Pause · ${periodName(state)}</p>
+  <div class="stack">
+    <h2 class="score-line">${state.score[0]}<i>:</i>${state.score[1]}</h2>
+    <div class="halves"><div>${line ? `<p class="quote">„${line}“</p>` : ''}${taskList(tasks)}</div>${comparison(state, opponent)}</div>
+    ${button('resume', next)}
+  </div>
+  <p></p>
+</div>`;
+}
+
 const clockText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 
-export function final(state: MatchState, opponent: { id: string; name: string }, career: boolean): string {
+export function final(state: MatchState, opponent: Club, career: boolean, tasks: Task[]): string {
   const [us, them] = state.score;
   const result = us > them ? 'Sieg' : us < them ? 'Niederlage' : 'Unentschieden';
-  const count = (type: string, team: number) => state.events.filter((e) => e.type === type && e.team === team).length;
   let body: string;
   if (state.config.mode === 'player') {
     const stats = playerStats(state.events, PLAYER_ID);
@@ -98,16 +115,11 @@ export function final(state: MatchState, opponent: { id: string; name: string },
     body = `
     <p class="meta">Carsten nach dem Spiel</p>
     <ul class="feedback">${coachFeedback(stats).map((l) => `<li>${l}</li>`).join('')}</ul>
+    ${taskList(tasks)}
     <div class="grades">${columns.map(([name, v]) => `<div><span class="meta">${name}</span><b>${v.toFixed(1)}</b><div class="bar"><i style="width:${v * 10}%"></i></div></div>`).join('')}</div>
-    <p class="fine">Tore ${stats.goals} · Vorlagen ${stats.assists} · Plus/Minus ${stats.plusMinus} · Eiszeit ${clockText(stats.iceTime)} in ${stats.shifts} Wechseln · Checks ${stats.checks}</p>`;
+    <p class="fine">Tore ${stats.goals} · Vorlagen ${stats.assists} · Plus/Minus ${stats.plusMinus} · Eiszeit ${clockText(stats.iceTime)} in ${stats.shifts} Wechseln · Checks ${stats.checks} · Strafen ${stats.penalties}</p>`;
   } else {
-    const rows: [string, number, number][] = [
-      ['Schüsse', count('shot', 0), count('shot', 1)],
-      ['Paraden', count('save', 0), count('save', 1)],
-      ['Angekommene Pässe', count('passComplete', 0), count('passComplete', 1)],
-      ['Checks', count('check', 0), count('check', 1)],
-    ];
-    body = `<table><tr><td></td><td>SCR</td><td>${opponent.id}</td></tr>${rows.map(([n, a, b]) => `<tr><td>${n}</td><td>${a}</td><td>${b}</td></tr>`).join('')}</table>`;
+    body = comparison(state, opponent);
   }
   return `
 <div class="screen solid">

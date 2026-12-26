@@ -2,10 +2,10 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import type { Skater, TeamId } from '../sim/types';
+import type { Skater } from '../sim/types';
 import { Animator, splitClips, type ClipParts } from './animator';
 import { checkModel } from './modelContract';
-import { KITS, numberTexture, type PlayerModel } from './playerMesh';
+import { numberTexture, type Kit, type PlayerModel } from './playerMesh';
 
 // Picked up at build time: drop skater.glb / goalie.glb into the folder and rebuild.
 const files = import.meta.glob('../../design/assets/models/*.glb', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -89,13 +89,12 @@ function clipsOf(gltf: GLTF) {
   return clips;
 }
 
-export function createModelPlayer(gltf: GLTF, team: TeamId, skater: Skater): PlayerModel {
+export function createModelPlayer(gltf: GLTF, kit: Kit, skater: Skater): PlayerModel {
   const group = new THREE.Group();
   group.userData.shared = true;
   const model = clone(gltf.scene);
   const mirrored = skater.handedness === 'R'; // models are authored as left shots
   if (mirrored) model.scale.x = -1;
-  const kit = KITS[team];
   const dress = (source: THREE.Material) => {
     const material = source.clone() as THREE.MeshStandardMaterial;
     if (material.name === 'number') {

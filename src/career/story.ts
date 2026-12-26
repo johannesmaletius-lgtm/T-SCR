@@ -194,7 +194,7 @@ export interface Ending {
 export function ending(c: Career): Ending | null {
   const end = placement(c);
   if (!end) return null;
-  const trusted = c.trust >= 60;
+  const trusted = c.trust >= 65;
   const gamsried =
     c.decisions.day2 === 'sit' ? 'In deinem Fach steht ein alter Schläger von Gamsried. Auf dem Tape steht deine Nummer.'
     : c.decisions.day2 === 'sleep' ? 'Das Fach von Gamsried ist leer. Ihr habt nie richtig miteinander geredet.'

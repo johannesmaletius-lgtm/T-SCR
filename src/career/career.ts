@@ -59,7 +59,18 @@ export interface Career {
 
 export const LEAGUE_DAYS = 4;
 export const SEASON_DAYS = 6;
-const MATCH_MINUTES_DEFAULT = 120;
+const PERIOD_DEFAULT = 180;
+
+export const STAGE_NAMES: Record<Stage, string> = {
+  qualifier: 'Zwischenrunde', semi: 'Halbfinale', third: 'Spiel um Platz 3', relegation: 'Relegation', final: 'Finale',
+};
+
+/** How the hall fills up over the season; away halls are smaller. */
+export function attendance(f: Fixture): number {
+  if (f.stage === 'final') return 1;
+  if (f.stage) return 0.85;
+  return f.home === 'SCR' ? 0.55 + f.matchday * 0.05 : 0.42;
+}
 
 /** Single round robin of five clubs; SCR's free round is played along with matchday 3. */
 function schedule(): Fixture[] {
@@ -139,7 +150,7 @@ export const opponentOf = (c: Career): ClubId => {
 };
 
 /** The next SCR match. SCR is always team 0 in the engine. */
-export function matchConfig(c: Career, periodSeconds = MATCH_MINUTES_DEFAULT): MatchConfig {
+export function matchConfig(c: Career, periodSeconds = PERIOD_DEFAULT): MatchConfig {
   const fixture = nextFixture(c)!;
   const opponent = club(opponentOf(c));
   return {
@@ -155,10 +166,16 @@ export function matchConfig(c: Career, periodSeconds = MATCH_MINUTES_DEFAULT): M
   };
 }
 
+/** A single match with full team control against one of the league clubs. */
+export function quickMatch(seed: number, choice: PlayerChoice, periodSeconds: number): { config: MatchConfig; opponent: ClubId } {
+  const c = { ...newCareer('manager', seed, choice), matchday: 1 + (seed % LEAGUE_DAYS) };
+  return { config: { ...matchConfig(c, periodSeconds), decisive: false }, opponent: opponentOf(c) };
+}
+
 export const startMatch = (c: Career): Career => ({ ...c, playing: nextFixture(c)?.id ?? null });
 
 /** Plays the pending match by simulation (skipped or abandoned). */
-export function settle(c: Career, periodSeconds = MATCH_MINUTES_DEFAULT): Career {
+export function settle(c: Career, periodSeconds = PERIOD_DEFAULT): Career {
   const fixture = nextFixture(c);
   return fixture ? commit(c, fixture.id, simulateMatch(matchConfig(c, periodSeconds))) : c;
 }
@@ -196,7 +213,7 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
     report.tasks = tasksFor(c.matchday, match.events, match.score);
     const obeyed = report.tasks.every((t) => t.done);
     report.feedback = coachFeedback(stats);
-    next.trust = Math.round(clamp(c.trust + (average - 5.5) * 5 + (obeyed ? 6 : 0), 0, 100));
+    next.trust = Math.round(clamp(c.trust + clamp((average - 7.6) * 5, -10, 5) + (obeyed ? 4 : -3), 0, 100));
     next.form = Math.round(clamp(c.form * 0.5 + average * 5 + (obeyed ? 4 : 0), 0, 100));
     next.fatigue = Math.round(clamp(c.fatigue + 6 + Math.min(12, stats.iceTime / 25), 0, 100));
     const grown: (keyof Skills)[] = [];

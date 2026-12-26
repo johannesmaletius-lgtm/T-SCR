@@ -2,14 +2,23 @@ import * as THREE from 'three';
 import type { MatchState, Skater } from '../sim/types';
 import type { Vec } from '../sim/vec';
 import { frameShot } from './camera';
-import { chooseCut, faceoffShot, goalAngle, goalShot, type Cut } from './director';
+import { Arena } from './arena';
+import { Crowd } from './crowd';
+import { chooseCut, crowdLevel, entranceShot, faceoffShot, finalShot, goalAngle, goalShot, hallShot, houseLights, replayShot, type Cut, type Shot, type Staged } from './director';
 import { IceEffects } from './iceEffects';
 import { createModelPlayer, setDetail, type Models } from './modelLoader';
-import { createPlayer, type PlayerModel } from './playerMesh';
+import { KITS, createPlayer, kitOf, type PlayerModel } from './playerMesh';
 import type { MotionContext } from './motion';
 import { createRink } from './rinkMesh';
 
+/** What surrounds a match: the visitors' colours and how full the hall is. */
+export interface Occasion {
+  kit: { jersey: number; trim: number; dark: number };
+  fill: number; // 0..1
+}
+
 export interface ViewOptions {
+  staged?: { shot: Staged; t: number } | null; // set while the match itself stands still
   puckHalo: boolean;
   gate?: Vec | null; // practice: where to skate next
   closeUps: boolean; // ice-level shots for goals and the centre faceoff
@@ -31,11 +40,15 @@ export class View {
   private focus = new THREE.Vector2();
   private pull = 1;
   private effects = new IceEffects();
-  private cut: Cut = 'broadcast';
+  private arena = new Arena();
+  private crowd = new Crowd();
+  private sky = new THREE.HemisphereLight(0xdfeaff, 0x2a3a56, 1.35);
+  private cut: Cut | Staged = 'broadcast';
   private cutTick = 0;
   private cutAngle = 0;
   private high = true;
   private lastEvent = 0;
+  private occasion: Occasion | null = null;
   private carry = new THREE.Vector2(); // puck riding on the blade while stickhandling
   models: Models = {}; // delivered GLBs; empty means grey-box
 
@@ -45,7 +58,7 @@ export class View {
     container.appendChild(this.renderer.domElement);
     this.scene.background = new THREE.Color(0x06101f);
     this.scene.fog = new THREE.Fog(0x06101f, 70, 160);
-    this.scene.add(new THREE.HemisphereLight(0xdfeaff, 0x20304a, 1.25));
+    this.scene.add(this.sky, this.arena.group, this.crowd.group);
     this.sun.position.set(-14, 30, 12);
     this.sun.shadow.mapSize.set(2048, 2048);
     const c = this.sun.shadow.camera;
@@ -64,6 +77,7 @@ export class View {
     this.renderer.shadowMap.enabled = high;
     this.sun.castShadow = high;
     this.effects.dense = high;
+    this.crowd.setDense(high);
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material;
       for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.needsUpdate = true;
@@ -78,7 +92,13 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
-  setMatch(state: MatchState) {
+  setMatch(state: MatchState, occasion?: Occasion) {
+    if (occasion) {
+      this.occasion = occasion;
+      this.crowd.dress(occasion.kit.jersey);
+      this.crowd.setFill(occasion.fill);
+    }
+    const kits = [KITS[0], this.occasion ? kitOf(this.occasion.kit) : KITS[1]];
     for (const model of this.players.values()) {
       this.scene.remove(model.group);
       model.group.traverse((o) => {
@@ -95,7 +115,7 @@ export class View {
     setDetail(this.models, this.high);
     for (const s of state.skaters) {
       const gltf = s.role === 'G' ? this.models.goalie : this.models.skater;
-      const model = gltf ? createModelPlayer(gltf, s.team, s) : createPlayer(s.team, s);
+      const model = gltf ? createModelPlayer(gltf, kits[s.team], s) : createPlayer(kits[s.team], s);
       this.players.set(s.id, model);
       this.scene.add(model.group);
     }
@@ -144,7 +164,9 @@ export class View {
     }
     this.followBlade(state, dt);
 
-    this.effects.update(state, options.calm);
+    const staged = options.staged ?? null;
+    if (!staged || staged.shot === 'final') this.effects.update(state, options.calm);
+    this.crowd.update(dt, staged?.shot === 'entrance' ? 0.45 : staged?.shot === 'hall' ? 0.2 : crowdLevel(state), options.calm);
 
     const px = mix(this.puckPrevious.x, state.puck.pos.x) + this.carry.x;
     const pz = mix(this.puckPrevious.z, state.puck.pos.z) + this.carry.y;
@@ -157,7 +179,11 @@ export class View {
     const me = this.players.get(state.controlledId);
     const meOnIce = !!me?.group.visible;
     // The grey-box figures do not hold up at ice level, so close-ups wait for the rigged skater.
-    const cut = options.closeUps && !options.calm && this.models.skater ? chooseCut(state) : 'broadcast';
+    const cut = staged ? staged.shot : options.closeUps && !options.calm && this.models.skater ? chooseCut(state) : 'broadcast';
+    const light = staged?.shot === 'entrance' && !options.calm ? houseLights(staged.t) : 1;
+    this.sky.intensity = 1.35 * light;
+    this.sun.intensity = 1.5 * light;
+    this.arena.setLook(light, cut !== 'broadcast');
     this.marker.visible = meOnIce && cut === 'broadcast';
     if (cut !== 'broadcast') this.halo.visible = false;
     if (meOnIce) this.marker.position.set(me!.group.position.x, 0.011, me!.group.position.z);
@@ -170,12 +196,13 @@ export class View {
     this.focus.y += (shot.focus.z - this.focus.y) * k;
     this.pull += (shot.zoom - this.pull) * k;
 
-    if (cut !== 'broadcast') this.closeUp(state, cut, alpha);
+    if (staged) this.stage(state, staged, { x: px, z: pz });
+    else if (cut === 'goal' || cut === 'faceoff') this.closeUp(state, cut, alpha);
     else {
       const zoom = this.pull * Math.max(1, Math.pow(1.6 / this.camera.aspect, 0.75));
       this.setFov(36);
-      this.camera.position.set(this.focus.x, 17 * zoom, this.focus.y + 21 * zoom);
-      this.camera.lookAt(this.focus.x, 0, this.focus.y - 0.5);
+      this.camera.position.set(this.focus.x, 15.5 * zoom, this.focus.y + 21.5 * zoom);
+      this.camera.lookAt(this.focus.x, 0, this.focus.y - 1);
     }
     this.cut = cut;
     this.renderer.render(this.scene, this.camera);
@@ -187,6 +214,36 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
+  private aim({ eye, target, fov }: Shot) {
+    this.setFov(this.camera.aspect < 1 ? fov * 1.35 : fov);
+    this.camera.position.set(eye.x, eye.y, eye.z);
+    this.camera.lookAt(target.x, target.y, target.z);
+    // Whoever stands right in front of the lens would only be seen from the inside.
+    for (const { group } of this.players.values()) {
+      if (Math.hypot(group.position.x - eye.x, group.position.z - eye.z) < 1.9 && eye.y < 3) group.visible = false;
+    }
+  }
+
+  private stage(state: MatchState, { shot, t }: { shot: Staged; t: number }, puck: Vec) {
+    if (shot === 'entrance') return this.aim(entranceShot(t));
+    if (shot === 'hall') return this.aim(hallShot(t));
+    if (shot === 'replay') return this.aim(replayShot(this.replayEnd, puck, t));
+    const winners = state.score[0] >= state.score[1] ? 0 : 1;
+    const me = this.skaterPosition(state.controlledId);
+    const someone = state.skaters.find((s) => s.team === winners && s.onIce && s.role !== 'G');
+    this.aim(finalShot(winners === 0 && me ? me : someone?.pos ?? { x: 0, z: 0 }, t));
+  }
+
+  private replayEnd: 1 | -1 = 1;
+  /** Which goal the coming replay looks at. */
+  setReplayEnd(end: 1 | -1) {
+    this.replayEnd = end;
+  }
+
+  setScore(home: string, score: [number, number], away: string, clock: string) {
+    this.arena.setScore(home, score, away, clock);
+  }
+
   private closeUp(state: MatchState, cut: 'goal' | 'faceoff', alpha: number) {
     const scorer = [...state.events].reverse().find((e) => e.type === 'goal')?.actor;
     const at = (cut === 'goal' && scorer && this.skaterPosition(scorer)) || (cut === 'goal' ? state.puck.pos : state.spot);
@@ -196,14 +253,7 @@ export class View {
       this.cutAngle = goalAngle(at, state.puck.pos.x > 0 ? 1 : -1, others);
     }
     const t = (state.tick - this.cutTick + alpha) / 60;
-    const { eye, target, fov } = cut === 'goal' ? goalShot(at, this.cutAngle, t) : faceoffShot(at, t);
-    this.setFov(this.camera.aspect < 1 ? fov * 1.35 : fov);
-    this.camera.position.set(eye.x, eye.y, eye.z);
-    this.camera.lookAt(target.x, target.y, target.z);
-    // Whoever stands right in front of the lens would only be seen from the inside.
-    for (const { group } of this.players.values()) {
-      if (Math.hypot(group.position.x - eye.x, group.position.z - eye.z) < 1.9) group.visible = false;
-    }
+    this.aim(cut === 'goal' ? goalShot(at, this.cutAngle, t) : faceoffShot(at, t));
   }
 
   /** True while an ice-level shot is on screen. */

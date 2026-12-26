@@ -1,4 +1,4 @@
-import { SEASON_DAYS, type Career } from './career';
+import { SEASON_DAYS, upgrade, type Career } from './career';
 import { CLUBS } from './data';
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -21,16 +21,20 @@ function valid(c: any): c is Career {
     ['skating', 'shooting', 'passing', 'defence'].every((k) => isNumber(p.skills?.[k]));
   const fixture = (f: any) =>
     isText(f?.id) && isNumber(f.matchday) && clubs.has(f.home) && clubs.has(f.away) &&
+    (f.stage === undefined || ['qualifier', 'semi', 'third', 'relegation', 'final'].includes(f.stage)) &&
     (f.score === undefined || (isList(f.score, isNumber) && f.score.length === 2));
   const report = (r: any) =>
     isText(r?.fixtureId) && isNumber(r.us) && isNumber(r.them) && isList(r.feedback, isText) &&
-    (r.grades === undefined || ['offence', 'defence', 'teamwork', 'discipline'].every((k) => isNumber(r.grades[k])));
+    (r.grades === undefined || ['offence', 'defence', 'teamwork', 'discipline'].every((k) => isNumber(r.grades[k]))) &&
+    (r.stats === undefined || (r.stats && Object.values(r.stats).every(isNumber))) &&
+    (r.tasks === undefined || isList(r.tasks, (t) => isText(t?.label) && typeof t.done === 'boolean'));
 
-  if (c?.version !== 1 || !['player', 'manager'].includes(c.mode)) return false;
-  if (!['seed', 'matchday', 'trust', 'form', 'fatigue', 'budget'].every((k) => isNumber(c[k]))) return false;
+  if (c?.version !== 2 || !['player', 'manager'].includes(c.mode)) return false;
+  if (!['seed', 'matchday', 'trust', 'form', 'fatigue', 'budget', 'strain'].every((k) => isNumber(c[k]))) return false;
   if (!['defensive', 'balanced', 'offensive'].includes(c.tactic)) return false;
   if (!['C', 'W', 'D'].includes(c.choice?.position) || !['L', 'R'].includes(c.choice.handedness) || !isNumber(c.choice.number)) return false;
   if (!isList(c.squad, person) || !isList(c.fixtures, fixture) || !isList(c.reports, report)) return false;
+  if (!c.decisions || typeof c.decisions !== 'object' || !isList(Object.values(c.decisions), isText)) return false;
   if (typeof c.trained !== 'boolean') return false;
   if (!(c.playing === null || isText(c.playing)) || !(c.signed === null || isText(c.signed))) return false;
 
@@ -46,11 +50,17 @@ function valid(c: any): c is Career {
 }
 
 export function parseSave(text: string): Loaded {
+  let data: any;
   try {
-    const data = JSON.parse(text);
-    if (valid(data)) return { career: data };
+    data = JSON.parse(text);
   } catch {
     return { career: null, problem: 'Das ist keine lesbare Speicherdatei.' };
+  }
+  try {
+    if (data?.version === 1) data = upgrade(data);
+    if (valid(data)) return { career: data };
+  } catch {
+    // damaged in a way the upgrade could not read: same answer as below
   }
   return { career: null, problem: 'Die Datei ist kein gültiger T-SCR-Spielstand.' };
 }

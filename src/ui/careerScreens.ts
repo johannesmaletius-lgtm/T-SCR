@@ -1,5 +1,5 @@
-import { SEASON_DAYS, nextFixture, standings, type Career, type Focus } from '../career/career';
-import { FREE_AGENTS, LINE_POSITIONS, club, type ClubId, type SquadPlayer } from '../career/data';
+import { SEASON_DAYS, nextFixture, opponentOf, standings, type Career, type Focus } from '../career/career';
+import { FREE_AGENTS, LINE_POSITIONS, club, type SquadPlayer } from '../career/data';
 import { button, choice, screen } from './html';
 
 const euro = (v: number) => `${v.toLocaleString('de-DE')} €`;
@@ -8,11 +8,6 @@ const roles = { C: 'Center', W: 'Flügel', D: 'Verteidiger', G: 'Torwart' };
 const back = () => button('hub', 'Zurück', 'link');
 const stats = (items: [string, string | number][]) =>
   `<dl class="stats">${items.map(([name, v]) => `<div><dt class="meta">${name}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-
-export const opponentOf = (c: Career): ClubId => {
-  const f = nextFixture(c)!;
-  return f.home === 'SCR' ? f.away : f.home;
-};
 
 const fixtureText = (c: Career) => {
   const f = nextFixture(c)!;

@@ -16,6 +16,17 @@ describe('saves', () => {
     expect(parseSave(serialize(c)).career).toEqual(c);
   });
 
+  it('continues a finished season from before the playoffs', () => {
+    let c = fresh();
+    for (let i = 0; i < 4; i++) c = commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, 20)));
+    const { decisions, strain, ...rest } = c;
+    const old = { ...rest, version: 1, fixtures: c.fixtures.filter((f) => !f.stage) };
+    const loaded = parseSave(JSON.stringify(old)).career!;
+    expect(loaded.fixtures).toEqual(c.fixtures);
+    expect(['semi', 'qualifier']).toContain(nextFixture(loaded)!.stage);
+    expect(parseSave('{"version":1}').problem).toMatch(/gültiger/);
+  });
+
   it('keeps player and manager careers apart', () => {
     const store = memory();
     storeCareer(store, fresh('player'));
@@ -27,7 +38,7 @@ describe('saves', () => {
   it.each([
     ['not JSON', 'hello'],
     ['an empty object', '{}'],
-    ['another version', JSON.stringify({ ...fresh(), version: 2 })],
+    ['another version', JSON.stringify({ ...fresh(), version: 99 })],
     ['a lineup with an unknown player', JSON.stringify({ ...fresh(), lineup: ['x', 'h-2', 'h-3', 'h-4', 'h-5', 'h-6'] })],
     ['a player twice in the lineup', JSON.stringify({ ...fresh(), lineup: ['h-2', 'h-2', 'h-3', 'h-4', 'h-5', 'h-6'] })],
     ['a season without the next match', JSON.stringify({ ...fresh(), fixtures: [] })],

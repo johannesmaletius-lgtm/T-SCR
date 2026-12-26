@@ -146,7 +146,20 @@ function hubScreen() {
   show('hub');
 }
 
-function download(name: string, text: string) {
+type Viewer = { claude?: { use(name: 'downloads'): Promise<{ save(file: { filename: string; data: string }): Promise<unknown> } | null> } };
+
+async function download(name: string, text: string) {
+  const { claude } = window as Window & Viewer;
+  if (claude) {
+    // Inside the claude.ai viewer only its own save dialog can hand over a file.
+    try {
+      await (await claude.use('downloads'))!.save({ filename: name, data: text });
+    } catch {
+      notice = 'Die Datei wurde nicht gespeichert.';
+      if (screen === 'data') show('data');
+    }
+    return;
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   a.download = name;

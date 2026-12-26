@@ -1,0 +1,63 @@
+{
+  "glTF_version": "2.0",
+  "bytes": 308376,
+  "triangles": 8444,
+  "mesh_nodes": 64,
+  "node_count": 85,
+  "materials": [
+    "pants",
+    "jersey",
+    "trim",
+    "rubber",
+    "steel",
+    "mask",
+    "helmet",
+    "skin",
+    "stick"
+  ],
+  "bounds_min_m": [
+    -0.4363,
+    -0.0005,
+    -0.218
+  ],
+  "bounds_max_m": [
+    0.47,
+    1.855,
+    0.7975
+  ],
+  "blade_socket_m": [
+    0.28,
+    0.034,
+    0.75
+  ],
+  "number_socket_m": [
+    0.0,
+    1.29,
+    -0.175
+  ],
+  "named_pivots_verified": [
+    "SkaterRoot",
+    "body",
+    "torso",
+    "head",
+    "leftHip",
+    "leftKnee",
+    "leftAnkle",
+    "rightHip",
+    "rightKnee",
+    "rightAnkle",
+    "leftShoulder",
+    "leftElbow",
+    "leftWrist",
+    "rightShoulder",
+    "rightElbow",
+    "rightWrist",
+    "stickPivot",
+    "bladeSocket",
+    "numberSocket",
+    "leftHandSocket",
+    "rightHandSocket"
+  ],
+  "embedded_animations": 0,
+  "checks": "GLB header, finite geometry, valid triangle indices, axes, height, ice origin, blade socket and node hierarchy passed. Visual-only no simulation/collision validation."
+}

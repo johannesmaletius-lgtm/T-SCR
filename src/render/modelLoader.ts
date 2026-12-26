@@ -27,6 +27,13 @@ export function describeModel(gltf: GLTF) {
   return { height, triangles: Math.round(triangles), meshes, materials: [...materials], clips: gltf.animations.map((a) => a.name) };
 }
 
+/** The single-file build inlines models as data URLs, which strict pages do not allow to be fetched. */
+async function readModel(url: string): Promise<ArrayBuffer> {
+  const inline = /^data:[^,]*;base64,/.exec(url);
+  if (!inline) return (await fetch(url)).arrayBuffer();
+  return Uint8Array.from(atob(url.slice(inline[0].length)), (c) => c.charCodeAt(0)).buffer;
+}
+
 export async function loadModels(): Promise<{ models: Models; problems: string[] }> {
   const models: Models = {};
   const problems: string[] = [];
@@ -35,9 +42,9 @@ export async function loadModels(): Promise<{ models: Models; problems: string[]
     const url = Object.entries(files).find(([path]) => path.endsWith(`/${kind}.glb`))?.[1];
     if (!url) continue;
     try {
-      const gltf = await loader.loadAsync(url);
+      const gltf = await loader.parseAsync(await readModel(url), '');
       problems.push(...checkModel(kind, describeModel(gltf)).map((p) => `${kind}.glb: ${p}`));
-      await addLowDetail(gltf);
+      await addLowDetail(gltf).catch(() => {}); // WebAssembly can be forbidden; full detail still works
       models[kind] = gltf;
     } catch {
       problems.push(`${kind}.glb could not be read, using grey-box`);

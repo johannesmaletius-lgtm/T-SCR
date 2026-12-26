@@ -5,6 +5,8 @@ import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-600.css';
 import './ui/style.css';
 
+import { cueFor } from './audio/cues';
+import { Sound } from './audio/sound';
 import { assign, commit, matchConfig, newCareer, settle, sign, startMatch, train, type Career, type Focus } from './career/career';
 import { club } from './career/data';
 import { loadCareer, parseSave, serialize, storeCareer, type Store } from './career/save';
@@ -33,6 +35,10 @@ const screenRoot = document.getElementById('screen')!;
 const hudRoot = document.getElementById('hud')!;
 const view = new View(document.getElementById('view')!);
 const hud = new Hud(hudRoot);
+const sound = new Sound();
+sound.enabled = settings.sound;
+let heard = 0; // match events that already made their sound
+for (const gesture of ['pointerdown', 'keydown']) window.addEventListener(gesture, () => sound.unlock());
 if (window.matchMedia('(pointer: coarse)').matches) createTouchControls(hudRoot, input);
 
 const newSeed = () => (Date.now() ^ (Math.random() * 1e9)) >>> 0;
@@ -78,6 +84,7 @@ function show(next: Screen) {
     broken: () => hubs.broken(problem),
   };
   screenRoot.innerHTML = html[next]();
+  sound.setCrowd(next === 'game');
   input.clearEdges();
   screenRoot.querySelector<HTMLButtonElement>('button.cta, .menu button, .keys button, .list button:not(:disabled)')?.focus({ preventScroll: true });
 }
@@ -90,6 +97,7 @@ function save(next: Career) {
 function enter(config: MatchConfig | null) {
   match = config ? createMatch(config) : practice!.match;
   view.setMatch(match);
+  heard = match.events.length;
   fastForward = false;
   show('game');
 }
@@ -269,6 +277,11 @@ const actions: Record<string, (value: string) => void> = {
     saveSettings(settings);
     show('pause');
   },
+  sound: () => {
+    settings.sound = sound.enabled = !settings.sound;
+    saveSettings(settings);
+    show('pause');
+  },
   halo: () => {
     settings.puckHalo = !settings.puckHalo;
     saveSettings(settings);
@@ -418,6 +431,15 @@ function frame(now: number) {
       live = false;
       show('final');
     }
+  }
+
+  // Fast-forwarded shifts stay silent; otherwise every new entry is heard once.
+  if (match) {
+    for (const e of match.events.slice(heard)) {
+      const cue = fastForward ? null : cueFor(e);
+      if (cue) sound.play(cue);
+    }
+    heard = match.events.length;
   }
 
   const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;

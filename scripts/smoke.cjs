@@ -13,6 +13,17 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // Count the synthesised sounds that were actually started.
+  await page.addInitScript(() => {
+    window.sounds = 0;
+    for (const node of [OscillatorNode, AudioBufferSourceNode]) {
+      const start = node.prototype.start;
+      node.prototype.start = function (...args) {
+        window.sounds++;
+        return start.apply(this, args);
+      };
+    }
+  });
   const shot = (name) => page.screenshot({ path: path.join(out, `${name}.png`) });
   const click = (action) => page.click(`[data-action="${action}"]`);
 
@@ -74,12 +85,17 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   await click('back');
   await click('hub');
   await shot('p4-hub');
+  await click('drills');
+  await click('practice');
+  await page.keyboard.press('Escape');
+  await click('hub');
 
   // First career match, left in the middle: it can only be settled, not replayed.
   await click('play');
   await click('start');
   await page.waitForTimeout(3000);
   await shot('3-match');
+  expect((await page.evaluate(() => window.sounds)) > 1, 'match sounds');
   await page.reload();
   await click('career');
   expect((await text()).includes('Abgebrochen'), 'abandoned match');

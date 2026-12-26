@@ -6,6 +6,7 @@
 |--------|-----|
 | `src/sim` | Headless match and practice: fixed 60 Hz, seeded RNG, event ledger. No DOM, no Three.js. |
 | `src/career` | League, training, economy and saves as pure functions. |
+| `src/audio` | Synthesised sounds, driven by the event ledger. |
 | `src/render` | Three.js view; only reads match state and interpolates between ticks. |
 | `src/input` | Keyboard, gamepad and touch merged into one `Command` per tick. |
 | `src/ui` | Menus, HUD, settings. |
@@ -31,4 +32,4 @@ Rink: 60 × 30 m, corner radius 8.5 m, goal lines 4 m from the end boards. Blue 
 
 ## Not built yet
 
-Further seasons, goalie control, penalties, offside, icing, sound, 5 v 5, injuries, goalie left/right save clips, arena modules.
+Further seasons, goalie control, penalties, offside, icing, 5 v 5, injuries, goalie left/right save clips, arena modules.

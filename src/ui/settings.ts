@@ -6,6 +6,7 @@ export interface Settings {
   minutes: number; // per period
   highQuality: boolean;
   puckHalo: boolean;
+  sound: boolean;
   bindings: Bindings;
 }
 
@@ -17,6 +18,7 @@ export function loadSettings(): Settings {
     minutes: 2,
     highQuality: true,
     puckHalo: true,
+    sound: true,
     bindings: defaultBindings(),
   };
   try {
@@ -29,6 +31,7 @@ export function loadSettings(): Settings {
       if ([1, 2, 3].includes(saved.minutes)) settings.minutes = saved.minutes;
       settings.highQuality = saved.highQuality !== false;
       settings.puckHalo = saved.puckHalo !== false;
+      settings.sound = saved.sound !== false;
       settings.bindings = loadBindings(JSON.stringify(saved.bindings ?? null));
     }
   } catch {

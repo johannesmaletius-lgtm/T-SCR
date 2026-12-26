@@ -58,6 +58,7 @@ export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice') => `
       ${entry('controls', 'Steuerung', '')}
       ${entry('quality', 'Grafik', s.highQuality ? 'Hoch' : 'Sparsam')}
       ${entry('halo', 'Puck-Markierung', s.puckHalo ? 'An' : 'Aus')}
+      ${entry('sound', 'Ton', s.sound ? 'An' : 'Aus')}
       ${kind === 'quick' ? entry('restart', 'Neu starten', '') : ''}
       ${kind === 'practice' ? entry('hub', 'Training beenden', '') : ''}
       ${entry('home', 'Hauptmenü', '')}

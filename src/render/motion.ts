@@ -53,7 +53,7 @@ export function skaterBase(s: Skater, m: Measured, c: MotionContext): Weights {
 }
 
 /** Stride cycles per second: short and quick from a standstill, long at speed, quicker again when sprinting. */
-export const strideRate = (speed: number) => 0.86 + 0.5 * (1 - smooth(0, 4.5, speed)) + 0.36 * smooth(6, 8.6, speed);
+export const strideRate = (speed: number) => 1.08 + 0.34 * (1 - smooth(0, 4.5, speed)) + 0.2 * smooth(6, 8.6, speed);
 
 /** Sideways speed in the figure's own frame, positive = to its right. */
 export const sideways = (facing: number, v: Vec) => -v.x * Math.sin(facing) + v.z * Math.cos(facing);

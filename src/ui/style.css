@@ -112,7 +112,7 @@ td + td { text-align: right; padding-left: 20px; }
 .banner { position: absolute; left: 0; right: 0; bottom: 9vh; text-align: center; }
 .banner .huge { display: block; font-size: clamp(34px, 5vw, 62px); text-shadow: 0 0 36px rgba(91, 155, 255, 0.7); }
 .banner.goal .huge { font-size: clamp(90px, 18vw, 230px); }
-.banner.goal .meta { display: inline-block; background: rgba(6, 16, 31, 0.86); padding: 6px 12px; }
+.banner .meta { display: inline-block; background: rgba(6, 16, 31, 0.86); padding: 6px 12px; }
 /* Ice-level shots belong to the skater in the middle. */
 .banner.aside { left: 3vw; right: auto; bottom: 16vh; text-align: left; }
 .banner.goal.aside .huge { font-size: clamp(56px, 9vw, 120px); }

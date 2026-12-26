@@ -62,7 +62,7 @@ def faceoff():
 
 
 def glide():
-    c = Clip('glide', 2.6, True, py=-0.165, pitch=30, sPitch=22, footLX=0.17, footLZ=0.09, footRX=-0.17, footRZ=-0.11, footLOut=4, footROut=6)
+    c = Clip('glide', 2.6, True, py=-0.165, pitch=30, sPitch=22, footLX=0.145, footLZ=0.09, footRX=-0.145, footRZ=-0.10, footLOut=4, footROut=6)
 
     def live(t, u, p):
         w = wave(u, 0.2)
@@ -89,9 +89,9 @@ STRIDE = [
     (0.16, 0.105, 0.000, 0.08, 8, 2, 0),
     (0.32, 0.175, 0.000, 0.00, 24, 12, 0),
     (0.44, 0.335, 0.000, -0.15, 38, 22, 2),
-    (0.52, 0.455, 0.002, -0.29, 44, 27, 7),
-    (0.58, 0.490, 0.040, -0.37, 44, 22, 24),
-    (0.70, 0.385, 0.105, -0.35, 33, 9, 27),
+    (0.52, 0.475, 0.002, -0.32, 44, 27, 8),
+    (0.58, 0.515, 0.050, -0.41, 44, 22, 27),
+    (0.70, 0.400, 0.130, -0.39, 33, 9, 32),
     (0.85, 0.180, 0.070, -0.11, 14, 0, 9),
     (0.94, 0.105, 0.018, 0.08, 6, -2, -2),
 ]
@@ -121,7 +121,7 @@ def stride(name, period, power, **pose):
 
 
 def push():
-    c = stride('push', 1.10, 0.92, py=-0.205, pz=-0.09, pitch=36, sPitch=22, sYaw=-9, hPitch=6, bz=0.80, atL=0.74)
+    c = stride('push', 0.90, 0.92, py=-0.205, pz=-0.09, pitch=36, sPitch=22, sYaw=-9, hPitch=6, bz=0.80, atL=0.74)
 
     def hands(t, u, p):
         p['bx'] += 0.085 * wave(u, 0.12)
@@ -229,15 +229,16 @@ def stop():
 
 def dribble():
     """Stickhandling. The view moves the puck with the blade."""
-    c = Clip('dribble', 1.04, True, py=-0.185, pitch=34, sPitch=24, hPitch=14, atL=0.70)
+    c = Clip('dribble', 0.80, True, py=-0.185, pitch=34, sPitch=26, hPitch=14, atL=0.70)
 
     def handle(t, u, p):
         side = wave(u, 0.0)
-        p['bx'] += 0.125 * side
+        p['bx'] += 0.160 * side
+        p['el'] -= 4.0 * side  # flat when wide, steep when close
         p['bz'] += 0.030 * wave(u, 0.25, 2)
         p['by'] += 0.020 * max(0.0, wave(u, 0.25, 2)) ** 2
         p['bladeRoll'] += -20 * wave(u, 0.93)
-        p['az'] += -7 * side
+        p['az'] += -9 * side
         p['sYaw'] += 5 * side
         p['sRoll'] += 2.5 * wave(u, 0.05)
         p['px'] += 0.014 * wave(u, 0.05)
@@ -417,19 +418,24 @@ def knockdown():
 
 
 def knee_slide():
-    """Goal: drops to one knee, slides and saws the air with the free fist."""
+    """Goal: leans back with the stick thrown over the shoulder, drops to one knee and pumps with both hands."""
     c = Clip('kneeSlide', 3.0)
-    c.key(0.00, py=-0.165, pz=-0.10, pitch=30, sPitch=24, sYaw=-12, sRoll=4, hPitch=8, holdL=1, bx=0.28, by=0, bz=0.75, az=50, el=54, atR=1.10)
-    c.key(0.16, holdL=0)
-    c.key(0.42, py=-0.44, pz=-0.10, pitch=14, sPitch=4, sYaw=6, sRoll=0, hPitch=-6, bx=-0.62, by=0.30, bz=0.80, az=128, el=16, atR=1.02, handLX=0.34, handLY=0.40, handLZ=0.22, handLP=-150)
-    for i in range(4):
-        t = 0.62 + i * 0.40
-        c.key(t, py=-0.43, pitch=12, sPitch=0, sYaw=10, hPitch=-8, handLX=0.30, handLY=0.46, handLZ=0.22, handLP=-155)
-        c.key(t + 0.17, py=-0.465, pitch=18, sPitch=16, sYaw=-12, hPitch=4, handLX=0.20, handLY=-0.20, handLZ=0.30, handLP=-95)
-    c.key(2.30, py=-0.43, pz=-0.10, pitch=8, sPitch=-10, sYaw=2, hPitch=-14, bx=-0.62, by=2.00, bz=0.52, az=122, el=-58, atR=0.96, handLX=0.46, handLY=0.56, handLZ=0.10, handLP=-160)
-    c.key(3.00, py=-0.435, pitch=9, sPitch=-9, hPitch=-13, bx=-0.62, by=1.98, bz=0.53, handLX=0.48, handLY=0.55, handLZ=0.10, handLP=-160)
-    foot(c, 'L', [(0, 0.20, 0, 0, 9, 0, 0), (0.40, 0.22, 0, 0.32, 10, 0, 0), (3.0, 0.22, 0, 0.32, 10, 0, 0)])
-    foot(c, 'R', [(0, 0.20, 0, -0.02, 9, 0, 0), (0.20, 0.20, 0.05, -0.26, 8, 0, 24), (0.42, 0.19, 0.05, -0.50, 6, 0, 64), (3.0, 0.19, 0.05, -0.50, 6, 0, 64)])
+    c.key(0.00, py=-0.165, pz=-0.10, pitch=30, sPitch=24, sYaw=-12, sRoll=4, hPitch=8, holdL=1, bx=0.28, by=0, bz=0.75, az=50, el=54, atL=0.76, atR=1.10)
+    c.key(0.12, holdL=0)
+    c.key(0.20, bx=-0.22, by=1.05, bz=1.10, az=100, el=8, atR=0.96)
+    c.key(0.36, py=-0.07, pz=-0.04, pitch=0, sPitch=-18, sYaw=-10, sRoll=-4, hPitch=-16, bx=-0.50, by=2.26, bz=0.10, az=140, el=-66, atR=0.86, handLX=0.40, handLY=0.30, handLZ=0.14, handLP=-130)
+    c.key(0.60, py=-0.08, pz=-0.04, pitch=-3, sPitch=-20, sYaw=-12, hPitch=-18, bx=-0.52, by=2.20, bz=-0.04, az=152, el=-62, handLX=0.42, handLY=0.34, handLZ=0.12)
+    c.key(0.78, bx=-0.05, by=1.72, bz=0.90, az=84, el=-34, sPitch=-6)
+    c.key(0.82, holdL=0)
+    c.key(0.98, py=-0.45, pz=-0.10, pitch=16, sPitch=10, sYaw=-4, sRoll=2, hPitch=-4, holdL=1, bx=0.62, by=0.86, bz=0.66, az=16, el=2, atL=0.62, atR=1.02)
+    for i in range(3):
+        t = 1.12 + i * 0.44
+        c.key(t, py=-0.465, pitch=18, sPitch=15, hPitch=2, by=0.80, el=0)
+        c.key(t + 0.20, py=-0.435, pitch=13, sPitch=4, hPitch=-8, by=1.04, el=-4)
+    c.key(2.55, py=-0.44, pitch=13, sPitch=4, sYaw=-4, hPitch=-9, bx=0.62, by=1.00, bz=0.66, az=16, el=-3)
+    c.key(3.00, py=-0.445, pitch=14, sPitch=6, hPitch=-8, by=0.98, el=-3)
+    foot(c, 'L', [(0, 0.20, 0, 0, 9, 0, 0), (0.40, 0.18, 0, 0.12, 8, 0, 0), (0.62, 0.19, 0, 0.16, 8, 0, 0), (0.98, 0.22, 0, 0.32, 10, 0, 0), (3.0, 0.22, 0, 0.32, 10, 0, 0)])
+    foot(c, 'R', [(0, 0.20, 0, -0.02, 9, 0, 0), (0.40, 0.18, 0, -0.08, 8, 0, 0), (0.62, 0.18, 0, -0.12, 8, 0, 4), (0.80, 0.19, 0.04, -0.34, 7, 0, 38), (0.98, 0.19, 0.05, -0.50, 6, 0, 64), (3.0, 0.19, 0.05, -0.50, 6, 0, 64)])
     return c
 
 
@@ -458,15 +464,16 @@ def celebrate():
 
 
 def dejected():
-    """Goal against: folds over, stick across the thighs, slow breathing."""
+    """Goal against: straightens up, shoulders drop, blade stays on the ice, the head turns away."""
     c = Clip('dejected', 3.0)
-    c.key(0.00, py=-0.16, pitch=30, sPitch=24, sYaw=-12, hPitch=8, bx=0.28, by=0, bz=0.75, az=50, el=54, atL=0.76, atR=1.10)
-    c.key(0.55, py=-0.09, pitch=14, sPitch=6, sYaw=-6, hPitch=-14, by=0.0, bz=0.72, holdL=1)
-    c.key(0.75, holdL=0, handLX=0.20, handLY=-0.30, handLZ=0.34, handLP=-30).key(1.05, holdL=0, handLX=0.16, handLY=-0.38, handLZ=0.40).key(1.25, holdL=1)
-    c.key(1.25, py=-0.165, pz=-0.15, pitch=46, sPitch=30, sYaw=0, sRoll=0, hPitch=58, bx=0.62, by=0.54, bz=0.34, az=4, el=4, atL=0.34, atR=0.80)
-    c.key(1.90, sPitch=33, hPitch=62, hYaw=6, py=-0.170)
-    c.key(2.45, sPitch=29, hPitch=58, hYaw=-5, py=-0.162)
-    c.key(3.00, sPitch=32, hPitch=60, hYaw=0, py=-0.168, pz=-0.15, pitch=46, bx=0.62, by=0.54, bz=0.34, az=4, el=4, atL=0.34, atR=0.80)
+    c.key(0.00, py=-0.16, pitch=30, sPitch=24, sYaw=-12, sRoll=4, hPitch=8, hYaw=0, bx=0.28, by=0, bz=0.75, az=50, el=54, atL=0.76, atR=1.10)
+    c.key(0.50, py=-0.075, pz=-0.05, pitch=9, sPitch=2, sYaw=-6, hPitch=-14, bx=0.30, bz=0.66, az=46, el=58, atL=0.82)
+    c.key(1.05, py=-0.065, pz=-0.04, px=0.03, pitch=9, sPitch=20, sYaw=-10, sRoll=5, hPitch=34, hYaw=6, bx=0.31, bz=0.60, az=42, el=59, atL=0.80)
+    c.key(1.80, py=-0.060, px=0.035, pitch=9, sPitch=18, hPitch=26, hYaw=34, sYaw=-4)
+    c.key(2.45, py=-0.066, px=0.03, pitch=9, sPitch=21, hPitch=30, hYaw=30)
+    c.key(3.00, py=-0.062, pz=-0.04, px=0.03, pitch=9, sPitch=19, sYaw=-5, sRoll=5, hPitch=29, hYaw=31, bx=0.31, by=0, bz=0.60, az=42, el=59, atL=0.80)
+    foot(c, 'L', [(0, 0.20, 0, -0.02, 9, 0, 0), (0.8, 0.17, 0, 0.02, 10, 0, 0), (3.0, 0.17, 0, 0.02, 10, 0, 0)])
+    foot(c, 'R', [(0, 0.20, 0, -0.02, 9, 0, 0), (0.8, 0.18, 0, -0.04, 12, 0, 0), (3.0, 0.18, 0, -0.04, 12, 0, 0)])
     return c
 
 

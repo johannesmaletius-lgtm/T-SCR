@@ -2,11 +2,16 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 
 const out = path.join(__dirname, '..', 'smoke-output');
-const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
 
 (async () => {
+  // Served over HTTP: from file:// Chromium can lose localStorage on a quick reload.
+  const html = fs.readFileSync(path.join(__dirname, '..', 'dist', 'index.html'));
+  const server = http.createServer((_, res) => res.setHeader('content-type', 'text/html').end(html));
+  await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+  const game = `http://127.0.0.1:${server.address().port}/`;
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -184,5 +189,6 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   const finished = await wholeMatch;
   console.log(JSON.stringify({ rebound, finished, errors }));
   await browser.close();
+  server.close();
   if (errors.length || !finished || rebound !== 'M') process.exit(1);
 })();

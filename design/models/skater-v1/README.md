@@ -1,3 +1,6 @@
+# REJECTED VISUAL BODY — DO NOT USE IN GAME
+Jo reviewed the model on 26 Dec at 19:53 and rejected the body as toy-like; only the full helmet/cage head design is accepted as a direction. The GLB is retained privately as a geometry/socket test, not an approved character. Do not integrate it as final game art. See the licensed model research and new updates in Issue #1.
+
 # SCR skater GLB v1 · model integration pilot
 Original authored 3D asset, generated using Blender 4.3 geometry, not an image pasted onto a model. This is the first low-poly prototype, not final character art. **No face or likeness**: opaque dark full cage, fully concealed head, gloves, pads, skates and original royal-blue/white jersey, no official crests/sponsors/actual people. Both hands arranged near shaft in ready pose. See [actual two-angle Blender render](skater-preview.webp). Number 19 shown in render only; not baked into GLB.
 

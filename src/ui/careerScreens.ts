@@ -53,17 +53,23 @@ export function hub(c: Career, notice: string): string {
       return `<button data-action="slot" data-value="${slot}"><i>${LINE_POSITIONS[slot]}</i><b>${p.number}</b><span>${p.name}</span></button>`;
     };
     const goalie = c.squad.find((p) => p.id === c.goalie)!;
-    main = `<h2>Manager</h2>
-      <p class="meta">Nächstes Spiel: ${fixtureText(c)}</p>
-      <div class="lineup">${c.lineup.map(tile).join('')}</div>
-      <p class="fine">Obere Zeile: erste Reihe. Tor: ${goalie.number} ${goalie.name}. Antippen zum Tauschen.</p>
-      <div class="row">${choice('tactic', c.tactic, [['defensive', 'Defensiv'], ['balanced', 'Ausgewogen'], ['offensive', 'Offensiv']])}</div>
-      <div class="row">${button('play', 'Spiel leiten')}${button('simulate', 'Simulieren', 'ghost')}</div>
-      <div class="row">${button('training', c.trained ? 'Trainiert' : 'Training', 'link')}${button('market', 'Transfers', 'link')}</div>
-      ${stats([['Budget', euro(c.budget)], ['Gehälter je Spieltag', euro(c.squad.reduce((s, p) => s + p.wage, 0))], ['Vorstand', c.trust], ['Energie', 100 - c.fatigue]])}
-      ${lastReport(c)}`;
+    main = `<div class="manager">
+      <div class="stack">
+        <h2>Manager</h2>
+        <p class="meta">Nächstes Spiel: ${fixtureText(c)}</p>
+        ${stats([['Budget', euro(c.budget)], ['Gehälter je Spieltag', euro(c.squad.reduce((s, p) => s + p.wage, 0))], ['Vorstand', c.trust], ['Energie', 100 - c.fatigue]])}
+        <div class="row">${button('play', 'Spiel leiten')}${button('simulate', 'Simulieren', 'ghost')}</div>
+        <div class="row">${button('training', c.trained ? 'Trainiert' : 'Training', 'link')}${button('market', 'Transfers', 'link')}</div>
+        ${lastReport(c)}
+      </div>
+      <div class="stack panel">
+        <div class="lineup">${c.lineup.map(tile).join('')}</div>
+        <p class="fine">Obere Zeile: erste Reihe. Tor: ${goalie.number} ${goalie.name}. Antippen zum Tauschen.</p>
+        ${choice('tactic', c.tactic, [['defensive', 'Defensiv'], ['balanced', 'Ausgewogen'], ['offensive', 'Offensiv']])}
+      </div>
+    </div>`;
   }
-  return screen(player ? 'locker' : 'arena', top, note + main, links);
+  return screen(player ? 'locker' : 'arena tight', top, note + main, links);
 }
 
 export function pick(c: Career, slot: number): string {
@@ -103,7 +109,7 @@ export const market = (c: Career, problem: string) =>
     ${problem ? `<p class="fine notice">${problem}</p>` : ''}
     <div class="list">${FREE_AGENTS.map((a) => {
       const mine = c.signed === a.id;
-      return button('sign', `<b>${a.name}</b><span>${roles[a.position]} · Stärke ${rating(a)} · ${mine ? 'verpflichtet' : `${euro(a.fee)} + ${euro(a.wage)} je Spieltag`}</span>`, '', a.id, !!c.signed);
+      return button('sign', `<b>${a.name}</b><span>${roles[a.position]} · Stärke ${rating(a)} · ${mine ? 'verpflichtet' : `${euro(a.fee)} + ${euro(a.wage)} je Spieltag`}</span>`, '', a.id);
     }).join('')}</div>`,
   );
 

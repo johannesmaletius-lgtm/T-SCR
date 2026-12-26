@@ -23,4 +23,11 @@ Alles Gezeichnete kommt zuerst hier rein. Aufteilung wie von James in Issue #1 v
 | 16 | Vorlagenblätter für die Modelle | Bild | – | offen |
 | 17 | Papier-Textur Programmheft | Bild | einbauen | offen |
 
+## Neu, noch nicht entschieden
+
+| # | Was | Wofür | Vorläufig |
+|---|-----|-------|-----------|
+| 18 | Markierung für die Übungsgassen | Training auf dem Eis | blauer Ring per Code |
+| 19 | Trikot-Symbole | Aufstellung im Manager (wie R03) | Nummern-Kacheln |
+
 Vorgaben: `design/ART-DIRECTION.md`, Modelle: `docs/MODEL-CONTRACT.md`.

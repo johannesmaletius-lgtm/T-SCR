@@ -4,6 +4,11 @@ import type { Anim } from '../sim/types';
 export const MATERIAL_SLOTS = ['jersey', 'trim', 'pants', 'helmet', 'cage', 'gloves', 'skates', 'stick', 'number'] as const;
 export const SKATER_CLIPS: Anim[] = ['idle', 'glide', 'push', 'turnLeft', 'turnRight', 'stop', 'pass', 'shotCharge', 'shoot', 'check', 'recovery', 'bench'];
 export const GOALIE_CLIPS: Anim[] = ['ready', 'butterfly', 'saveLeft', 'saveRight', 'recovery'];
+/** Nice to have: used when present, otherwise the related clip in FALLBACKS plays. */
+export const EXTRA_CLIPS = {
+  skater: ['faceoff', 'sprint', 'crossLeft', 'crossRight', 'dribble', 'receive', 'wrist', 'call', 'poke', 'celebrate', 'dejected'],
+  goalie: ['shuffleLeft', 'shuffleRight', 'cover', 'celebrate', 'dejected'],
+};
 // Provisional: not yet measured on a real phone. Eight figures are on the ice at once.
 export const TRIANGLE_BUDGET = { skater: 25_000, goalie: 25_000 };
 export const MAX_MESHES = 10; // each one is a draw call per figure
@@ -28,7 +33,7 @@ export function checkModel(kind: 'skater' | 'goalie', info: ModelInfo): string[]
   return problems;
 }
 
-const FALLBACKS: Partial<Record<Anim, Anim[]>> = {
+const FALLBACKS: Record<string, string[]> = {
   turnLeft: ['glide'],
   turnRight: ['glide'],
   stop: ['glide'],
@@ -36,9 +41,19 @@ const FALLBACKS: Partial<Record<Anim, Anim[]>> = {
   saveLeft: ['butterfly'],
   saveRight: ['butterfly'],
   idle: ['ready'],
+  faceoff: ['idle'],
+  sprint: ['push', 'glide'],
+  crossLeft: ['turnLeft', 'push', 'glide'],
+  crossRight: ['turnRight', 'push', 'glide'],
+  receive: ['glide'],
+  wrist: ['shoot'],
+  poke: ['pass'],
+  shuffleLeft: ['ready'],
+  shuffleRight: ['ready'],
+  cover: ['butterfly'],
 };
 
 /** The clip to play for a simulation state, even if the model is still incomplete. */
-export function pickClip(anim: Anim, clips: string[]): string | null {
+export function pickClip(anim: string, clips: string[]): string | null {
   return [anim, ...(FALLBACKS[anim] ?? []), 'idle', 'ready'].find((name) => clips.includes(name)) ?? null;
 }

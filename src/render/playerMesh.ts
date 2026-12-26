@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Skater, TeamId } from '../sim/types';
+import type { Animator } from './animator';
+import type { MotionContext } from './motion';
 
 /**
  * Grey-box skater, used until a GLB is delivered (docs/MODEL-CONTRACT.md).
@@ -12,7 +14,8 @@ export const KITS = [
 
 export interface PlayerModel {
   group: THREE.Group;
-  pose(skater: Skater, dt: number): void;
+  animator?: Animator; // rigged models only
+  pose(skater: Skater, dt: number, context: MotionContext): void;
 }
 
 const material = (name: string, color: number) => {
@@ -31,8 +34,9 @@ function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0,
 const numbers = new Map<string, THREE.CanvasTexture>();
 
 /** Back number, drawn once per number and colour. Mirrored for mirrored models. */
-export function numberTexture(value: number, color: number, mirrored = false): THREE.CanvasTexture {
-  const key = `${value}-${color}-${mirrored}`;
+/** `gltf`: UVs of delivered models start at the top left, those of three.js planes at the bottom left. */
+export function numberTexture(value: number, color: number, mirrored = false, gltf = false): THREE.CanvasTexture {
+  const key = `${value}-${color}-${mirrored}-${gltf}`;
   const cached = numbers.get(key);
   if (cached) return cached;
   const canvas = document.createElement('canvas');
@@ -49,6 +53,7 @@ export function numberTexture(value: number, color: number, mirrored = false): T
   g.fillText(String(value), 64, 70);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
+  map.flipY = !gltf;
   numbers.set(key, map);
   return map;
 }

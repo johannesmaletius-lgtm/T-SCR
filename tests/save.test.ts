@@ -19,12 +19,27 @@ describe('saves', () => {
   it('continues a finished season from before the playoffs', () => {
     let c = fresh();
     for (let i = 0; i < 4; i++) c = commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, 20)));
-    const { decisions, strain, ...rest } = c;
-    const old = { ...rest, version: 1, fixtures: c.fixtures.filter((f) => !f.stage) };
+    const { decisions, ...rest } = c;
+    const reports = c.reports.map(({ duel, trust, tasks, ...r }) => r);
+    const old = { ...rest, reports, version: 1, fixtures: c.fixtures.filter((f) => !f.stage) };
     const loaded = parseSave(JSON.stringify(old)).career!;
     expect(loaded.fixtures).toEqual(c.fixtures);
     expect(['semi', 'qualifier']).toContain(nextFixture(loaded)!.stage);
     expect(parseSave('{"version":1}').problem).toMatch(/gültiger/);
+  });
+
+  it('keeps the decisions of the four-chapter story and drops the old wording of tasks', () => {
+    let c = fresh();
+    for (let i = 0; i < 2; i++) c = commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, 20)));
+    const { decisions, ...rest } = c;
+    const one = parseSave(JSON.stringify({ ...rest, version: 1, choices: { 1: 'quiet', 2: 'team', 3: 'silent' } })).career!;
+    expect(one.decisions).toEqual({ day1: 'quiet', day2: 'team', day3: 'silent' });
+    expect(one.reports[0].tasks).toHaveLength(3);
+    const reports = c.reports.map((r) => ({ ...r, tasks: [{ label: 'Keine Strafe', done: true }] }));
+    const two = parseSave(JSON.stringify({ ...c, version: 2, strain: 8, reports })).career!;
+    expect(two.reports[0].tasks).toBeUndefined();
+    expect(parseSave(serialize(two)).career).toEqual(two);
+    expect(parseSave(JSON.stringify({ ...c, decisions: { day1: 5 } })).career).toBeNull();
   });
 
   it('keeps player and manager careers apart', () => {

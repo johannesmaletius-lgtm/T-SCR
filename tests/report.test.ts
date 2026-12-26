@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coachFeedback, grades, playerStats } from '../src/sim/report';
+import { coachFeedback, grades, periodTalk, playerStats } from '../src/sim/report';
 import type { EventType, MatchEvent } from '../src/sim/types';
 
 const ME = 'h-christopher';
@@ -62,5 +62,15 @@ describe('post-match report', () => {
   it('does not praise a player who never had the puck', () => {
     const text = coachFeedback(playerStats([], ME)).join(' ');
     expect(text).not.toMatch(/stark|gut gemacht|sehr gut/i);
+  });
+});
+
+describe('the break', () => {
+  it('talks about the period that just ended', () => {
+    const at = (type: EventType, period: number, over: Partial<MatchEvent> = {}) => ev(type, { period, actor: ME, ...over });
+    expect(periodTalk([at('goal', 1), at('pass', 2), at('passComplete', 2)], ME, 1)).toMatch(/Tor/);
+    expect(periodTalk([at('goal', 1), at('pass', 2), at('passComplete', 2)], ME, 2)).toMatch(/schießen/);
+    expect(periodTalk([at('check', 1, { onCarrier: false })], ME, 1)).toMatch(/ohne Scheibe/);
+    expect(periodTalk([], ME, 1)).toMatch(/kein Pass/);
   });
 });

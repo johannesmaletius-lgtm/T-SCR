@@ -1,0 +1,47 @@
+name: Build and publish T-SCR
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Validate deployable output and private email check
+        run: |
+          test -f dist/index.html
+          node --input-type=module -e "import fs from 'node:fs'; const s=fs.readFileSync('dist/index.html','utf8'); if (/src=\x22\/src\/main\.ts/.test(s)) throw Error('Unbuilt source entry'); if (/[A-Za-z0-9._%+-]@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}/.test(s)) throw Error('Email-like string detected in release; review before publishing');"
+      - name: Include third-party notices
+        run: |
+          printf 'T-SCR: unofficial browser-game prototype. Not affiliated with SC Riessersee. Fictional player and career data.\n\n3D model source: Mint Ice Hockey Player (CC0), adapted and animated. https://mint.gg/free-3d-models/ice-hockey-player\n\n' > dist/THIRD-PARTY-NOTICES.txt
+          for p in node_modules/three/LICENSE node_modules/meshoptimizer/LICENSE.md node_modules/@fontsource/barlow/LICENSE node_modules/@fontsource/barlow-condensed/LICENSE; do
+            printf '\n%s\n' "$p" >> dist/THIRD-PARTY-NOTICES.txt
+            cat "$p" >> dist/THIRD-PARTY-NOTICES.txt
+          done
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -110,7 +110,7 @@ describe('playoffs', () => {
 describe('player career', () => {
   it('turns the ledger into grades, trust, form and fatigue', () => {
     const c = fresh();
-    const after = playNext(c);
+    const after = commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, 120))); // long enough to tire him
     expect(after.reports[0].grades).toBeDefined();
     expect(after.reports[0].feedback.length).toBeGreaterThan(0);
     expect(after.fatigue).toBeGreaterThan(c.fatigue);

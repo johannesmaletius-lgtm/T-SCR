@@ -47,7 +47,7 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     });
     await fast.clock.install();
     await fast.goto(game);
-    for (const action of ['career', 'create', 'hub', 'play', 'decide', 'brief', 'start']) await fast.click(`[data-action="${action}"]`);
+    for (const action of ['career', 'create', 'scene', 'decide', 'brief', 'start']) await fast.click(`[data-action="${action}"]`);
     let finished = false;
     let pauses = 0;
     for (let i = 0; i < 60 && !finished; i++) {
@@ -64,6 +64,9 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     await fast.screenshot({ path: path.join(out, '7-final.png') });
     expect(pauses >= 2, 'intermissions');
     if (finished) {
+      await fast.click('[data-action="booked"]');
+      expect((await fast.textContent('#screen')).includes('Gratwohl'), 'duel with the rival');
+      await fast.screenshot({ path: path.join(out, 's0-dressing-room.png') });
       await fast.click('[data-action="hub"]');
       if (!(await fast.textContent('#screen')).includes('Spieltag 2 von 4')) errors.push('smoke: result not booked');
       await fast.screenshot({ path: path.join(out, '8-hub-after.png') });
@@ -132,11 +135,15 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   await click('hub');
 
   // First career match, left in the middle: it can only be settled, not replayed.
-  await click('play');
+  await click('next');
   await shot('s1-scene');
   await click('decide');
-  await shot('s2-after');
-  await click('brief');
+  await page.reload();
+  await click('career');
+  await click('next');
+  expect((await text()).includes('Deine Aufgaben'), 'decision kept after reload');
+  await click('hub');
+  await click('next');
   await shot('s3-brief');
   await click('start');
   await page.waitForTimeout(1500);
@@ -152,20 +159,29 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   expect((await text()).includes('Abgebrochen'), 'abandoned match');
   await shot('p5-abandoned');
   await click('settle');
-  expect((await text()).includes('Spieltag 2 von 4'), 'settled matchday');
+  expect((await text()).includes('Nach dem Spiel'), 'settled matchday');
+  await click('hub');
+  expect((await text()).includes('Spieltag 2 von 4'), 'matchday counted');
 
   // The rest of the season by simulation: every scene, the playoffs, the ending and the review.
   for (let day = 2; day <= 6; day++) {
-    await click('play');
+    await click('next');
+    if (day === 3) await page.click('[data-action="train"][data-value="passing"]');
+    else await click('scene');
+    await shot(`c${day}-scene`);
     expect(await page.$('.paths'), `scene before match ${day}`);
     await page.click(`.paths button:nth-child(${1 + (day % 2)})`);
+    await shot(`c${day}-after`);
     await click('brief');
     await click('start');
     await page.waitForTimeout(400);
     await page.reload();
     await click('career');
     await click('settle');
+    await shot(`c${day}-room`);
+    if (day < 6) await click('hub');
   }
+  await click('next');
   expect((await text()).includes('Saisonende'), 'ending');
   await shot('s4-ending');
   await click('review');

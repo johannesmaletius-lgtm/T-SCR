@@ -30,3 +30,7 @@ Headless deterministic engine; stats only from the event ledger; all names inven
 
 ## Left to the builder
 Texts, balance values, geometry, exact timings.
+
+## Nachtrag: Rivale (von Jo freigegeben)
+
+Der Kampf um den Stammplatz aus `2026-12-26-story-flow-design.md` ist in die Saison mit sechs Spielen eingebaut. Der Rivale ersetzt die Nebenfigur Gamsried, sein Knie ersetzt Christophers Knöchel. Die Entscheidung bestimmt die Aufgaben, nach jedem Spiel folgt die Kabine mit dem Duell. Das Ende verbindet Platzierung und Vertrag.

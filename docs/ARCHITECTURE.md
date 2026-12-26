@@ -37,13 +37,21 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 - SCR is always team 0 in the engine; home/away only affects the schedule and the income.
 - Five clubs, single round robin: four SCR matches. Points 3/2/1/0; overtime until a goal.
 - Then two playoff rounds (`advance`): 1 v 4 and 2 v 3, final and match for third. If SCR is last it plays the fourth instead; losing that means a relegation match against Wintersberg. SCR always plays six matches.
-- Story (`story.ts`): one scene and one decision per match, booked once in `Career.decisions`. Tasks: `objectives.ts`. Club profiles and styles: `data.ts`.
+- One decision per match, booked once in `Career.decisions`. Club profiles and styles: `data.ts`.
 - Penalties (`src/sim/penalties.ts`): one player per side in the box at most; a second foul makes it longer; a goal against ends it.
-- Save version 2; version 1 is upgraded on loading and goes on with the playoffs.
+- Save version 3; versions 1 (four matches, with or without the first story) and 2 are upgraded on loading and go on with the playoffs.
 - `tests/pacing.test.ts` measures the length of a season with the CPU at the controls plus assumed reading times: 50 to 70 minutes at "Normal".
 - A fixture's seed comes from the career seed. A started match that is left can only be settled by simulation.
 - `commit` books a result once, together with the other matches of the matchday. The table is always derived.
 - **All names and balance values are invented and provisional** (`src/career/data.ts`), waiting for James's season data.
+
+## Story and flow (player career)
+
+- `src/career/story.ts` holds six scenes, decisions, reactions and endings; `src/career/tasks.ts` reads the match tasks from the ledger. The decision picks the tasks. All text and values are invented and provisional.
+- The rival is the best team mate in Christopher's position and always plays in the other line. Trust decides who starts (second match: always the rival). The first line gets longer shifts (`config.shifts`).
+- `next()` in `src/main.ts` is the one main button: report → dressing room → training → scene → briefing → match → ending.
+- The ending combines placing (champion, arrived, apprentice) with trust (starting place, contract, loan).
+- `src/sim/flow.ts` decides when bench time is wound forward; goals, the break and the own change are never skipped.
 
 ## Not built yet
 

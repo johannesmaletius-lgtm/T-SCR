@@ -14,7 +14,7 @@ Status: "Mein Weg" is playable from the locker room to the ending, about an hour
 
 ## Play
 
-- **Mein Weg:** create Christopher, opening, practice, then a season of six matches: four league games, semi-final and final (or the match for third, or relegation). A scene with a decision before every match, tasks from Carsten, three endings and a season review.
+- **Mein Weg:** create Christopher, opening, practice, then a season of six matches: four league games, semi-final and final (or the match for third, or relegation). A rival fights Christopher for the starting place. A scene with a decision before every match, tasks from Carsten, the duel in the dressing room, three endings and a season review.
 - **Manager:** lineup, tactic, training, one signing, lead the match or simulate it; same league and playoffs.
 - Saves stay in the browser (one per career) and can be exported and imported.
 - Every opponent plays differently. Checks from behind or away from the puck are penalties: the team plays short-handed.

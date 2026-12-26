@@ -1,6 +1,6 @@
 import { ACTIONS, ACTION_LABELS, type Action } from '../input/bindings';
-import type { Task } from '../career/objectives';
-import { coachFeedback, grades, playerStats } from '../sim/report';
+import { taskList, type TaskLine } from './storyScreens';
+import { coachFeedback, periodTalk, grades, playerStats } from '../sim/report';
 import { PLAYER_ID } from '../sim/state';
 import type { MatchState } from '../sim/types';
 import { button, choice, entry } from './html';
@@ -49,6 +49,7 @@ export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice') => `
       ${entry('quality', 'Grafik', s.highQuality ? 'Hoch' : 'Sparsam')}
       ${entry('halo', 'Puck-Markierung', s.puckHalo ? 'An' : 'Aus')}
       ${entry('sound', 'Ton', s.sound ? 'An' : 'Aus')}
+      ${kind === 'career' ? entry('bench', 'Bankzeit vorspulen', s.skipBench ? 'An' : 'Aus') : ''}
       ${kind === 'quick' ? entry('restart', 'Neu starten', '') : ''}
       ${kind === 'practice' ? entry('hub', 'Training beenden', '') : ''}
       ${entry('home', 'Hauptmenü', '')}
@@ -83,12 +84,9 @@ function comparison(state: MatchState, opponent: Club): string {
   return `<table><tr><th></th><th>SCR</th><th>${opponent.id}</th></tr>${COUNTED.map(([n, type]) => `<tr><td>${n}</td><td>${count(type, 0)}</td><td>${count(type, 1)}</td></tr>`).join('')}</table>`;
 }
 
-const taskList = (tasks: Task[]) => (tasks.length ? `<ul class="tasks">${tasks.map((t) => `<li class="${t.done ? 'done' : ''}">${t.label}</li>`).join('')}</ul>` : '');
-
 /** Between the periods: the score, what Carsten saw, what is still to do. */
-export function intermission(state: MatchState, opponent: Club, tasks: Task[]): string {
-  const stats = playerStats(state.events, PLAYER_ID);
-  const line = state.config.mode === 'player' ? coachFeedback(stats)[0] : '';
+export function intermission(state: MatchState, opponent: Club, tasks: TaskLine[]): string {
+  const line = state.config.mode === 'player' ? periodTalk(state.events, PLAYER_ID, state.period) : '';
   const next = state.period >= state.config.periods ? 'Verlängerung' : `${state.period + 1}. Drittel`;
   return `
 <div class="screen">
@@ -104,7 +102,7 @@ export function intermission(state: MatchState, opponent: Club, tasks: Task[]): 
 
 const clockText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 
-export function final(state: MatchState, opponent: Club, career: boolean, tasks: Task[]): string {
+export function final(state: MatchState, opponent: Club, career: boolean, tasks: TaskLine[]): string {
   const [us, them] = state.score;
   const result = us > them ? 'Sieg' : us < them ? 'Niederlage' : 'Unentschieden';
   let body: string;
@@ -116,7 +114,7 @@ export function final(state: MatchState, opponent: Club, career: boolean, tasks:
     <p class="meta">Carsten nach dem Spiel</p>
     <ul class="feedback">${coachFeedback(stats).map((l) => `<li>${l}</li>`).join('')}</ul>
     ${taskList(tasks)}
-    <div class="grades">${columns.map(([name, v]) => `<div><span class="meta">${name}</span><b>${v.toFixed(1)}</b><div class="bar"><i style="width:${v * 10}%"></i></div></div>`).join('')}</div>
+    <div class="grades">${columns.map(([name, v]) => `<div><span class="meta">${name}</span><b>${v.toFixed(1).replace('.', ',')}</b><div class="bar"><i style="width:${v * 10}%"></i></div></div>`).join('')}</div>
     <p class="fine">Tore ${stats.goals} · Vorlagen ${stats.assists} · Plus/Minus ${stats.plusMinus} · Eiszeit ${clockText(stats.iceTime)} in ${stats.shifts} Wechseln · Checks ${stats.checks} · Strafen ${stats.penalties}</p>`;
   } else {
     body = comparison(state, opponent);
@@ -127,7 +125,7 @@ export function final(state: MatchState, opponent: Club, career: boolean, tasks:
   <div class="stack">
     <h2>${result}</h2>
     ${body}
-    <div class="row">${career ? button('hub', 'Weiter') : button('restart', 'Nochmal') + button('home', 'Hauptmenü', 'link')}</div>
+    <div class="row">${career ? button('booked', 'Weiter') : button('restart', 'Nochmal') + button('home', 'Hauptmenü', 'link')}</div>
   </div>
   <p></p>
 </div>`;

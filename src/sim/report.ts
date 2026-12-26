@@ -82,6 +82,20 @@ export function coachFeedback(s: PlayerStats): string[] {
 
   if (s.penalties) lines.push(`Strafen: ${s.penalties}. In der Zeit spielen die anderen für dich mit.`);
   if (s.hitsWithoutPuck) lines.push(`Checks gegen Spieler ohne Scheibe: ${s.hitsWithoutPuck}. Geh auf den Puckführenden, sonst fehlst du hinten.`);
-  if (s.longShifts) lines.push(`Dein längster Wechsel ging ${s.longestShift} Sekunden. Nach 40 gehst du runter.`);
+  if (s.longShifts) lines.push(`Dein längster Wechsel ging ${s.longestShift} Sekunden. Fahr früher zur Bank.`);
   return lines;
+}
+
+/** One sentence in the break, about the period that just ended. */
+export function periodTalk(events: MatchEvent[], id: string, period: number): string {
+  const s = playerStats(events.filter((e) => e.period === period), id);
+  if (s.goals) return 'Das Tor war gut. Jetzt nicht ausruhen.';
+  if (s.penalties) return 'Von der Strafbank aus hilfst du uns nicht.';
+  if (s.hitsWithoutPuck) return 'Lass die Leute ohne Scheibe in Ruhe.';
+  if (s.turnovers > s.takeaways + 1) return 'Du verlierst die Scheibe zu oft. Früher abgeben.';
+  if (!s.passes) return 'In diesem Drittel kam kein Pass von dir. Ruf nach der Scheibe.';
+  if (s.passesCompleted / s.passes < 0.5) return 'Erst schauen, dann passen.';
+  if (s.takeaways >= 2) return `${s.takeaways} Scheiben erobert. Genau so.`;
+  if (!s.shots) return 'Die Pässe kommen an. Jetzt trau dich mal zu schießen.';
+  return 'Ordentlich. Kurze Wechsel, weiter so.';
 }

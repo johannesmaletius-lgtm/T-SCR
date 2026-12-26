@@ -1,5 +1,6 @@
 import { SEASON_DAYS, upgrade, type Career } from './career';
 import { CLUBS } from './data';
+import { TASK_IDS } from './tasks';
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export type Loaded = { career: Career | null; problem?: string };
@@ -27,10 +28,12 @@ function valid(c: any): c is Career {
     isText(r?.fixtureId) && isNumber(r.us) && isNumber(r.them) && isList(r.feedback, isText) &&
     (r.grades === undefined || ['offence', 'defence', 'teamwork', 'discipline'].every((k) => isNumber(r.grades[k]))) &&
     (r.stats === undefined || (r.stats && Object.values(r.stats).every(isNumber))) &&
-    (r.tasks === undefined || isList(r.tasks, (t) => isText(t?.label) && typeof t.done === 'boolean'));
+    (r.tasks === undefined || isList(r.tasks, (t) => TASK_IDS.includes(t?.id) && typeof t.done === 'boolean')) &&
+    (r.duel === undefined || (isList(r.duel, isNumber) && r.duel.length === 2)) &&
+    (r.trust === undefined || isNumber(r.trust));
 
-  if (c?.version !== 2 || !['player', 'manager'].includes(c.mode)) return false;
-  if (!['seed', 'matchday', 'trust', 'form', 'fatigue', 'budget', 'strain'].every((k) => isNumber(c[k]))) return false;
+  if (c?.version !== 3 || !['player', 'manager'].includes(c.mode)) return false;
+  if (!['seed', 'matchday', 'trust', 'form', 'fatigue', 'budget'].every((k) => isNumber(c[k]))) return false;
   if (!['defensive', 'balanced', 'offensive'].includes(c.tactic)) return false;
   if (!['C', 'W', 'D'].includes(c.choice?.position) || !['L', 'R'].includes(c.choice.handedness) || !isNumber(c.choice.number)) return false;
   if (!isList(c.squad, person) || !isList(c.fixtures, fixture) || !isList(c.reports, report)) return false;
@@ -57,7 +60,7 @@ export function parseSave(text: string): Loaded {
     return { career: null, problem: 'Das ist keine lesbare Speicherdatei.' };
   }
   try {
-    if (data?.version === 1) data = upgrade(data);
+    if (data?.version === 1 || data?.version === 2) data = upgrade(data);
     if (valid(data)) return { career: data };
   } catch {
     // damaged in a way the upgrade could not read: same answer as below

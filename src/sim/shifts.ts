@@ -5,6 +5,8 @@ import { dist, type Vec } from './vec';
 export const benchSpot = (team: TeamId): Vec => ({ x: team === 0 ? -6 : 6, z: -14.2 });
 
 const SHIFT = 40; // seconds before the coach wants a change
+
+const shiftLength = (state: MatchState, team: TeamId) => (team === 0 && state.config.shifts?.[state.teams[0].line]) || SHIFT;
 const TEAMS: TeamId[] = [0, 1];
 
 const onTheIce = (state: MatchState, team: TeamId) =>
@@ -57,7 +59,8 @@ export function updateShifts(state: MatchState) {
     // Change when it is safe: the puck is ours or deep in the other end.
     const carrier = state.puck.owner ? skaterById(state, state.puck.owner) : null;
     const deep = state.puck.pos.x * attackDir(state, team) > 7;
-    if (info.shiftTime > SHIFT && (carrier?.team === team || deep || info.shiftTime > SHIFT + 15)) callChange(state, team);
+    const limit = shiftLength(state, team);
+    if (info.shiftTime > limit && (carrier?.team === team || deep || info.shiftTime > limit + 15)) callChange(state, team);
 
     for (const s of onTheIce(state, team)) {
       if (s.leaving < 0) continue;
@@ -73,7 +76,7 @@ export function changeAtStoppage(state: MatchState) {
   for (const team of TEAMS) {
     const info = state.teams[team];
     const pending = onTheIce(state, team).some((s) => s.leaving >= 0);
-    if (!pending && info.shiftTime <= SHIFT * 0.7) continue;
+    if (!pending && info.shiftTime <= shiftLength(state, team) * 0.7) continue;
     if (!pending) callChange(state, team);
     for (const s of onTheIce(state, team)) if (s.leaving >= 0) swap(state, s);
   }

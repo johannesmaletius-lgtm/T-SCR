@@ -118,7 +118,6 @@ td + td { text-align: right; padding-left: 20px; }
 .banner.goal.aside .huge { font-size: clamp(56px, 9vw, 120px); }
 .hint { position: absolute; right: 12px; bottom: 12px; text-align: right; font-size: 11px; color: var(--steel); }
 .tag { position: absolute; transform: translate(-50%, -100%); font: 700 10px/1 var(--body); letter-spacing: 0.2em; text-transform: uppercase; padding: 4px 6px 4px 8px; background: rgba(6, 16, 31, 0.72); white-space: nowrap; }
-.is-player .banner > * { pointer-events: auto; } /* tapping it on the bench changes the speed */
 
 .stick { position: absolute; left: 24px; bottom: 56px; width: 128px; height: 128px; border: 1px solid var(--steel); border-radius: 50%; background: rgba(6, 16, 31, 0.35); touch-action: none; }
 .stick i { position: absolute; left: 39px; top: 39px; width: 48px; height: 48px; border-radius: 50%; background: rgba(245, 248, 252, 0.6); }
@@ -149,13 +148,13 @@ td + td { text-align: right; padding-left: 20px; }
 /* story */
 @media (min-aspect-ratio: 1/1) { .screen.locker.scene { background-image: linear-gradient(90deg, rgba(6, 16, 31, 0.97) 22%, rgba(6, 16, 31, 0.72) 42%, transparent 64%), url('../../design/assets/opening-locker.webp'); } }
 .screen.scene .stack { gap: 22px; }
-.told { font-size: 14px; line-height: 1.6; color: var(--steel); max-width: 46ch; }
-.paths { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
-.paths button { min-height: 84px; width: min(270px, 100%); display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 14px 20px; text-align: left; border: 1px solid var(--rule); background: rgba(6, 16, 31, 0.6); backdrop-filter: blur(12px); transition: border-color 0.2s, box-shadow 0.2s; }
+.told { font-size: 14px; line-height: 1.6; color: var(--steel); max-width: 62ch; }
+.paths { display: grid; grid-template-columns: repeat(2, minmax(0, 270px)); gap: 12px; margin-top: 10px; width: 100%; }
+.paths button { min-height: 84px; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 14px 20px; text-align: left; border: 1px solid var(--rule); background: rgba(6, 16, 31, 0.6); backdrop-filter: blur(12px); transition: border-color 0.2s, box-shadow 0.2s; }
 .paths button:hover, .paths button:focus-visible { border-color: var(--glow); box-shadow: 0 0 34px rgba(91, 155, 255, 0.28); }
 .paths b { font: 800 26px/1 var(--head); text-transform: uppercase; }
 .paths span { font-size: 12px; color: var(--steel); }
-h1.end { font-size: clamp(72px, 13vw, 180px); }
+h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 .tasks { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 .tasks li::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 12px; border: 1px solid var(--steel); }
 .tasks li.done::before { background: var(--glow); border-color: var(--glow); }
@@ -166,6 +165,17 @@ h1.end { font-size: clamp(72px, 13vw, 180px); }
 .season li.next { color: var(--ice); }
 .score-line { font-size: clamp(110px, 17vw, 210px); font-variant-numeric: tabular-nums; }
 .score-line i { font-style: normal; color: var(--glow); margin: 0 0.12em; }
+
+.speech .quote { font-size: clamp(22px, 2.3vw, 32px); max-width: 32ch; }
+.speech { display: flex; flex-direction: column; gap: 6px; }
+.duel { display: flex; gap: 44px; }
+.duel b { display: block; font: 800 clamp(64px, 11vw, 120px)/1.02 var(--head); font-variant-numeric: tabular-nums; }
+.duel .behind b { color: var(--steel); }
+/* tapping the bench banner switches between winding forward and watching */
+.banner.tap { pointer-events: auto; z-index: 1; width: fit-content; margin-inline: auto; cursor: pointer; }
+.has-touch:not(.is-practice) .banner:not(.goal):not(.aside) { left: 160px; right: 170px; bottom: 12px; }
+@media (max-width: 640px) { .has-touch:not(.is-practice) .banner:not(.goal):not(.aside) { left: 8px; right: 8px; bottom: 214px; } }
+.has-touch.is-practice .energy { display: none; } /* the task list needs the room */
 
 /* staged shots */
 .caption { display: none; z-index: 1; }
@@ -184,10 +194,31 @@ h1.end { font-size: clamp(72px, 13vw, 180px); }
 .is-staged > :is(.score, .task, .energy, .banner, .hint, .tag, div:not([class])) { display: none; }
 #hud .pause { z-index: 1; }
 .power { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--rule); font: 700 16px/1 var(--head); letter-spacing: 0.06em; text-transform: uppercase; color: var(--glow); font-variant-numeric: tabular-nums; }
-@media (max-width: 640px) { .season li { width: 38px; } .paths button { width: 100%; } }
+@media (max-width: 640px) { .season li { width: 38px; } .paths { grid-template-columns: minmax(0, 1fr); } }
 @media (max-height: 760px) and (min-aspect-ratio: 1/1) {
   .screen { gap: 22px; }
   .stack { gap: 14px; }
   .score-line { font-size: clamp(80px, 12vw, 150px); }
   .grades b { font-size: 48px; }
+}
+@media (max-height: 480px) {
+  .screen, .screen.scene { gap: 10px; padding-block: 12px; }
+  .stack, .screen.scene .stack { gap: 10px; }
+  h2 { font-size: 38px; }
+  h1.end { font-size: 56px; }
+  .screen .cta { min-height: 44px; padding-block: 8px; }
+  .quote, .speech .quote { font-size: 19px; max-width: 42ch; }
+  .duel b { font-size: 52px; }
+  .paths button { min-height: 58px; padding: 8px 14px; gap: 4px; }
+  .paths b { font-size: 20px; }
+}
+/* story screens carry more text: on a phone held upright the picture becomes a strip */
+@media (max-aspect-ratio: 1/1) {
+  .screen.scene.arena, .screen.scene.locker { background-size: auto 24vh; background-position: right top; padding-top: 26vh; gap: 20px; }
+  .speech .quote { font-size: 22px; }
+  .duel b { font-size: 56px; }
+}
+@media (min-height: 481px) and (max-height: 760px) and (min-aspect-ratio: 1/1) {
+  .screen.scene { padding-block: 34px; gap: 16px; }
+  .screen.scene .stack { gap: 16px; }
 }

@@ -1,12 +1,14 @@
 import type { View } from '../render/view';
-import type { Task } from '../career/objectives';
+import type { TaskLine } from './storyScreens';
+import { nearlyOn } from '../sim/flow';
 import { PLAYER_ID, skaterById } from '../sim/state';
 import { faceoffTaker } from '../sim/stoppage';
 import type { MatchState } from '../sim/types';
 
 export interface HudExtra {
   opponent: { id: string; name: string };
-  tasks: Task[];
+  tasks: TaskLine[];
+  rival?: string; // plays Christopher's position in the other line
   caption?: { small: string; big: string } | null; // while a staged shot is on screen
   drills?: { tasks: [string, boolean][]; tip: string }; // set during practice
 }
@@ -57,7 +59,7 @@ export class Hud {
     this.root.classList.toggle('is-player', player);
     this.root.classList.toggle('is-practice', !!extra.drills);
     this.html('opponent', extra.opponent.id);
-    const tasks = extra.drills?.tasks ?? extra.tasks.map((t): [string, boolean] => [t.label, t.done]);
+    const tasks = extra.drills?.tasks ?? extra.tasks.map((t): [string, boolean] => [t.text, !!t.done]);
     this.el.task.hidden = !tasks.length;
     this.html('task', tasks.map(([label, ok]) => `<li class="${ok ? 'done' : ''}">${label}</li>`).join(''));
 
@@ -76,14 +78,18 @@ export class Hud {
     } else if (foul && state.phase === 'faceoff' && state.time - foul.time < 0.1) {
       const s = skaterById(state, foul.actor!);
       banner = note('Strafe', `${s.number} ${s.name} · ${foul.reason === 'behind' ? 'Check von hinten' : 'Check ohne Scheibe'}`);
+    } else if (player && nearlyOn(state)) {
+      banner = note('Gleich bist du dran');
     } else if (player && !me.onIce) {
-      const where = ours?.id === PLAYER_ID ? 'Strafbank' : 'Auf der Bank';
-      banner = note(where, fastForward ? 'Läuft schneller · F oder Antippen: normal ansehen' : 'F oder Antippen: schneller');
+      const boxed = ours?.id === PLAYER_ID;
+      const key = this.root.classList.contains('has-touch') ? 'Antippen' : 'F oder Antippen';
+      banner = note(boxed ? 'Strafbank' : 'Auf der Bank', `${extra.rival && !boxed ? `${extra.rival} spielt für dich · ` : ''}${key}: ${fastForward ? 'normal zusehen' : 'vorspulen'}`);
     } else if (player && me.leaving >= 0) {
       banner = note('Wechsel', 'Zur Bank: oben, links der Mitte');
     } else if ((state.phase === 'faceoff' || state.phase === 'drop') && myCenter) {
       banner = note('Bully', 'Pass oder Schuss, sobald der Puck fällt');
     }
+    this.el.banner.classList.toggle('tap', player && !me.onIce && !extra.drills);
     this.el.banner.classList.toggle('goal', state.phase === 'goal');
     this.el.banner.classList.toggle('aside', view.inCloseUp);
     this.html('banner', banner);

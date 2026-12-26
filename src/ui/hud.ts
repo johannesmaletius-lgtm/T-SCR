@@ -74,11 +74,12 @@ export class Hud {
       banner = note('Bully', 'Pass oder Schuss, sobald der Puck fällt');
     }
     this.el.banner.classList.toggle('goal', state.phase === 'goal');
+    this.el.banner.classList.toggle('aside', view.inCloseUp);
     this.html('banner', banner);
 
     this.html('hint', 'WASD Laufen · J Pass · K Schuss · L Check<br>Shift Sprint · ' + (player ? 'C Wechsel' : 'Q Spieler') + ' · Esc Pause');
 
-    const at = view.skaterPosition(state.controlledId);
+    const at = view.inCloseUp ? null : view.skaterPosition(state.controlledId);
     this.el.tag.hidden = !at;
     if (at) {
       const p = view.project(at, 2.3);

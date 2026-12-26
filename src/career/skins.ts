@@ -1,3 +1,5 @@
+import { SKINS as DESIGNS, type Skin as Design } from '../cosmetics/skins';
+
 /** Colours by material name (docs/MODEL-CONTRACT.md). Head and cage stay closed and dark: no faces. */
 export interface Kit {
   jersey: number;
@@ -8,6 +10,8 @@ export interface Kit {
   gloves: number;
   skates: number;
   stick: number;
+  number?: number; // optional independent back-number colour
+  pattern?: Design; // original textured artwork; legacy kits remain solid
 }
 
 export interface Skin {
@@ -24,7 +28,7 @@ const skin = (id: string, name: string, price: number, jersey: number, trim: num
 });
 
 /** The first one is the club kit everybody starts with. Keep skins brighter than the visitors' muted colours (data.ts). */
-export const SKINS: Skin[] = [
+const LEGACY_SKINS: Skin[] = [
   skin('heim', 'Heimblau', 0, 0x1d5cba, 0xf5f8fc, 0x092b58, 0x174d9c),
   skin('zitrone', 'Zitrone', 1_500, 0xffd21f, 0x15171c, 0x15171c),
   skin('minze', 'Minze', 1_500, 0x7fe3c0, 0x0d3b34, 0x0d3b34, 0xf3fff9),
@@ -37,5 +41,16 @@ export const SKINS: Skin[] = [
   skin('polar', 'Polar', 10_000, 0xffffff, 0xd9a520, 0xffffff, 0xd9a520, 0xd9a520, { stick: 0xffffff }),
   skin('gold', 'Meistergold', 15_000, 0xe0a81c, 0x201503, 0xe0a81c, 0xe0a81c, 0x201503, { skates: 0xe0a81c, stick: 0xe0a81c }),
 ];
+
+const color = (value: string) => parseInt(value.slice(1), 16);
+export const DESIGN_SKINS: Skin[] = DESIGNS.map((design) => ({
+  id: design.id, name: design.name, price: 0,
+  kit: { ...DARK, jersey: color(design.base), trim: color(design.accent),
+    pants: color(design.pants), helmet: color(design.helmet), gloves: color(design.gloves),
+    skates: color(design.skates), stick: color(design.stick), number: color(design.number),
+    pattern: design },
+}));
+/** Preserve paid legacy kits and purchases; the new ten original designs are free. */
+export const SKINS: Skin[] = [LEGACY_SKINS[0], ...DESIGN_SKINS, ...LEGACY_SKINS.slice(1)];
 
 export const skinOf = (id: string): Skin => SKINS.find((s) => s.id === id) ?? SKINS[0];

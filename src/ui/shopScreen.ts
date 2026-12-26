@@ -1,4 +1,5 @@
 import type { Profile } from '../career/profile';
+import { skinImage } from '../cosmetics/skins';
 import { SKINS, skinOf, type Kit } from '../career/skins';
 import { button } from './html';
 
@@ -23,9 +24,9 @@ export function shop(p: Profile, shown: string): string {
   const tile = (id: string) => {
     const s = skinOf(id);
     const mine = p.owned.includes(id);
-    const picture = pictures.get(id);
+    const picture = s.kit.pattern ? skinImage(id, 'preview') : pictures.get(id);
     return `<button data-action="look" data-value="${id}" aria-pressed="${id === skin.id}" aria-label="${s.name}">
-      ${picture ? `<img src="${picture}" alt="">` : shirt(s.kit)}<span>${p.worn === id ? 'An' : mine ? 'Gekauft' : euro(s.price)}</span></button>`;
+      ${picture ? `<img src="${picture}" alt="">` : shirt(s.kit)}<strong>${s.name}</strong><span>${p.worn === id ? 'An' : !s.price ? 'Gratis' : mine ? 'Gekauft' : euro(s.price)}</span></button>`;
   };
   const deal = p.worn === skin.id
     ? '<p class="meta">Trägst du gerade</p>'
@@ -37,8 +38,14 @@ export function shop(p: Profile, shown: string): string {
   return `<div class="screen shop">${DOTS}
     <div class="shop-top">${button('leave-shop', 'Zurück', 'link')}<p class="wallet"><span class="meta">Dein Geld</span><b>${euro(p.money)}</b></p></div>
     <div class="shop-floor">
-      <div class="shop-deal"><h2>${skin.name}</h2>${deal}</div>
-      <div class="rack">${SKINS.map((s) => tile(s.id)).join('')}</div>
+      <div class="shop-deal"><h2>${skin.name}</h2>${skin.kit.pattern ? `<p class="fine">${skin.kit.pattern.description}</p>` : ""}${deal}</div>
+      <div class="rack-section"><p class="meta">Locker Room · 10 Originaldesigns + Heimtrikot</p>
+        <div class="rack original-rack">${SKINS.filter((s) => !s.price).map(s => tile(s.id)).join('')}</div>
+        <p class="fine">Nur kosmetisch. Keine spielerischen Vorteile.</p>
+      </div>
+      <details class="rack-section legacy-rack"${skin.price ? ' open' : ''}><summary>Weitere Farben · Shop</summary>
+        <div class="rack">${SKINS.filter((s) => s.price).map(s => tile(s.id)).join('')}</div>
+      </details>
     </div>
   </div>`;
 }

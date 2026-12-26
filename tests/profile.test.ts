@@ -7,10 +7,10 @@ const rich = () => earn(newProfile(), 10_000, 61.5);
 describe('shop', () => {
   it('has the club kit and ten skins to buy', () => {
     expect(SKINS[0].price).toBe(0);
-    expect(SKINS.slice(1)).toHaveLength(10);
-    expect(SKINS.slice(1).every((s) => s.price > 0)).toBe(true);
-    expect(new Set(SKINS.map((s) => s.id)).size).toBe(11);
-    expect(new Set(SKINS.map((s) => s.kit.jersey)).size).toBe(11);
+    expect(SKINS.filter(s=>s.price > 0)).toHaveLength(10);
+    expect(SKINS.filter(s=>!s.price)).toHaveLength(11);
+    expect(new Set(SKINS.map((s) => s.id)).size).toBe(21);
+    expect(new Set(SKINS.map((s) => s.kit.jersey)).size).toBe(21);
   });
 
   it('takes the money once and puts the skin on', () => {

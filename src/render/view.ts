@@ -121,7 +121,7 @@ export class View {
     setDetail(this.models, this.high);
     for (const s of state.skaters) {
       const gltf = s.role === 'G' ? this.models.goalie : this.models.skater;
-      const kit = (s.id === PLAYER_ID && this.skin) || kits[s.team];
+      const kit = (s.id === PLAYER_ID && s.team === 0 && s.role !== 'G' && this.skin) || kits[s.team];
       const model = gltf ? createModelPlayer(gltf, kit, s) : createPlayer(kit, s);
       this.players.set(s.id, model);
       this.scene.add(model.group);

@@ -1,10 +1,11 @@
-# Architecture and art contract (Pilot A)
+# Architecture
 
 ## Layout
 
 | Folder | Job |
 |--------|-----|
-| `src/sim` | Headless match: fixed 60 Hz, seeded RNG, event ledger. No DOM, no Three.js. |
+| `src/sim` | Headless match and practice: fixed 60 Hz, seeded RNG, event ledger. No DOM, no Three.js. |
+| `src/career` | League, training, economy and saves as pure functions. |
 | `src/render` | Three.js view; only reads match state and interpolates between ticks. |
 | `src/input` | Keyboard, gamepad and touch merged into one `Command` per tick. |
 | `src/ui` | Menus, HUD, settings. |
@@ -20,6 +21,14 @@ See [MODEL-CONTRACT.md](MODEL-CONTRACT.md). `src/render/playerMesh.ts` is the gr
 
 Rink: 60 × 30 m, corner radius 8.5 m, goal lines 4 m from the end boards. Blue lines at ±7.14 m and the venue measurements are **not verified**.
 
-## Not in Pilot A
+## Career rules
 
-Opening sequence, practice, manager mode, four-fixture career and saves (Pilot B), goalie control, penalties, offside, icing, sound, 5 v 5, goalie left/right save clips.
+- SCR is always team 0 in the engine; home/away only affects the schedule and the income.
+- Five clubs, single round robin: four SCR matches. Points 3/2/1/0; overtime until a goal.
+- A fixture's seed comes from the career seed. A started match that is left can only be settled by simulation.
+- `commit` books a result once, together with the other matches of the matchday. The table is always derived.
+- **All names and balance values are invented and provisional** (`src/career/data.ts`), waiting for James's season data.
+
+## Not built yet
+
+Further seasons, goalie control, penalties, offside, icing, sound, 5 v 5, injuries, goalie left/right save clips, arena modules.

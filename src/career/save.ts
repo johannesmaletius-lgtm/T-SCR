@@ -1,4 +1,4 @@
-import type { Career } from './career';
+import { SEASON_DAYS, type Career } from './career';
 import { CLUBS } from './data';
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -33,6 +33,10 @@ function valid(c: any): c is Career {
   if (!isList(c.squad, person) || !isList(c.fixtures, fixture) || !isList(c.reports, report)) return false;
   if (typeof c.trained !== 'boolean') return false;
   if (!(c.playing === null || isText(c.playing)) || !(c.signed === null || isText(c.signed))) return false;
+
+  // While the season runs there has to be a match to play.
+  const open = c.fixtures.some((f: any) => f.matchday === c.matchday && !f.score && (f.home === 'SCR' || f.away === 'SCR'));
+  if (!open && c.matchday !== SEASON_DAYS + 1) return false;
 
   const role = new Map<string, string>(c.squad.map((p: any) => [p.id, p.position]));
   if (!Array.isArray(c.lineup) || c.lineup.length !== 6 || new Set(c.lineup).size !== 6) return false;

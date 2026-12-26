@@ -7,6 +7,7 @@ import { createRink } from './rinkMesh';
 
 export interface ViewOptions {
   puckHalo: boolean;
+  gate?: Vec | null; // practice: where to skate next
 }
 
 export class View {
@@ -19,6 +20,7 @@ export class View {
   private puck = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.07, 16), new THREE.MeshBasicMaterial({ color: 0x0a0c10 }));
   private halo = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.34, 32), new THREE.MeshBasicMaterial({ color: 0x174d9c, transparent: true, opacity: 0.55 }));
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.9, 40), new THREE.MeshBasicMaterial({ color: 0x3d8bff }));
+  private gate = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.6, 40), new THREE.MeshBasicMaterial({ color: 0x174d9c }));
   private sun = new THREE.DirectionalLight(0xffffff, 1.5);
   private focus = new THREE.Vector2();
   models: Models = {}; // delivered GLBs; empty means grey-box
@@ -35,8 +37,8 @@ export class View {
     const c = this.sun.shadow.camera;
     Object.assign(c, { left: -34, right: 34, top: 20, bottom: -20, near: 1, far: 80 });
     this.scene.add(this.sun);
-    this.halo.rotation.x = this.marker.rotation.x = -Math.PI / 2;
-    this.scene.add(createRink(), this.puck, this.halo, this.marker);
+    this.halo.rotation.x = this.marker.rotation.x = this.gate.rotation.x = -Math.PI / 2;
+    this.scene.add(createRink(), this.puck, this.halo, this.marker, this.gate);
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -105,6 +107,8 @@ export class View {
     this.puck.position.set(px, 0.045, pz);
     this.halo.position.set(px, 0.012, pz);
     this.halo.visible = options.puckHalo;
+    this.gate.visible = !!options.gate;
+    if (options.gate) this.gate.position.set(options.gate.x, 0.012, options.gate.z);
 
     const me = this.players.get(state.controlledId);
     const meOnIce = !!me?.group.visible;

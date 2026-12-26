@@ -16,24 +16,55 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   const shot = (name) => page.screenshot({ path: path.join(out, `${name}.png`) });
   const click = (action) => page.click(`[data-action="${action}"]`);
 
+  const text = () => page.textContent('#screen');
+  const expect = (ok, what) => ok || errors.push(`smoke: ${what}`);
+
   await page.goto(game);
   await page.waitForTimeout(1500);
   await shot('1-title');
+
+  // Manager: lineup, training, one signing, a simulated matchday, survives a reload.
+  await click('manager');
+  await shot('m1-hub');
+  await click('slot');
+  await shot('m2-pick');
+  await page.click('[data-action="assign"][data-value="h-7"]');
+  await click('training');
+  await page.click('[data-action="train"][data-value="recovery"]');
+  await click('market');
+  await page.click('[data-action="sign"][data-value="f-2"]');
+  expect((await text()).includes('verpflichtet'), 'signing');
+  await shot('m3-market');
+  await click('hub');
+  await click('simulate');
+  expect((await text()).includes('Spieltag 2 von 4'), 'simulated matchday');
+  await click('table');
+  await shot('m4-table');
+  await page.reload();
+  await click('manager');
+  expect((await text()).includes('Spieltag 2 von 4'), 'manager save after reload');
+  await click('home');
+
+  // Player: creation, opening, practice.
   await click('career');
   await shot('2-setup');
-  await click('intro');
-  await click('start');
-  await page.waitForTimeout(3500);
+  await click('create');
+  await page.waitForTimeout(600);
+  await shot('p1-opening');
+  await click('locker');
+  await click('drills');
+  await click('practice');
+  await page.waitForTimeout(2500);
   await page.keyboard.down('KeyD');
-  await page.keyboard.down('KeyW');
-  await page.waitForTimeout(1500);
-  await page.keyboard.up('KeyW');
+  await page.keyboard.down('KeyS');
+  await page.waitForTimeout(1200);
+  await page.keyboard.up('KeyS');
   await page.keyboard.up('KeyD');
   await page.keyboard.press('KeyJ');
-  await page.waitForTimeout(500);
-  await shot('3-match');
+  await page.waitForTimeout(1500);
+  await shot('p2-practice');
   await page.keyboard.press('Escape');
-  await shot('4-pause');
+  await shot('p3-pause');
   await click('controls');
   await click('rebind');
   await page.keyboard.press('KeyM');
@@ -41,7 +72,20 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   await shot('5-controls');
   await click('defaults');
   await click('back');
-  await click('home');
+  await click('hub');
+  await shot('p4-hub');
+
+  // First career match, left in the middle: it can only be settled, not replayed.
+  await click('play');
+  await click('start');
+  await page.waitForTimeout(3000);
+  await shot('3-match');
+  await page.reload();
+  await click('career');
+  expect((await text()).includes('Abgebrochen'), 'abandoned match');
+  await shot('p5-abandoned');
+  await click('settle');
+  expect((await text()).includes('Spieltag 2 von 4'), 'settled matchday');
 
   // Phone-sized touch layout
   const phone = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
@@ -58,7 +102,7 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   await fast.addInitScript(() => localStorage.setItem('t-scr.settings.v1', JSON.stringify({ minutes: 1, highQuality: false })));
   await fast.clock.install();
   await fast.goto(game);
-  for (const action of ['career', 'intro', 'start']) await fast.click(`[data-action="${action}"]`);
+  for (const action of ['career', 'create', 'hub', 'play', 'start']) await fast.click(`[data-action="${action}"]`);
   let finished = false;
   for (let i = 0; i < 60 && !finished; i++) {
     await fast.clock.runFor(8000);
@@ -67,6 +111,11 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   await fast.setViewportSize({ width: 1280, height: 720 });
   await fast.clock.runFor(100);
   await fast.screenshot({ path: path.join(out, '7-final.png') });
+  if (finished) {
+    await fast.click('[data-action="hub"]');
+    if (!(await fast.textContent('#screen')).includes('Spieltag 2 von 4')) errors.push('smoke: result not booked');
+    await fast.screenshot({ path: path.join(out, '8-hub-after.png') });
+  }
 
   console.log(JSON.stringify({ rebound, finished, errors }));
   await browser.close();

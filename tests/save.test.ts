@@ -30,6 +30,7 @@ describe('saves', () => {
     ['another version', JSON.stringify({ ...fresh(), version: 2 })],
     ['a lineup with an unknown player', JSON.stringify({ ...fresh(), lineup: ['x', 'h-2', 'h-3', 'h-4', 'h-5', 'h-6'] })],
     ['a player twice in the lineup', JSON.stringify({ ...fresh(), lineup: ['h-2', 'h-2', 'h-3', 'h-4', 'h-5', 'h-6'] })],
+    ['a season without the next match', JSON.stringify({ ...fresh(), fixtures: [] })],
     ['a number as text', JSON.stringify({ ...fresh(), budget: '5' })],
     ['markup in a name', serialize(fresh()).replace('J. Almsteiner', '<img src=x onerror=alert(1)>')],
   ])('rejects %s', (_, text) => {

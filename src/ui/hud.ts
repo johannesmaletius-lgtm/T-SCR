@@ -3,14 +3,19 @@ import { firstShiftTask } from '../sim/report';
 import { PLAYER_ID, activeSkaters, skaterById } from '../sim/state';
 import type { MatchState } from '../sim/types';
 
+export interface HudExtra {
+  opponent: { id: string; name: string };
+  drills?: { tasks: [string, boolean][]; tip: string }; // set during practice
+}
+
 export class Hud {
   private el: Record<string, HTMLElement> = {};
 
   constructor(private root: HTMLElement) {
     root.innerHTML = `
-      <div class="score"><div><span>SCR</span><b data-h="home"></b> : <b data-h="away"></b><span>NOR</span></div><p class="meta" data-h="clock"></p></div>
+      <div class="score"><div><span>SCR</span><b data-h="home"></b> : <b data-h="away"></b><span data-h="opponent"></span></div><p class="meta" data-h="clock"></p></div>
       <button class="link pause" data-h="pause">Pause</button>
-      <ul class="task" data-h="task"><li data-h="t-pass">Pass zum Mitspieler</li><li data-h="t-bench">Zurück zur Bank</li><li data-h="t-clean">Sauber bleiben</li></ul>
+      <ul class="task" data-h="task"></ul>
       <div class="energy"><span class="meta">Energie</span><div class="bar"><i data-h="energy"></i></div></div>
       <div class="banner" data-h="banner"></div>
       <p class="hint" data-h="hint"></p>
@@ -29,7 +34,7 @@ export class Hud {
     }
   }
 
-  update(state: MatchState, view: View, fastForward: boolean) {
+  update(state: MatchState, view: View, fastForward: boolean, extra: HudExtra) {
     const player = state.config.mode === 'player';
     const me = skaterById(state, state.controlledId);
     this.html('home', String(state.score[0]));
@@ -40,21 +45,25 @@ export class Hud {
     this.el.energy.style.width = `${Math.round(me.energy * 100)}%`;
 
     this.root.classList.toggle('is-player', player);
-    this.el.task.hidden = !player;
-    if (player) {
+    this.root.classList.toggle('is-practice', !!extra.drills);
+    this.html('opponent', extra.opponent.id);
+    let tasks = extra.drills?.tasks ?? [];
+    if (player && !extra.drills) {
       const done = firstShiftTask(state.events, PLAYER_ID);
-      this.el['t-pass'].classList.toggle('done', done.pass);
-      this.el['t-bench'].classList.toggle('done', done.bench);
-      this.el['t-clean'].classList.toggle('done', done.clean && done.bench);
+      tasks = [['Pass zum Mitspieler', done.pass], ['Zurück zur Bank', done.bench], ['Sauber bleiben', done.clean && done.bench]];
     }
+    this.el.task.hidden = !tasks.length;
+    this.html('task', tasks.map(([label, ok]) => `<li class="${ok ? 'done' : ''}">${label}</li>`).join(''));
 
     let banner = '';
     const note = (big: string, small = '') => `<span class="huge">${big}</span>${small ? `<span class="meta">${small}</span>` : ''}`;
     const myCenter = activeSkaters(state, 0).some((s) => s.id === me.id && s.role === 'C');
-    if (state.phase === 'goal') {
+    if (extra.drills && state.phase !== 'goal') {
+      banner = `<span class="tip">${extra.drills.tip}</span>`;
+    } else if (state.phase === 'goal') {
       const last = [...state.events].reverse().find((e) => e.type === 'goal')!;
       const scorer = last.actor ? skaterById(state, last.actor) : null;
-      banner = note('Tor', `${last.team === 0 ? 'SCR' : 'Nordtal'}${scorer ? ` · ${scorer.number} ${scorer.name}` : ''}`);
+      banner = note('Tor', `${last.team === 0 ? 'SCR' : extra.opponent.name}${scorer ? ` · ${scorer.number} ${scorer.name}` : ''}`);
     } else if (state.phase === 'intermission') {
       banner = note(state.period >= state.config.periods ? 'Verlängerung' : 'Drittelpause');
     } else if (player && !me.onIce) {

@@ -10,9 +10,13 @@ Unofficial private development project: original 3D browser hockey inspired by S
 
 Use **Issue #1** for coordination: Claude posts code plans/builds/test evidence, James posts design assets and review. Work in separate branches (Claude code / James design). Main contains agreed documentation only at setup; no public/live deployment until approved. Check licenses, official branding and privacy before release. Never commit private personal data; use verified GitHub noreply metadata.
 
-Status: Pilot A is playable on a development branch (grey-box graphics, not published).
+Status: Pilot A and B are playable on a development branch (grey-box players, not published).
 
 ## Play
+
+- **Mein Weg:** create Christopher, opening, practice, then four matchdays with training, grades and a table.
+- **Manager:** lineup, tactic, training, one signing, lead the match or simulate it.
+- Saves stay in the browser (one per career) and can be exported and imported.
 
 ```
 npm install

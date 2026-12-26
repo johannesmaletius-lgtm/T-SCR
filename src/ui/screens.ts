@@ -2,19 +2,8 @@ import { ACTIONS, ACTION_LABELS, type Action } from '../input/bindings';
 import { coachFeedback, grades, playerStats } from '../sim/report';
 import { PLAYER_ID } from '../sim/state';
 import type { MatchState } from '../sim/types';
+import { button, choice, entry } from './html';
 import type { Settings } from './settings';
-
-// Buttons carry data-action (and data-value); main.ts handles them in one place.
-const button = (action: string, label: string, cls = 'cta', value = '') =>
-  `<button class="${cls}" data-action="${action}" data-value="${value}">${label}</button>`;
-
-const choice = (action: string, current: string, options: [string, string][]) =>
-  `<div class="choice">${options
-    .map(([value, label]) => `<button data-action="${action}" data-value="${value}" aria-pressed="${value === current}">${label}</button>`)
-    .join('')}</div>`;
-
-const entry = (action: string, title: string, text: string) =>
-  `<button data-action="${action}" data-value=""><b>${title}</b><span>${text}</span></button>`;
 
 export const title = () => `
 <div class="screen arena">
@@ -23,6 +12,7 @@ export const title = () => `
     <h1>T-SCR</h1>
     <div class="menu">
       ${entry('career', 'Mein Weg', 'Du bist Christopher.<br>Nur ihn steuerst du.')}
+      ${entry('manager', 'Manager', 'Aufstellung, Training,<br>Transfers.')}
       ${entry('quick', 'Schnellspiel', 'Du steuerst<br>das ganze Team.')}
       ${entry('controls', 'Steuerung', 'Tasten ansehen<br>und ändern')}
     </div>
@@ -42,7 +32,7 @@ export const setup = (s: Settings) => `
       <div class="field"><span class="meta">Schusshand</span>${choice('hand', s.player.handedness, [['L', 'Links'], ['R', 'Rechts']])}</div>
       <div class="field"><span class="meta">Minuten je Drittel</span>${choice('minutes', String(s.minutes), [['1', '1'], ['2', '2'], ['3', '3']])}</div>
     </div>
-    ${button('intro', 'Weiter')}
+    ${button('create', 'Weiter')}
   </div>
   <p class="fine">Gemessen wird reine Spielzeit. Ein Wechsel dauert rund 40 Sekunden.</p>
 </div>`;
@@ -58,7 +48,7 @@ export const intro = () => `
   ${button('home', 'Zurück', 'link')}
 </div>`;
 
-export const pause = (s: Settings) => `
+export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice') => `
 <div class="screen solid">
   <p class="meta">Spiel angehalten</p>
   <div class="stack">
@@ -68,7 +58,8 @@ export const pause = (s: Settings) => `
       ${entry('controls', 'Steuerung', '')}
       ${entry('quality', 'Grafik', s.highQuality ? 'Hoch' : 'Sparsam')}
       ${entry('halo', 'Puck-Markierung', s.puckHalo ? 'An' : 'Aus')}
-      ${entry('restart', 'Neu starten', '')}
+      ${kind === 'quick' ? entry('restart', 'Neu starten', '') : ''}
+      ${kind === 'practice' ? entry('hub', 'Training beenden', '') : ''}
       ${entry('home', 'Hauptmenü', '')}
     </div>
   </div>
@@ -94,7 +85,7 @@ export const controls = (s: Settings, waiting: Action | null) => `
 
 const clockText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 
-export function final(state: MatchState): string {
+export function final(state: MatchState, opponent: { id: string; name: string }, career: boolean): string {
   const [us, them] = state.score;
   const result = us > them ? 'Sieg' : us < them ? 'Niederlage' : 'Unentschieden';
   const count = (type: string, team: number) => state.events.filter((e) => e.type === type && e.team === team).length;
@@ -115,15 +106,15 @@ export function final(state: MatchState): string {
       ['Angekommene Pässe', count('passComplete', 0), count('passComplete', 1)],
       ['Checks', count('check', 0), count('check', 1)],
     ];
-    body = `<table><tr><td></td><td>SCR</td><td>NOR</td></tr>${rows.map(([n, a, b]) => `<tr><td>${n}</td><td>${a}</td><td>${b}</td></tr>`).join('')}</table>`;
+    body = `<table><tr><td></td><td>SCR</td><td>${opponent.id}</td></tr>${rows.map(([n, a, b]) => `<tr><td>${n}</td><td>${a}</td><td>${b}</td></tr>`).join('')}</table>`;
   }
   return `
 <div class="screen solid">
-  <p class="meta">SCR ${us} : ${them} Nordtal${state.period > state.config.periods ? ' · nach Verlängerung' : ''}</p>
+  <p class="meta">SCR ${us} : ${them} ${opponent.name}${state.period > state.config.periods ? ' · nach Verlängerung' : ''}</p>
   <div class="stack">
     <h2>${result}</h2>
     ${body}
-    <div class="row">${button('restart', 'Nochmal')}${button('home', 'Hauptmenü', 'link')}</div>
+    <div class="row">${career ? button('hub', 'Weiter') : button('restart', 'Nochmal') + button('home', 'Hauptmenü', 'link')}</div>
   </div>
   <p></p>
 </div>`;

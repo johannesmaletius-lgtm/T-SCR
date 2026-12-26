@@ -5,20 +5,27 @@ import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-600.css';
 import './ui/style.css';
 
+import { assign, commit, matchConfig, newCareer, settle, sign, startMatch, train, type Career, type Focus } from './career/career';
+import { club } from './career/data';
+import { loadCareer, parseSave, serialize, storeCareer, type Store } from './career/save';
 import { actionFor, defaultBindings, rebind, type Action } from './input/bindings';
 import { InputBuffer } from './input/buffer';
 import { readGamepad } from './input/gamepad';
 import { loadModels } from './render/modelLoader';
 import { View } from './render/view';
-import { createMatch, step } from './sim/match';
-import { DT, PLAYER_ID, skaterById } from './sim/state';
-import { idleCommand, type MatchState, type Mode, type Position, type Handedness } from './sim/types';
-import { Hud } from './ui/hud';
+import { createMatch, step, type MatchConfig } from './sim/match';
+import { DRILLS, GATES, createPractice, drillsLeft, stepPractice, type Drill, type Practice } from './sim/practice';
+import { DT, skaterById } from './sim/state';
+import { idleCommand, type MatchState, type Position, type Handedness, type Tactic } from './sim/types';
+import * as hubs from './ui/careerScreens';
+import { Hud, type HudExtra } from './ui/hud';
 import * as screens from './ui/screens';
 import { loadSettings, saveSettings } from './ui/settings';
 import { createTouchControls } from './ui/touch';
 
-type Screen = 'title' | 'setup' | 'intro' | 'game' | 'pause' | 'controls' | 'final';
+type Screen =
+  | 'title' | 'setup' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'intro' | 'game' | 'pause' | 'controls' | 'final'
+  | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken';
 
 const settings = loadSettings();
 const input = new InputBuffer();
@@ -29,41 +36,122 @@ const hud = new Hud(hudRoot);
 if (window.matchMedia('(pointer: coarse)').matches) createTouchControls(hudRoot, input);
 
 const newSeed = () => (Date.now() ^ (Math.random() * 1e9)) >>> 0;
+// Accessing localStorage itself can throw; the save functions catch that.
+const store: Store = { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) };
 
 let screen: Screen = 'title';
 let returnTo: Screen = 'title';
-let mode: Mode = 'player';
 let match: MatchState | null = null;
+let kind: 'quick' | 'career' | 'practice' = 'quick';
+let practice: Practice | null = null;
+let career: Career | null = null;
+let careerMode: Career['mode'] = 'player';
+let live = false; // the career match in memory can still be resumed
+let opponent = club('NOR');
+let notice = '';
+let problem = '';
+let slot = 0;
 let waiting: Action | null = null;
 let fastForward = false;
 
 function show(next: Screen) {
   screen = next;
-  const html = {
+  const html: Record<Screen, () => string> = {
     title: () => screens.title(),
     setup: () => screens.setup(settings),
+    opening: hubs.opening,
+    locker: hubs.locker,
+    drills: hubs.drills,
+    drillsDone: hubs.drillsDone,
     intro: () => screens.intro(),
-    pause: () => screens.pause(settings),
-    controls: () => screens.controls(settings, waiting),
-    final: () => screens.final(match!),
     game: () => '',
-  }[next]();
-  screenRoot.innerHTML = html;
+    pause: () => screens.pause(settings, kind),
+    controls: () => screens.controls(settings, waiting),
+    final: () => screens.final(match!, opponent, kind === 'career'),
+    hub: () => hubs.hub(career!, notice),
+    pick: () => hubs.pick(career!, slot),
+    training: () => hubs.training(career!),
+    market: () => hubs.market(career!, problem),
+    table: () => hubs.table(career!),
+    data: () => hubs.data(notice),
+    confirm: hubs.confirm,
+    broken: () => hubs.broken(problem),
+  };
+  screenRoot.innerHTML = html[next]();
   input.clearEdges();
-  screenRoot.querySelector<HTMLButtonElement>('button.cta, .menu button, .keys button')?.focus({ preventScroll: true });
+  screenRoot.querySelector<HTMLButtonElement>('button.cta, .menu button, .keys button, .list button:not(:disabled)')?.focus({ preventScroll: true });
 }
 
-function startMatch() {
-  match = createMatch({
-    seed: newSeed(),
-    mode,
-    periodSeconds: settings.minutes * 60,
-    periods: 3,
-    player: settings.player,
-  });
+function save(next: Career) {
+  career = next;
+  if (!storeCareer(store, next)) notice = 'Dieser Browser speichert nicht. Die Karriere gilt nur, bis du die Seite schließt.';
+}
+
+function enter(config: MatchConfig | null) {
+  match = config ? createMatch(config) : practice!.match;
   view.setMatch(match);
   fastForward = false;
   show('game');
+}
+
+function quickMatch() {
+  kind = 'quick';
+  live = false;
+  opponent = club('NOR');
+  enter({ seed: newSeed(), mode: 'team', periodSeconds: settings.minutes * 60, periods: 3, player: settings.player });
+}
+
+function careerMatch() {
+  if (!career) return;
+  kind = 'career';
+  opponent = club(hubs.opponentOf(career));
+  const config = matchConfig(career, settings.minutes * 60);
+  save(startMatch(career));
+  live = true;
+  enter(config);
+}
+
+function startPractice() {
+  kind = 'practice';
+  live = false;
+  practice = createPractice(career?.choice ?? settings.player);
+  enter(null);
+}
+
+/** Opens the player or manager career, resuming a match that is still in memory. */
+function open(mode: Career['mode']) {
+  notice = '';
+  if (live && career?.mode === mode) return show('pause');
+  live = false;
+  careerMode = mode;
+  const loaded = loadCareer(store, mode);
+  // Without working storage the career of this visit is still in memory.
+  const found = loaded.career ?? (career?.mode === mode && !loaded.problem ? career : null);
+  if (loaded.problem) {
+    problem = loaded.problem;
+    return show('broken');
+  }
+  career = found;
+  if (career) return show('hub');
+  if (mode === 'player') return show('setup');
+  save(newCareer('manager', newSeed(), settings.player));
+  show('hub');
+}
+
+function hubScreen() {
+  practice = null;
+  match = null;
+  live = false;
+  notice = '';
+  show('hub');
+}
+
+function download(name: string, text: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 function pauseGame() {
@@ -71,13 +159,66 @@ function pauseGame() {
 }
 
 const actions: Record<string, (value: string) => void> = {
-  career: () => {
-    mode = 'player';
-    show('setup');
+  career: () => open('player'),
+  manager: () => open('manager'),
+  quick: quickMatch,
+  create: () => {
+    save(newCareer('player', newSeed(), settings.player));
+    show('opening');
   },
-  quick: () => {
-    mode = 'team';
-    startMatch();
+  locker: () => show('locker'),
+  drills: () => show('drills'),
+  practice: startPractice,
+  hub: hubScreen,
+  play: () => (career!.mode === 'player' && career!.matchday === 1 ? show('intro') : careerMatch()),
+  start: careerMatch,
+  settle: () => actions.simulate(''),
+  simulate: () => {
+    notice = '';
+    save(settle(career!, settings.minutes * 60));
+    show('hub');
+  },
+  tactic: (v) => {
+    save({ ...career!, tactic: v as Tactic });
+    show('hub');
+  },
+  slot: (v) => {
+    slot = Number(v);
+    show('pick');
+  },
+  assign: (v) => {
+    save(assign(career!, slot, v));
+    show('hub');
+  },
+  training: () => show('training'),
+  train: (v) => {
+    save(train(career!, v as Focus));
+    show('hub');
+  },
+  market: () => {
+    problem = '';
+    show('market');
+  },
+  sign: (v) => {
+    const result = sign(career!, v);
+    problem = result.problem ?? '';
+    save(result.career);
+    show('market');
+  },
+  table: () => show('table'),
+  data: () => show('data'),
+  export: () => download(`t-scr-${career!.mode}.json`, serialize(career!)),
+  'export-raw': () => download(`t-scr-${careerMode}-defekt.json`, localStorage.getItem(`t-scr.career.${careerMode}.v1`) ?? ''),
+  'ask-reset': () => show('confirm'),
+  reset: () => {
+    try {
+      localStorage.removeItem(`t-scr.career.${careerMode}.v1`);
+    } catch {
+      // nothing stored, nothing to remove
+    }
+    career = null;
+    live = false;
+    open(careerMode);
   },
   controls: () => {
     returnTo = screen;
@@ -102,12 +243,11 @@ const actions: Record<string, (value: string) => void> = {
     saveSettings(settings);
     show('setup');
   },
-  intro: () => show('intro'),
-  start: startMatch,
-  restart: startMatch,
+  restart: quickMatch,
   resume: () => show('game'),
   home: () => {
-    match = null;
+    if (!live) match = null;
+    practice = null;
     show('title');
   },
   quality: () => {
@@ -132,6 +272,20 @@ const actions: Record<string, (value: string) => void> = {
   },
 };
 
+screenRoot.addEventListener('change', async (e) => {
+  const field = e.target as HTMLInputElement;
+  const file = field.dataset.input === 'import' ? field.files?.[0] : null;
+  if (!file) return;
+  const loaded = file.size < 200_000 ? parseSave(await file.text()) : { career: null, problem: 'Die Datei ist zu groß.' };
+  if (!loaded.career) notice = loaded.problem!;
+  else if (loaded.career.mode !== careerMode) notice = 'Diese Datei gehört zur anderen Karriere.';
+  else {
+    notice = 'Spielstand geladen.';
+    live = false;
+    save(loaded.career);
+  }
+  show('data');
+});
 screenRoot.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
   if (target) actions[target.dataset.action!]?.(target.dataset.value ?? '');
@@ -147,7 +301,7 @@ screenRoot.addEventListener('input', (e) => {
 hud.onPause(pauseGame);
 hudRoot.addEventListener('pointerdown', (e) => {
   // Tapping the bench banner is the touch version of the skip key.
-  if ((e.target as HTMLElement).closest('.banner') && match && !skaterById(match, PLAYER_ID).onIce) fastForward = !fastForward;
+  if ((e.target as HTMLElement).closest('.banner') && match && !skaterById(match, match.controlledId).onIce) fastForward = !fastForward;
 });
 
 window.addEventListener('keydown', (e) => {
@@ -195,6 +349,20 @@ function navigateMenus() {
   if (press && index >= 0) items[index].click();
 }
 
+const DRILL_TEXT: Record<Drill, [string, string]> = {
+  lanes: ['Gassen laufen', 'Fahr durch den blauen Ring. Dann kommt der nächste.'],
+  receive: ['Pass annehmen', 'Halt den Schläger zur Scheibe, dein Mitspieler passt.'],
+  shoot: ['Schießen', 'Schuss halten, zielen, loslassen.'],
+  recover: ['Freie Scheibe holen', 'Hol dir eine Scheibe, die niemand hat.'],
+  call: ['Nach der Scheibe rufen', 'Drück Pass, während dein Mitspieler die Scheibe hat.'],
+};
+
+function hudExtra(): HudExtra {
+  if (!practice) return { opponent };
+  const next = drillsLeft(practice)[0];
+  return { opponent, drills: { tasks: DRILLS.map((d) => [DRILL_TEXT[d][0], !!practice!.done[d]]), tip: next ? DRILL_TEXT[next][1] : '' } };
+}
+
 let last = performance.now();
 let accumulator = 0;
 function frame(now: number) {
@@ -210,20 +378,29 @@ function frame(now: number) {
 
   while (accumulator >= DT) {
     accumulator -= DT;
-    if (match && screen === 'game') {
-      const me = skaterById(match, match.controlledId);
-      const benched = match.config.mode === 'player' && !me.onIce;
-      if (input.take('skip') && benched) fastForward = !fastForward;
-      if (!benched) fastForward = false;
-      view.snapshot(match);
-      step(match, input.command());
-      for (let i = 1; fastForward && i < 8 && !me.onIce; i++) step(match, idleCommand());
-      if (match.phase === 'final') show('final');
+    if (!match || screen !== 'game') continue;
+    const me = skaterById(match, match.controlledId);
+    const benched = match.config.mode === 'player' && !me.onIce;
+    if (input.take('skip') && benched) fastForward = !fastForward;
+    if (!benched) fastForward = false;
+    view.snapshot(match);
+    if (practice) {
+      stepPractice(practice, input.command());
+      if (!drillsLeft(practice).length) show('drillsDone');
+      continue;
+    }
+    step(match, input.command());
+    for (let i = 1; fastForward && i < 8 && !me.onIce; i++) step(match, idleCommand());
+    if (match.phase === 'final') {
+      if (kind === 'career' && career?.playing) save(commit(career, career.playing, match));
+      live = false;
+      show('final');
     }
   }
 
-  if (match) view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo });
-  if (match && screen === 'game') hud.update(match, view, fastForward);
+  const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;
+  if (match) view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate });
+  if (match && screen === 'game') hud.update(match, view, fastForward, hudExtra());
   else hudRoot.hidden = true;
   requestAnimationFrame(frame);
 }

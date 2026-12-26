@@ -25,7 +25,7 @@ jobs:
       - name: Validate deployable output and private email check
         run: |
           test -f dist/index.html
-          node --input-type=module -e "import fs from 'node:fs'; const s=fs.readFileSync('dist/index.html','utf8'); if (/src=\x22\/src\/main\.ts/.test(s)) throw Error('Unbuilt source entry'); if (/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(s)) throw Error('Email-like string detected in release; review before publishing');"
+          node --input-type=module -e "import fs from 'node:fs'; const s=fs.readFileSync('dist/index.html','utf8'); if (/src=\x22\/src\/main\.ts/.test(s)) throw Error('Unbuilt source entry'); if (/[A-Za-z0-9._%+-]@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}/.test(s)) throw Error('Email-like string detected in release; review before publishing');"
       - name: Include third-party notices
         run: |
           printf 'T-SCR: unofficial browser-game prototype. Not affiliated with SC Riessersee. Fictional player and career data.\n\n3D model source: Mint Ice Hockey Player (CC0), adapted and animated. https://mint.gg/free-3d-models/ice-hockey-player\n\n' > dist/THIRD-PARTY-NOTICES.txt

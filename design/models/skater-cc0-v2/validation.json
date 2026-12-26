@@ -1,0 +1,35 @@
+{
+  "type": "static design study; unrigged; no animation; not game ready",
+  "format": "glTF 2.0",
+  "bytes": 725252,
+  "sha256": "5f3094306dfa39bef95a0677863b572d715911d15a565b04ce58d796bb412cdb",
+  "triangles": 20808,
+  "materials": 5,
+  "image_count": 1,
+  "animations": 0,
+  "blender_world_bounds_X_Y_Z_metres": [
+    [
+      -0.3891203999519348,
+      0.5988872647285461
+    ],
+    [
+      -0.17985111474990845,
+      0.20736709237098694
+    ],
+    [
+      -0.00017189979553222656,
+      1.849806547164917
+    ]
+  ],
+  "runner_height_intervals_metres": [
+    [
+      0.0,
+      0.05138885974884033
+    ],
+    [
+      0.0,
+      0.05138885974884033
+    ]
+  ],
+  "source": "Mint Ice Hockey Player CC0; source geometry, including original head and helmet; clean custom UV material; source texture not bundled; opaque face shield and direct sole runner"
+}

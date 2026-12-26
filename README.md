@@ -10,4 +10,17 @@ Unofficial private development project: original 3D browser hockey inspired by S
 
 Use **Issue #1** for coordination: Claude posts code plans/builds/test evidence, James posts design assets and review. Work in separate branches (Claude code / James design). Main contains agreed documentation only at setup; no public/live deployment until approved. Check licenses, official branding and privacy before release. Never commit private personal data; use verified GitHub noreply metadata.
 
-Status: planning and visual design + internal prototype kickoff. No playable build yet.
+Status: Pilot A is playable on a development branch (grey-box graphics, not published).
+
+## Play
+
+```
+npm install
+npm run dev      # or: npm run build, then open dist/index.html (works offline)
+npm test
+```
+
+Keys: WASD/arrows skate, J pass or call, K/Space shot (hold), L check, Shift sprint, Q switch (team mode), C line change, F skip while benched, Esc pause.
+
+- [Architecture and model slots](docs/ARCHITECTURE.md)
+- [Zeichenliste (what still has to be drawn)](docs/ZEICHENLISTE.md)

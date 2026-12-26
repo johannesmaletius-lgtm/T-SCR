@@ -2,17 +2,17 @@ import * as THREE from 'three';
 import type { Skater, TeamId } from '../sim/types';
 
 /**
- * Placeholder skater built from boxes. Contract for the real model: meters, Y-up,
- * +Z forward, root on the ice; material slots jersey/trim/pants/helmet/skin/stick/number.
+ * Grey-box skater, used until a GLB is delivered (docs/MODEL-CONTRACT.md).
+ * No face: every head is a closed cage.
  */
-const KITS = [
-  { jersey: 0x1d5cba, trim: 0xf5f8fc, pants: 0x092b58, helmet: 0x174d9c },
-  { jersey: 0x4a515e, trim: 0xf2efe8, pants: 0x1b1f27, helmet: 0xf2efe8 },
+export const KITS = [
+  { jersey: 0x1d5cba, trim: 0xf5f8fc, pants: 0x092b58, helmet: 0x174d9c, cage: 0x0a0d14, gloves: 0x092b58, skates: 0x16181e, stick: 0x22262e },
+  { jersey: 0x4a515e, trim: 0xf2efe8, pants: 0x1b1f27, helmet: 0xf2efe8, cage: 0x0a0d14, gloves: 0x1b1f27, skates: 0x16181e, stick: 0x22262e },
 ];
 
 export interface PlayerModel {
   group: THREE.Group;
-  pose(skater: Skater): void;
+  pose(skater: Skater, dt: number): void;
 }
 
 const material = (name: string, color: number) => {
@@ -28,10 +28,20 @@ function box(w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0,
   return mesh;
 }
 
-function numberPlate(value: number, color: number) {
+const numbers = new Map<string, THREE.CanvasTexture>();
+
+/** Back number, drawn once per number and colour. Mirrored for mirrored models. */
+export function numberTexture(value: number, color: number, mirrored = false): THREE.CanvasTexture {
+  const key = `${value}-${color}-${mirrored}`;
+  const cached = numbers.get(key);
+  if (cached) return cached;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const g = canvas.getContext('2d')!;
+  if (mirrored) {
+    g.translate(128, 0);
+    g.scale(-1, 1);
+  }
   g.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
   g.font = '800 96px "Barlow Condensed", sans-serif';
   g.textAlign = 'center';
@@ -39,7 +49,12 @@ function numberPlate(value: number, color: number) {
   g.fillText(String(value), 64, 70);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshBasicMaterial({ map, transparent: true });
+  numbers.set(key, map);
+  return map;
+}
+
+function numberPlate(value: number, color: number) {
+  const mat = new THREE.MeshBasicMaterial({ map: numberTexture(value, color), transparent: true });
   mat.name = 'number';
   return new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.46), mat);
 }
@@ -50,8 +65,10 @@ export function createPlayer(team: TeamId, skater: Skater): PlayerModel {
   const trim = material('trim', kit.trim);
   const pants = material('pants', kit.pants);
   const helmet = material('helmet', kit.helmet);
-  const skin = material('skin', 0xc99a7c);
-  const stick = material('stick', 0x22262e);
+  const cage = material('cage', kit.cage);
+  const gloves = material('gloves', kit.gloves);
+  const skates = material('skates', kit.skates);
+  const stick = material('stick', kit.stick);
   const goalie = skater.role === 'G';
   const side = skater.handedness === 'R' ? 1 : -1; // model +x is the skater's left
 
@@ -64,7 +81,7 @@ export function createPlayer(team: TeamId, skater: Skater): PlayerModel {
     leg.position.set(lr * (goalie ? 0.26 : 0.15), 0.86, 0);
     leg.add(box(0.19, 0.42, 0.22, pants, 0, -0.18, 0));
     leg.add(box(goalie ? 0.3 : 0.16, 0.42, goalie ? 0.2 : 0.17, goalie ? trim : jersey, 0, -0.56, goalie ? 0.08 : 0));
-    leg.add(box(0.12, 0.09, 0.34, stick, 0, -0.81, 0.04));
+    leg.add(box(0.12, 0.09, 0.34, skates, 0, -0.81, 0.04));
     body.add(leg);
     return leg;
   });
@@ -74,8 +91,11 @@ export function createPlayer(team: TeamId, skater: Skater): PlayerModel {
   const width = goalie ? 0.82 : 0.56;
   torso.add(box(width, 0.62, 0.34, jersey, 0, 0.34, 0));
   torso.add(box(width + 0.01, 0.09, 0.35, trim, 0, 0.14, 0));
-  for (const lr of [-1, 1]) torso.add(box(0.14, 0.52, 0.16, jersey, lr * (width / 2 + 0.06), 0.34, 0.08));
-  torso.add(box(0.2, 0.2, 0.2, skin, 0, 0.77, 0.01));
+  for (const lr of [-1, 1]) {
+    torso.add(box(0.14, 0.52, 0.16, jersey, lr * (width / 2 + 0.06), 0.34, 0.08));
+    torso.add(box(0.15, 0.15, 0.17, gloves, lr * (width / 2 + 0.06), 0.04, 0.12));
+  }
+  torso.add(box(0.21, 0.2, 0.21, cage, 0, 0.77, 0.01));
   torso.add(box(0.29, 0.16, 0.29, helmet, 0, 0.9, 0));
   const plate = numberPlate(skater.number, kit.trim);
   plate.position.set(0, 0.4, -0.176);

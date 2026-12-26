@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { MatchState } from '../sim/types';
 import { clamp, type Vec } from '../sim/vec';
+import { createModelPlayer, type Models } from './modelLoader';
 import { createPlayer, type PlayerModel } from './playerMesh';
 import { createRink } from './rinkMesh';
 
 export interface ViewOptions {
-  attract: boolean; // slow drifting camera behind the menu
   puckHalo: boolean;
 }
 
@@ -21,7 +21,7 @@ export class View {
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.9, 40), new THREE.MeshBasicMaterial({ color: 0x3d8bff }));
   private sun = new THREE.DirectionalLight(0xffffff, 1.5);
   private focus = new THREE.Vector2();
-  private time = 0;
+  models: Models = {}; // delivered GLBs; empty means grey-box
 
   constructor(private container: HTMLElement) {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -64,16 +64,15 @@ export class View {
       this.scene.remove(model.group);
       model.group.traverse((o) => {
         const mesh = o as THREE.Mesh;
-        mesh.geometry?.dispose();
-        for (const m of [mesh.material ?? []].flat()) {
-          (m as THREE.MeshBasicMaterial).map?.dispose();
-          m.dispose();
-        }
+        // GLB geometry is shared between clones; number textures are cached.
+        if (!model.group.userData.shared) mesh.geometry?.dispose();
+        for (const m of [mesh.material ?? []].flat()) m.dispose();
       });
     }
     this.players.clear();
     for (const s of state.skaters) {
-      const model = createPlayer(s.team, s);
+      const gltf = s.role === 'G' ? this.models.goalie : this.models.skater;
+      const model = gltf ? createModelPlayer(gltf, s.team, s) : createPlayer(s.team, s);
       this.players.set(s.id, model);
       this.scene.add(model.group);
     }
@@ -87,7 +86,6 @@ export class View {
   }
 
   render(state: MatchState, alpha: number, dt: number, options: ViewOptions) {
-    this.time += dt;
     const mix = (a: number, b: number) => (Math.abs(b - a) > 2 ? b : a + (b - a) * alpha);
     const playerMode = state.config.mode === 'player';
 
@@ -99,7 +97,7 @@ export class View {
       const turn = Math.atan2(Math.sin(s.facing - p.facing), Math.cos(s.facing - p.facing));
       model.group.position.set(mix(p.x, s.pos.x), 0, mix(p.z, s.pos.z));
       model.group.rotation.y = Math.PI / 2 - (p.facing + turn * alpha);
-      model.pose(s);
+      model.pose(s, dt);
     }
 
     const px = mix(this.puckPrevious.x, state.puck.pos.x);
@@ -109,7 +107,7 @@ export class View {
     this.halo.visible = options.puckHalo;
 
     const me = this.players.get(state.controlledId);
-    const meOnIce = !!me?.group.visible && !options.attract;
+    const meOnIce = !!me?.group.visible;
     this.marker.visible = meOnIce;
     if (meOnIce) this.marker.position.set(me!.group.position.x, 0.011, me!.group.position.z);
 
@@ -121,14 +119,8 @@ export class View {
     this.focus.y += (z - this.focus.y) * k;
 
     const zoom = Math.max(1, Math.pow(1.6 / this.camera.aspect, 0.75));
-    if (options.attract) {
-      const drift = Math.sin(this.time * 0.06);
-      this.camera.position.set(drift * 14, 24 * zoom, 34 * zoom);
-      this.camera.lookAt(drift * 5, 0, -1);
-    } else {
-      this.camera.position.set(this.focus.x, 17 * zoom, this.focus.y + 21 * zoom);
-      this.camera.lookAt(this.focus.x, 0, this.focus.y - 0.5);
-    }
+    this.camera.position.set(this.focus.x, 17 * zoom, this.focus.y + 21 * zoom);
+    this.camera.lookAt(this.focus.x, 0, this.focus.y - 0.5);
     this.renderer.render(this.scene, this.camera);
   }
 

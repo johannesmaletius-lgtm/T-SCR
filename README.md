@@ -22,5 +22,5 @@ npm test
 
 Keys: WASD/arrows skate, J pass or call, K/Space shot (hold), L check, Shift sprint, Q switch (team mode), C line change, F skip while benched, Esc pause.
 
-- [Architecture and model slots](docs/ARCHITECTURE.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Model contract for James](docs/MODEL-CONTRACT.md)
 - [Zeichenliste (what still has to be drawn)](docs/ZEICHENLISTE.md)

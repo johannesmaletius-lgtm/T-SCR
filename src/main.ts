@@ -8,8 +8,8 @@ import './ui/style.css';
 import { actionFor, defaultBindings, rebind, type Action } from './input/bindings';
 import { InputBuffer } from './input/buffer';
 import { readGamepad } from './input/gamepad';
+import { loadModels } from './render/modelLoader';
 import { View } from './render/view';
-import { think } from './sim/ai';
 import { createMatch, step } from './sim/match';
 import { DT, PLAYER_ID, skaterById } from './sim/state';
 import { idleCommand, type MatchState, type Mode, type Position, type Handedness } from './sim/types';
@@ -29,14 +29,11 @@ const hud = new Hud(hudRoot);
 if (window.matchMedia('(pointer: coarse)').matches) createTouchControls(hudRoot, input);
 
 const newSeed = () => (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-const demo = () => createMatch({ seed: newSeed(), mode: 'team', periodSeconds: 90, periods: 3 });
 
 let screen: Screen = 'title';
 let returnTo: Screen = 'title';
 let mode: Mode = 'player';
-let demoMatch = demo();
 let match: MatchState | null = null;
-let shown: MatchState | null = null;
 let waiting: Action | null = null;
 let fastForward = false;
 
@@ -65,7 +62,6 @@ function startMatch() {
     player: settings.player,
   });
   view.setMatch(match);
-  shown = match;
   fastForward = false;
   show('game');
 }
@@ -212,19 +208,9 @@ function frame(now: number) {
   }
   navigateMenus();
 
-  const attract = !match;
-  if (attract && shown !== demoMatch) {
-    view.setMatch(demoMatch);
-    shown = demoMatch;
-  }
-
   while (accumulator >= DT) {
     accumulator -= DT;
-    if (!match) {
-      view.snapshot(demoMatch);
-      step(demoMatch, think(demoMatch, skaterById(demoMatch, demoMatch.controlledId)));
-      if (demoMatch.phase === 'final') demoMatch = demo();
-    } else if (screen === 'game') {
+    if (match && screen === 'game') {
       const me = skaterById(match, PLAYER_ID);
       const benched = match.config.mode === 'player' && !me.onIce;
       if (input.take('skip') && benched) fastForward = !fastForward;
@@ -236,15 +222,17 @@ function frame(now: number) {
     }
   }
 
-  const state = match ?? demoMatch;
-  if (shown === state) view.render(state, accumulator / DT, dt, { attract, puckHalo: settings.puckHalo });
+  if (match) view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo });
   if (match && screen === 'game') hud.update(match, view, fastForward);
   else hudRoot.hidden = true;
   requestAnimationFrame(frame);
 }
 
 view.setQuality(settings.highQuality);
-view.setMatch(demoMatch);
-shown = demoMatch;
+void loadModels().then(({ models, problems }) => {
+  view.models = models;
+  if (match) view.setMatch(match);
+  for (const problem of problems) console.warn(problem);
+});
 show('title');
 requestAnimationFrame(frame);

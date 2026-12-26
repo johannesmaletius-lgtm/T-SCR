@@ -10,7 +10,7 @@ export type Phase = 'faceoff' | 'drop' | 'play' | 'goal' | 'intermission' | 'fin
 /** Animation state names are the contract for the future rigged models. */
 export type Anim =
   | 'idle' | 'glide' | 'push' | 'turnLeft' | 'turnRight' | 'stop' | 'pass' | 'shotCharge'
-  | 'shoot' | 'check' | 'recovery' | 'bench' | 'ready' | 'butterfly';
+  | 'shoot' | 'check' | 'recovery' | 'bench' | 'ready' | 'butterfly' | 'saveLeft' | 'saveRight';
 
 export interface Skater {
   id: string;

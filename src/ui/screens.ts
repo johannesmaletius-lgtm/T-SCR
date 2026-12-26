@@ -17,7 +17,7 @@ const entry = (action: string, title: string, text: string) =>
   `<button data-action="${action}" data-value=""><b>${title}</b><span>${text}</span></button>`;
 
 export const title = () => `
-<div class="screen">
+<div class="screen arena">
   <p class="meta">Inoffizieller privater Prototyp · Platzhalter-Grafik</p>
   <div class="stack">
     <h1>T-SCR</h1>
@@ -31,7 +31,7 @@ export const title = () => `
 </div>`;
 
 export const setup = (s: Settings) => `
-<div class="screen">
+<div class="screen arena">
   ${button('home', 'Zurück', 'link')}
   <div class="stack">
     <h2>Christopher</h2>
@@ -48,7 +48,7 @@ export const setup = (s: Settings) => `
 </div>`;
 
 export const intro = () => `
-<div class="screen">
+<div class="screen locker">
   <p class="meta">Carsten · Trainer</p>
   <div class="stack">
     <p class="quote">„Christopher. Heute zählt nur eins: ein sauberer Wechsel. Finde einen Mitspieler. Und komm zurück zur Bank.“</p>

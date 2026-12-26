@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { commit, matchConfig, newCareer, nextFixture, train } from '../src/career/career';
+import { loadCareer, parseSave, serialize, storeCareer, type Store } from '../src/career/save';
+import { simulateMatch } from '../src/sim/simulate';
+
+const fresh = (mode: 'player' | 'manager' = 'player') => newCareer(mode, 5, { position: 'D', number: 4, handedness: 'R' });
+const memory = (): Store & { data: Map<string, string> } => {
+  const data = new Map<string, string>();
+  return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
+};
+
+describe('saves', () => {
+  it('comes back exactly as it was, mid-season', () => {
+    let c = train(fresh(), 'skating');
+    c = commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, 20)));
+    expect(parseSave(serialize(c)).career).toEqual(c);
+  });
+
+  it('keeps player and manager careers apart', () => {
+    const store = memory();
+    storeCareer(store, fresh('player'));
+    storeCareer(store, { ...fresh('manager'), budget: 1234 });
+    expect(loadCareer(store, 'player').career!.budget).not.toBe(1234);
+    expect(loadCareer(store, 'manager').career!.budget).toBe(1234);
+  });
+
+  it.each([
+    ['not JSON', 'hello'],
+    ['an empty object', '{}'],
+    ['another version', JSON.stringify({ ...fresh(), version: 2 })],
+    ['a lineup with an unknown player', JSON.stringify({ ...fresh(), lineup: ['x', 'h-2', 'h-3', 'h-4', 'h-5', 'h-6'] })],
+    ['a player twice in the lineup', JSON.stringify({ ...fresh(), lineup: ['h-2', 'h-2', 'h-3', 'h-4', 'h-5', 'h-6'] })],
+    ['a number as text', JSON.stringify({ ...fresh(), budget: '5' })],
+    ['markup in a name', serialize(fresh()).replace('J. Almsteiner', '<img src=x onerror=alert(1)>')],
+  ])('rejects %s', (_, text) => {
+    const result = parseSave(text);
+    expect(result.career).toBeNull();
+    expect(result.problem).toBeTruthy();
+  });
+
+  it('reports a damaged slot without touching it', () => {
+    const store = memory();
+    store.setItem('t-scr.career.player.v1', '{"broken"');
+    const loaded = loadCareer(store, 'player');
+    expect(loaded.career).toBeNull();
+    expect(loaded.problem).toBeTruthy();
+    expect(store.data.get('t-scr.career.player.v1')).toBe('{"broken"');
+  });
+
+  it('says nothing about an empty slot', () => {
+    expect(loadCareer(memory(), 'manager')).toEqual({ career: null });
+  });
+});

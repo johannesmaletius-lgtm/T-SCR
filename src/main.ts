@@ -398,6 +398,7 @@ function hudExtra(): HudExtra {
   return { opponent, drills: { tasks: DRILLS.map((d) => [DRILL_TEXT[d][0], !!practice!.done[d]]), tip: next ? DRILL_TEXT[next][1] : '' } };
 }
 
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 let last = performance.now();
 let accumulator = 0;
 function frame(now: number) {
@@ -443,7 +444,7 @@ function frame(now: number) {
   }
 
   const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;
-  if (match) view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate });
+  if (match) view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, closeUps: !practice && !fastForward, calm: calm.matches });
   if (match && screen === 'game') hud.update(match, view, fastForward, hudExtra());
   else hudRoot.hidden = true;
   requestAnimationFrame(frame);

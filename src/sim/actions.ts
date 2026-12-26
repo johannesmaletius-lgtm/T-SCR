@@ -58,11 +58,11 @@ export function pass(state: MatchState, s: Skater, command: Command) {
 export function shoot(state: MatchState, s: Skater, command: Command) {
   const end = attackDir(state, s.team);
   const chosen = command.aimZ ?? (length(command.move) > 0.2 ? command.move.z * 0.75 : (state.rng.next() - 0.5) * 1.2);
-  const target = { x: end * (GOAL.line + 0.3), z: clamp(chosen, -0.75, 0.75) };
+  const target = { x: end * GOAL.line, z: clamp(chosen, -0.78, 0.78) };
   const toGoal = sub(target, state.puck.pos);
   const backhand = fromAngle(s.facing).x * end < -0.2;
-  const speed = (17 + 15 * s.charge) * (backhand ? 0.72 : 1);
-  const error = (state.rng.next() - 0.5) * (0.04 + 0.1 * (1 - s.energy) + 0.04 * s.charge + (backhand ? 0.08 : 0));
+  const speed = (19 + 15 * s.charge) * (backhand ? 0.72 : 1);
+  const error = (state.rng.next() - 0.5) * (0.02 + 0.07 * (1 - s.energy) + 0.02 * s.charge + (backhand ? 0.07 : 0));
   const angle = angleOf(toGoal) + error;
   release(state, s, { x: Math.cos(angle) * speed, z: Math.sin(angle) * speed });
   state.puck.shooter = s.id;

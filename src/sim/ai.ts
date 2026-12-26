@@ -1,5 +1,204 @@
-import { idleCommand, type Command, type MatchState, type Skater } from './types';
+import { GOAL, RINK } from './rink';
+import { benchSpot } from './shifts';
+import { DT, activeSkaters, attackDir, skaterById } from './state';
+import { idleCommand, type Command, type MatchState, type Skater, type TeamId } from './types';
+import { clamp, dist, distToSegment, length, normalize, sub, wrapAngle, angleOf, type Vec } from './vec';
 
-export function think(_state: MatchState, _s: Skater): Command {
-  return idleCommand();
+const foeOf = (team: TeamId): TeamId => (team === 0 ? 1 : 0);
+const lerp = (a: Vec, b: Vec, t: number): Vec => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+const laneOpen = (from: Vec, to: Vec, foes: Skater[], width: number) =>
+  foes.every((f) => distToSegment(f.pos, from, to) > width);
+const nearest = (list: Skater[], p: Vec) => [...list].sort((a, b) => dist(a.pos, p) - dist(b.pos, p));
+
+/** The CPU presses the same buttons a player would. */
+export function think(state: MatchState, s: Skater): Command {
+  const cmd = idleCommand();
+  if (s.role === 'G' || !s.onIce) return cmd;
+  s.ai.wait -= DT;
+  const carrier = state.puck.owner ? skaterById(state, state.puck.owner) : null;
+  if (carrier === s && s.leaving < 0) return attack(state, s);
+  s.ai.held = 0;
+  s.ai.wantCharge = 0;
+
+  if (s.leaving >= 0) {
+    // Never drag the puck to the bench: move it on first.
+    if (carrier === s) {
+      const out = outlet(state, s);
+      cmd.pass = true;
+      cmd.passTo = out?.id;
+    }
+    moveToward(s, benchSpot(s.team));
+    cmd.move = s.ai.move;
+    return cmd;
+  }
+
+  if (s.ai.wait <= 0) {
+    s.ai.wait = 0.12 + state.rng.next() * 0.12;
+    if (!carrier) chase(state, s);
+    else if (carrier.team === s.team) support(state, s, carrier);
+    else defend(state, s, carrier);
+  }
+  cmd.move = s.ai.move;
+  cmd.sprint = s.ai.sprint;
+
+  if (carrier && carrier.team !== s.team && carrier.role !== 'G' && s.checkCooldown <= 0 && dist(s.pos, carrier.pos) < 1.5) {
+    const facing = Math.abs(wrapAngle(angleOf(sub(carrier.pos, s.pos)) - s.facing)) < 0.9;
+    if (facing && state.rng.next() < 1.4 * DT) cmd.check = true;
+  }
+  return cmd;
+}
+
+function moveToward(s: Skater, target: Vec) {
+  const limited = {
+    x: clamp(target.x, 1 - RINK.halfLength, RINK.halfLength - 1),
+    z: clamp(target.z, 0.6 - RINK.halfWidth, RINK.halfWidth - 0.6),
+  };
+  const v = sub(limited, s.pos);
+  const d = length(v);
+  const n = normalize(v);
+  const throttle = d < 0.3 ? 0 : clamp(d / 3, 0.25, 1);
+  s.ai.move = { x: n.x * throttle, z: n.z * throttle };
+  s.ai.sprint = d > 10 && s.energy > 0.5;
+}
+
+/** Best open teammate to pass to, or null. */
+function outlet(state: MatchState, s: Skater): Skater | null {
+  const end = attackDir(state, s.team);
+  const foes = activeSkaters(state, foeOf(s.team));
+  let best: Skater | null = null;
+  let bestScore = 0;
+  for (const mate of activeSkaters(state, s.team)) {
+    const d = dist(s.pos, mate.pos);
+    if (mate === s || mate.leaving >= 0 || d < 3 || d > 30 || !laneOpen(s.pos, mate.pos, foes, 1)) continue;
+    const space = Math.min(6, ...foes.map((f) => dist(f.pos, mate.pos)));
+    const score = (mate.pos.x - s.pos.x) * end * 0.08 + space * 0.35 - d * 0.02;
+    if (score > bestScore) {
+      bestScore = score;
+      best = mate;
+    }
+  }
+  return best;
+}
+
+function attack(state: MatchState, s: Skater): Command {
+  const cmd = idleCommand();
+  const end = attackDir(state, s.team);
+  const goal = { x: end * GOAL.line, z: 0 };
+  const foes = activeSkaters(state, foeOf(s.team));
+
+  if (s.ai.wantCharge > 0) {
+    if (s.charge < s.ai.wantCharge) {
+      const n = normalize(sub(goal, s.pos));
+      cmd.shoot = true;
+      cmd.move = { x: n.x * 0.5, z: n.z * 0.5 };
+    } else {
+      const keeper = state.skaters.find((g) => g.onIce && g.role === 'G' && g.team !== s.team);
+      // Aim past the side of the goalie that shows more net from here.
+      const reach = keeper ? (goal.x - s.pos.x) / (keeper.pos.x - s.pos.x || 1) : 0;
+      const shadow = keeper ? s.pos.z + (keeper.pos.z - s.pos.z) * reach : 0;
+      cmd.aimZ = (shadow > 0 ? -0.72 : 0.72) + (state.rng.next() - 0.5) * 0.16;
+      s.ai.wantCharge = 0;
+    }
+    return cmd;
+  }
+
+  s.ai.held += DT;
+  if (s.ai.wait > 0) {
+    cmd.move = s.ai.move;
+    cmd.sprint = s.ai.sprint;
+    return cmd;
+  }
+  s.ai.wait = 0.15 + state.rng.next() * 0.1;
+  const pressure = Math.min(99, ...foes.map((f) => dist(f.pos, s.pos)));
+
+  const caller = activeSkaters(state, s.team).find((m) => m !== s && m.calling > 0 && laneOpen(s.pos, m.pos, foes, 0.8));
+  if (caller) {
+    cmd.pass = true;
+    cmd.passTo = caller.id;
+    return cmd;
+  }
+
+  const distance = dist(s.pos, goal);
+  const inFront = GOAL.line - s.pos.x * end > 1.2;
+  if (inFront && distance < 16 && Math.abs(s.pos.z) < 10 && laneOpen(s.pos, goal, foes, 0.6)) {
+    const appetite = distance < 7 ? 0.95 : distance < 11 ? 0.7 : 0.3;
+    if (state.rng.next() < appetite) {
+      s.ai.wantCharge = 0.1 + state.rng.next() * 0.6;
+      cmd.shoot = true;
+      return cmd;
+    }
+  }
+
+  if (pressure < 2.4 || s.ai.held > 2.2) {
+    const out = outlet(state, s);
+    if (out && state.rng.next() < 0.8) {
+      cmd.pass = true;
+      cmd.passTo = out.id;
+      return cmd;
+    }
+  }
+
+  const dir = normalize(sub({ x: end * 22, z: s.pos.z * 0.4 }, s.pos));
+  for (const f of foes) {
+    const d = dist(f.pos, s.pos);
+    if (d < 4) {
+      const away = normalize(sub(s.pos, f.pos));
+      dir.x += (away.x * (4 - d)) / 3;
+      dir.z += (away.z * (4 - d)) / 3;
+    }
+  }
+  s.ai.move = normalize(dir);
+  s.ai.sprint = s.energy > 0.5 && pressure > 3;
+  cmd.move = s.ai.move;
+  cmd.sprint = s.ai.sprint;
+  return cmd;
+}
+
+/** Offence without the puck: every position owns a different lane. */
+function support(state: MatchState, s: Skater, carrier: Skater) {
+  const end = attackDir(state, s.team);
+  const cx = carrier.pos.x * end; // distance up-ice in attack coordinates
+  const side = carrier.pos.z > 0 ? 1 : -1;
+  if (s.role === 'C') moveToward(s, { x: clamp(cx + 6, -4, 21) * end, z: -side * 2 });
+  else if (s.role === 'W') moveToward(s, { x: clamp(cx + 3, -8, 20) * end, z: -side * 9 });
+  else moveToward(s, { x: clamp(cx - 9, -22, 9) * end, z: -side * 3.5 });
+}
+
+/** One presses, one marks, one stays between the puck and the net. */
+function defend(state: MatchState, s: Skater, carrier: Skater) {
+  const end = attackDir(state, s.team);
+  const own = { x: -end * GOAL.line, z: 0 };
+  const [presser, ...others] = nearest(activeSkaters(state, s.team).filter((m) => m.leaving < 0), carrier.pos);
+  if (s === presser) {
+    moveToward(s, { x: carrier.pos.x + carrier.vel.x * 0.3, z: carrier.pos.z + carrier.vel.z * 0.3 });
+    s.ai.sprint = s.energy > 0.3 && dist(s.pos, carrier.pos) > 3;
+    return;
+  }
+  const lastMan = others.find((m) => m.role === 'D') ?? nearest(others, own)[0];
+  if (s === lastMan) {
+    const spot = lerp(carrier.pos, own, 0.5);
+    moveToward(s, { x: spot.x, z: spot.z * 0.6 });
+    return;
+  }
+  const threat = nearest(activeSkaters(state, foeOf(s.team)).filter((f) => f !== carrier), own)[0];
+  moveToward(s, threat ? lerp(threat.pos, own, 0.18) : lerp(carrier.pos, own, 0.3));
+}
+
+/** Loose puck: exactly one skater per team chases it. */
+function chase(state: MatchState, s: Skater) {
+  const end = attackDir(state, s.team);
+  const puck = state.puck;
+  const mine = activeSkaters(state, s.team).filter((m) => m.leaving < 0);
+  const chaser = mine.find((m) => m.id === puck.intended) ?? nearest(mine, puck.pos)[0];
+  if (s === chaser) {
+    const t = clamp(dist(s.pos, puck.pos) / 14, 0, 0.8);
+    moveToward(s, { x: puck.pos.x + puck.vel.x * t, z: puck.pos.z + puck.vel.z * t });
+    s.ai.sprint = s.energy > 0.3 && dist(s.pos, puck.pos) > 2.5;
+  } else if (s.role === 'D') {
+    moveToward(s, lerp(puck.pos, { x: -end * GOAL.line, z: 0 }, 0.45));
+  } else if (s.role === 'W') {
+    moveToward(s, { x: puck.pos.x + end * 3, z: puck.pos.z > 0 ? -6 : 6 });
+  } else {
+    moveToward(s, { x: puck.pos.x + end * 2, z: puck.pos.z * 0.3 });
+  }
 }

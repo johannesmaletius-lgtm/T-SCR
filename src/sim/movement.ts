@@ -16,7 +16,7 @@ export function moveSkater(state: MatchState, s: Skater, command: Command) {
   const carrying = state.puck.owner === s.id;
   const sprinting = driving && command.sprint && s.energy > 0.05;
   const goalie = s.role === 'G';
-  const max = (goalie ? 3.4 : 7.2) * (0.72 + 0.28 * s.energy) * (sprinting ? 1.28 : 1) * (carrying ? 0.93 : 1);
+  const max = (goalie ? 2.2 : 7.2) * (0.72 + 0.28 * s.energy) * (sprinting ? 1.28 : 1) * (carrying ? 0.93 : 1);
   let braking = false;
 
   if (driving) {

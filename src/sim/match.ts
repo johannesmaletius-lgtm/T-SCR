@@ -5,7 +5,7 @@ import { moveSkater, separateSkaters } from './movement';
 import { contestPuck, movePuck } from './possession';
 import { createRng } from './rng';
 import { createRoster } from './roster';
-import { updateShifts } from './shifts';
+import { callChange, updateShifts } from './shifts';
 import { DT, PLAYER_ID, active, activeSkaters, attackDir, emit, skaterById } from './state';
 import { nearestDot, setupFaceoff, whistle } from './stoppage';
 import { idleCommand, type Command, type MatchState, type Mode, type PlayerChoice, type Skater, type TeamId } from './types';
@@ -130,6 +130,7 @@ function play(state: MatchState, command: Command) {
     s.calling = Math.max(0, s.calling - DT);
   }
   chooseControl(state, command);
+  if (command.change && skaterById(state, state.controlledId).onIce) callChange(state, 0);
 
   // The controlled skater acts first so that a human press is never pre-empted by the CPU.
   const list = active(state).sort((a, b) => Number(b.id === state.controlledId) - Number(a.id === state.controlledId));
@@ -141,7 +142,7 @@ function play(state: MatchState, command: Command) {
   }
   for (const [s, c] of commands) act(state, s, c);
   for (const [s, c] of commands) moveSkater(state, s, c);
-  updateGoalies(state);
+  if (updateGoalies(state)) return;
   separateSkaters(state);
 
   const scorer = movePuck(state);

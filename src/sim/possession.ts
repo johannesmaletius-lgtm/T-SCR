@@ -49,7 +49,9 @@ export function contestPuck(state: MatchState) {
     if (carrier.role === 'G') return;
     for (const foe of active(state)) {
       if (foe.team === carrier.team || foe.role === 'G' || foe.stun > 0 || foe.pickupLock > 0) continue;
-      if (dist(blade(foe), puck.pos) > 0.42 || state.rng.next() > 1.3 * DT) continue;
+      // Good defence takes the puck, good hands keep it.
+      const duel = Math.max(0.3, 1 + (foe.skills.defence - carrier.skills.passing) / 80);
+      if (dist(blade(foe), puck.pos) > 0.42 || state.rng.next() > 1.3 * duel * DT) continue;
       puck.owner = null;
       puck.vel = { x: foe.vel.x * 0.5 + (state.rng.next() - 0.5) * 7, z: foe.vel.z * 0.5 + (state.rng.next() - 0.5) * 7 };
       puck.lastTouch = foe.id;

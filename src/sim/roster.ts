@@ -1,14 +1,53 @@
 import { PLAYER_ID } from './state';
-import type { PlayerChoice, Position, Role, Skater, TeamId } from './types';
+import type { Member, PlayerChoice, Position, Role, Skater, Skills, Squad, TeamId } from './types';
 
 // All names are invented; no real club roster is used.
 const HOME = ['J. Almsteiner', 'T. Gratwohl', 'L. Kargsattel', 'F. Lawinger', 'N. Firnhaber', 'M. Zirbler'];
 const AWAY = ['A. Nordkamm', 'P. Schrofner', 'D. Wildbacher', 'S. Eisgruber', 'K. Talheim', 'R. Moorhuber', 'V. Steinach'];
 
-function skater(id: string, team: TeamId, role: Role, line: 0 | 1 | null, name: string, number: number): Skater {
+/** Slot order inside every line. */
+export const SLOTS: Position[] = ['C', 'W', 'D'];
+
+export const evenSkills = (level = 60): Skills => ({ skating: level, shooting: level, passing: level, defence: level });
+
+export const member = (id: string, name: string, number: number, level = 60): Member => ({
+  id, name, number,
+  handedness: number % 3 === 0 ? 'R' : 'L',
+  skills: evenSkills(level),
+});
+
+/** Rosters for a match without a career behind it. */
+export function defaultSquads(player: PlayerChoice): [Squad, Squad] {
+  const lines = (): [Member[], Member[]] => [[], []];
+  const home = lines();
+  const away = lines();
+  let h = 0;
+  let a = 0;
+  for (const line of [0, 1] as const) {
+    for (const role of SLOTS) {
+      if (line === 0 && role === player.position) {
+        home[line].push({ ...member(PLAYER_ID, 'Christopher', player.number), handedness: player.handedness });
+      } else {
+        let number = 7 + h * 4;
+        if (number === player.number) number += 1;
+        home[line].push(member(`h-${h + 2}`, HOME[h], number));
+        h++;
+      }
+      away[line].push(member(`a-${a + 1}`, AWAY[a], 8 + a * 5));
+      a++;
+    }
+  }
+  return [
+    { lines: home, goalie: member('h-g', HOME[h], 30) },
+    { lines: away, goalie: member('a-g', AWAY[a], 35) },
+  ];
+}
+
+function skater(m: Member, team: TeamId, role: Role, line: 0 | 1 | null): Skater {
   return {
-    id, team, role, line, name, number,
-    handedness: number % 3 === 0 ? 'R' : 'L',
+    id: m.id, team, role, line, name: m.name, number: m.number,
+    handedness: m.handedness,
+    skills: { ...m.skills },
     pos: { x: 0, z: 0 },
     vel: { x: 0, z: 0 },
     facing: 0,
@@ -26,28 +65,12 @@ function skater(id: string, team: TeamId, role: Role, line: 0 | 1 | null, name: 
   };
 }
 
-export function createRoster(player: PlayerChoice): Skater[] {
-  const order: Position[] = ['C', 'W', 'D'];
+export function createRoster(squads: [Squad, Squad]): Skater[] {
   const skaters: Skater[] = [];
-  let home = 0;
-  let away = 0;
   for (const line of [0, 1] as const) {
-    for (const role of order) {
-      if (line === 0 && role === player.position) {
-        const me = skater(PLAYER_ID, 0, role, line, 'Christopher', player.number);
-        me.handedness = player.handedness;
-        skaters.push(me);
-      } else {
-        let number = 7 + home * 4;
-        if (number === player.number) number += 1;
-        skaters.push(skater(`h-${home + 2}`, 0, role, line, HOME[home], number));
-        home++;
-      }
-      skaters.push(skater(`a-${away + 1}`, 1, role, line, AWAY[away], 8 + away * 5));
-      away++;
-    }
+    SLOTS.forEach((role, slot) => {
+      for (const team of [0, 1] as const) skaters.push(skater(squads[team].lines[line][slot], team, role, line));
+    });
   }
-  const homeGoalie = skater('h-g', 0, 'G', null, HOME[home], 30);
-  const awayGoalie = skater('a-g', 1, 'G', null, AWAY[away], 35);
-  return [...skaters, homeGoalie, awayGoalie];
+  return [...skaters, skater(squads[0].goalie, 0, 'G', null), skater(squads[1].goalie, 1, 'G', null)];
 }

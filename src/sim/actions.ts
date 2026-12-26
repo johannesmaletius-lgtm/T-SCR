@@ -44,7 +44,8 @@ export function pass(state: MatchState, s: Skater, command: Command) {
     const lead = { x: target.pos.x + target.vel.x * time * 0.85, z: target.pos.z + target.vel.z * time * 0.85 };
     dir = normalize(sub(lead, state.puck.pos));
   }
-  const angle = angleOf(dir) + (state.rng.next() - 0.5) * 0.06 * (1.6 - s.energy);
+  const touch = clamp(1 - (s.skills.passing - 60) / 80, 0.4, 2);
+  const angle = angleOf(dir) + (state.rng.next() - 0.5) * 0.06 * (1.6 - s.energy) * touch;
   release(state, s, { x: Math.cos(angle) * speed, z: Math.sin(angle) * speed });
   state.puck.passFrom = s.id;
   state.puck.intended = target?.id ?? null;
@@ -61,8 +62,9 @@ export function shoot(state: MatchState, s: Skater, command: Command) {
   const target = { x: end * GOAL.line, z: clamp(chosen, -0.78, 0.78) };
   const toGoal = sub(target, state.puck.pos);
   const backhand = fromAngle(s.facing).x * end < -0.2;
-  const speed = (19 + 15 * s.charge) * (backhand ? 0.72 : 1);
-  const error = (state.rng.next() - 0.5) * (0.02 + 0.07 * (1 - s.energy) + 0.02 * s.charge + (backhand ? 0.07 : 0));
+  const speed = (19 + 15 * s.charge) * (backhand ? 0.72 : 1) * (1 + (s.skills.shooting - 60) / 300);
+  const touch = clamp(1 - (s.skills.shooting - 60) / 80, 0.4, 2);
+  const error = (state.rng.next() - 0.5) * (0.02 + 0.07 * (1 - s.energy) + 0.02 * s.charge + (backhand ? 0.07 : 0)) * touch;
   const angle = angleOf(toGoal) + error;
   release(state, s, { x: Math.cos(angle) * speed, z: Math.sin(angle) * speed });
   state.puck.shooter = s.id;

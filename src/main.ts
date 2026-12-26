@@ -211,7 +211,7 @@ function frame(now: number) {
   while (accumulator >= DT) {
     accumulator -= DT;
     if (match && screen === 'game') {
-      const me = skaterById(match, PLAYER_ID);
+      const me = skaterById(match, match.controlledId);
       const benched = match.config.mode === 'player' && !me.onIce;
       if (input.take('skip') && benched) fastForward = !fastForward;
       if (!benched) fastForward = false;

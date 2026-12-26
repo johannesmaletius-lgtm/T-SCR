@@ -4,25 +4,25 @@ import { updateGoalies } from './goalie';
 import { moveSkater, separateSkaters } from './movement';
 import { contestPuck, movePuck } from './possession';
 import { createRng } from './rng';
-import { createRoster } from './roster';
+import { createRoster, defaultSquads } from './roster';
 import { callChange, updateShifts } from './shifts';
 import { DT, PLAYER_ID, active, activeSkaters, attackDir, emit, skaterById } from './state';
 import { nearestDot, setupFaceoff, whistle } from './stoppage';
-import { idleCommand, type Command, type MatchState, type Mode, type PlayerChoice, type Skater, type TeamId } from './types';
+import { idleCommand, type Command, type MatchState, type PlayerChoice, type Skater, type Squad, type TeamId } from './types';
 import { dist, length } from './vec';
 
 export { PLAYER_ID, attackDir, skaterById };
 
-export interface MatchConfig {
-  seed: number;
-  mode: Mode;
-  periodSeconds: number;
-  periods: number;
-  player?: PlayerChoice;
-}
+export type MatchConfig = MatchState['config'] & {
+  player?: PlayerChoice; // used for the default squads
+  squads?: [Squad, Squad];
+};
 
 export function createMatch(config: MatchConfig): MatchState {
-  const { player = { position: 'W', number: 19, handedness: 'L' } as PlayerChoice, ...rest } = config;
+  const { player = { position: 'W', number: 19, handedness: 'L' } as PlayerChoice, squads, ...rest } = config;
+  const skaters = createRoster(squads ?? defaultSquads(player));
+  // Christopher if he plays for us, otherwise whoever starts.
+  const first = skaters.find((s) => s.id === PLAYER_ID && s.team === 0) ?? skaters.find((s) => s.team === 0 && s.onIce)!;
   const state: MatchState = {
     config: rest,
     rng: createRng(config.seed),
@@ -34,10 +34,10 @@ export function createMatch(config: MatchConfig): MatchState {
     timer: 0,
     spot: { x: 0, z: 0 },
     score: [0, 0],
-    skaters: createRoster(player),
+    skaters,
     puck: { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, owner: null, lastTouch: null, intended: null, passFrom: null, shooter: null },
     events: [],
-    controlledId: PLAYER_ID,
+    controlledId: first.id,
     chain: [],
     teams: [{ line: 0, shiftTime: 0 }, { line: 0, shiftTime: 0 }],
     deadTime: 0,
@@ -89,7 +89,7 @@ export function step(state: MatchState, command: Command) {
 
 function dropPuck(state: MatchState, command: Command) {
   const centers = ([0, 1] as TeamId[]).map((t) => activeSkaters(state, t).find((s) => s.role === 'C'));
-  const mine = centers[0]?.id === state.controlledId;
+  const mine = !state.config.autoplay && centers[0]?.id === state.controlledId;
   const humanFirst = mine && (command.pass || command.shoot);
   state.timer -= DT;
   if (!humanFirst && state.timer > 0) return;
@@ -137,7 +137,7 @@ function play(state: MatchState, command: Command) {
   const commands = new Map<Skater, Command>();
   for (const s of list) {
     if (s.role === 'G') continue;
-    const human = s.id === state.controlledId && s.leaving < 9;
+    const human = !state.config.autoplay && s.id === state.controlledId && s.leaving < 9;
     commands.set(s, human ? command : think(state, s));
   }
   for (const [s, c] of commands) act(state, s, c);
@@ -186,7 +186,8 @@ function endPeriod(state: MatchState) {
   emit(state, 'periodEnd', 0);
   const overtime = state.period > state.config.periods;
   const tied = state.score[0] === state.score[1];
-  if (overtime || (state.period === state.config.periods && !tied)) return finish(state);
+  if (!tied && state.period >= state.config.periods) return finish(state);
+  if (overtime && !state.config.decisive) return finish(state);
   state.phase = 'intermission';
   state.timer = 2.5;
 }

@@ -12,6 +12,30 @@ export type Anim =
   | 'idle' | 'glide' | 'push' | 'turnLeft' | 'turnRight' | 'stop' | 'pass' | 'shotCharge'
   | 'shoot' | 'check' | 'recovery' | 'bench' | 'ready' | 'butterfly' | 'saveLeft' | 'saveRight';
 
+/** 0..100, 60 is an average league player. For a goalie, defence is goalkeeping. */
+export interface Skills {
+  skating: number;
+  shooting: number;
+  passing: number;
+  defence: number;
+}
+
+export interface Member {
+  id: string;
+  name: string;
+  number: number;
+  handedness: Handedness;
+  skills: Skills;
+}
+
+/** Each line is [C, W, D]. */
+export interface Squad {
+  lines: [Member[], Member[]];
+  goalie: Member;
+}
+
+export type Tactic = 'defensive' | 'balanced' | 'offensive';
+
 export interface Skater {
   id: string;
   team: TeamId;
@@ -20,6 +44,7 @@ export interface Skater {
   name: string;
   number: number;
   handedness: Handedness;
+  skills: Skills;
   pos: Vec;
   vel: Vec;
   facing: number; // radians, 0 = +x
@@ -99,7 +124,15 @@ export interface TeamState {
 }
 
 export interface MatchState {
-  config: { seed: number; mode: Mode; periodSeconds: number; periods: number };
+  config: {
+    seed: number;
+    mode: Mode;
+    periodSeconds: number;
+    periods: number;
+    tactics?: [Tactic, Tactic];
+    autoplay?: boolean; // CPU controls everyone
+    decisive?: boolean; // overtime until someone scores
+  };
   rng: Rng;
   tick: number;
   time: number;

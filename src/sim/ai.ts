@@ -154,34 +154,45 @@ function attack(state: MatchState, s: Skater): Command {
   return cmd;
 }
 
+const tacticOf = (state: MatchState, team: TeamId) => state.config.tactics?.[team] ?? 'balanced';
+
 /** Offence without the puck: every position owns a different lane. */
 function support(state: MatchState, s: Skater, carrier: Skater) {
   const end = attackDir(state, s.team);
   const cx = carrier.pos.x * end; // distance up-ice in attack coordinates
   const side = carrier.pos.z > 0 ? 1 : -1;
-  if (s.role === 'C') moveToward(s, { x: clamp(cx + 6, -4, 21) * end, z: -side * 2 });
-  else if (s.role === 'W') moveToward(s, { x: clamp(cx + 3, -8, 20) * end, z: -side * 9 });
-  else moveToward(s, { x: clamp(cx - 9, -22, 9) * end, z: -side * 3.5 });
+  const push = { defensive: -3, balanced: 0, offensive: 3 }[tacticOf(state, s.team)];
+  if (s.role === 'C') moveToward(s, { x: clamp(cx + 6 + push, -4, 21) * end, z: -side * 2 });
+  else if (s.role === 'W') moveToward(s, { x: clamp(cx + 3 + push, -8, 20) * end, z: -side * 9 });
+  else moveToward(s, { x: clamp(cx - 9 + push, -22, 9) * end, z: -side * 3.5 });
 }
 
 /** One presses, one marks, one stays between the puck and the net. */
 function defend(state: MatchState, s: Skater, carrier: Skater) {
   const end = attackDir(state, s.team);
   const own = { x: -end * GOAL.line, z: 0 };
+  const tactic = tacticOf(state, s.team);
+  // How far the two players behind the presser drop towards their own net.
+  const [drop, mark] = { defensive: [0.66, 0.34], balanced: [0.5, 0.18], offensive: [0.34, 0.06] }[tactic];
   const [presser, ...others] = nearest(activeSkaters(state, s.team).filter((m) => m.leaving < 0), carrier.pos);
   if (s === presser) {
+    // A defensive side waits at its own side of centre instead of forechecking deep.
+    if (tactic === 'defensive' && carrier.pos.x * end > 0) {
+      moveToward(s, { x: -end * 3, z: carrier.pos.z * 0.6 });
+      return;
+    }
     moveToward(s, { x: carrier.pos.x + carrier.vel.x * 0.3, z: carrier.pos.z + carrier.vel.z * 0.3 });
     s.ai.sprint = s.energy > 0.3 && dist(s.pos, carrier.pos) > 3;
     return;
   }
   const lastMan = others.find((m) => m.role === 'D') ?? nearest(others, own)[0];
   if (s === lastMan) {
-    const spot = lerp(carrier.pos, own, 0.5);
+    const spot = lerp(carrier.pos, own, drop);
     moveToward(s, { x: spot.x, z: spot.z * 0.6 });
     return;
   }
   const threat = nearest(activeSkaters(state, foeOf(s.team)).filter((f) => f !== carrier), own)[0];
-  moveToward(s, threat ? lerp(threat.pos, own, 0.18) : lerp(carrier.pos, own, 0.3));
+  moveToward(s, threat ? lerp(threat.pos, own, mark) : lerp(carrier.pos, own, 0.3));
 }
 
 /** Loose puck: exactly one skater per team chases it. */

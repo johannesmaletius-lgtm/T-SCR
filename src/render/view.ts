@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { MatchState } from '../sim/types';
-import { clamp, type Vec } from '../sim/vec';
+import type { Vec } from '../sim/vec';
+import { frameShot } from './camera';
 import { createModelPlayer, type Models } from './modelLoader';
 import { createPlayer, type PlayerModel } from './playerMesh';
 import { createRink } from './rinkMesh';
@@ -23,6 +24,7 @@ export class View {
   private gate = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.6, 40), new THREE.MeshBasicMaterial({ color: 0x174d9c }));
   private sun = new THREE.DirectionalLight(0xffffff, 1.5);
   private focus = new THREE.Vector2();
+  private pull = 1;
   models: Models = {}; // delivered GLBs; empty means grey-box
 
   constructor(private container: HTMLElement) {
@@ -115,14 +117,14 @@ export class View {
     this.marker.visible = meOnIce;
     if (meOnIce) this.marker.position.set(me!.group.position.x, 0.011, me!.group.position.z);
 
-    const weight = meOnIce && playerMode ? 0.35 : 0;
-    const x = clamp(px * (1 - weight) + (me?.group.position.x ?? 0) * weight, -19, 19);
-    const z = clamp(pz * 0.3, -3.5, 3.5);
+    const skater = meOnIce ? { x: me!.group.position.x, z: me!.group.position.z } : null;
+    const shot = frameShot({ x: px, z: pz }, skater, playerMode ? 0.35 : 0);
     const k = 1 - Math.exp(-dt * 3.5);
-    this.focus.x += (x - this.focus.x) * k;
-    this.focus.y += (z - this.focus.y) * k;
+    this.focus.x += (shot.focus.x - this.focus.x) * k;
+    this.focus.y += (shot.focus.z - this.focus.y) * k;
+    this.pull += (shot.zoom - this.pull) * k;
 
-    const zoom = Math.max(1, Math.pow(1.6 / this.camera.aspect, 0.75));
+    const zoom = this.pull * Math.max(1, Math.pow(1.6 / this.camera.aspect, 0.75));
     this.camera.position.set(this.focus.x, 17 * zoom, this.focus.y + 21 * zoom);
     this.camera.lookAt(this.focus.x, 0, this.focus.y - 0.5);
     this.renderer.render(this.scene, this.camera);

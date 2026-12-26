@@ -15,7 +15,7 @@ describe('practice', () => {
     const p = start();
     expect(p.match.skaters.filter((s) => s.onIce).map((s) => s.role).sort()).toEqual(['C', 'G', 'W']);
     expect(p.match.phase).toBe('play');
-    expect(drillsLeft(p)).toEqual(['lanes', 'receive', 'shoot', 'recover', 'call']);
+    expect(drillsLeft(p)).toEqual(['lanes', 'receive', 'shoot', 'recover', 'call', 'deke']);
   });
 
   it('counts the gates only in order', () => {
@@ -55,6 +55,16 @@ describe('practice', () => {
     p.match.puck.pos = vec(me.pos.x + 0.6, me.pos.z);
     run(p, 0.2);
     expect(p.done.recover).toBe(true);
+  });
+
+  it('counts a deke only with the puck', () => {
+    const p = start();
+    stepPractice(p, cmd({ check: true }));
+    expect(p.done.deke).toBeUndefined();
+    run(p, 1.5);
+    givePuck(p.match, PLAYER_ID);
+    stepPractice(p, cmd({ check: true }));
+    expect(p.done.deke).toBe(true);
   });
 
   it('never ends, changes lines or stays stopped', () => {

@@ -41,6 +41,10 @@ export function think(state: MatchState, s: Skater): Command {
   }
   cmd.move = s.ai.move;
   cmd.sprint = s.ai.sprint;
+  if (state.puck.intended === s.id && s.ai.slap) {
+    cmd.shoot = true; // meets the pass with the stick already up
+    cmd.aimZ = s.ai.guess;
+  }
 
   if (carrier && carrier.team !== s.team && carrier.role !== 'G' && s.checkCooldown <= 0 && dist(s.pos, carrier.pos) < 1.5) {
     const facing = Math.abs(wrapAngle(angleOf(sub(carrier.pos, s.pos)) - s.facing)) < 0.9;
@@ -113,6 +117,10 @@ function attack(state: MatchState, s: Skater): Command {
   }
   s.ai.wait = 0.15 + state.rng.next() * 0.1;
   const pressure = Math.min(99, ...foes.map((f) => dist(f.pos, s.pos)));
+
+  // Somebody closes in from the front: step round him.
+  const near = foes.find((f) => dist(f.pos, s.pos) < 2.1 && f.stun <= 0 && Math.abs(wrapAngle(angleOf(sub(f.pos, s.pos)) - s.facing)) < 1.2);
+  if (near && s.checkCooldown <= 0 && s.energy > 0.25 && state.rng.next() < 0.3 * (s.skills.passing / 60) ** 2) cmd.check = true;
 
   const caller = activeSkaters(state, s.team).find((m) => m !== s && m.calling > 0 && laneOpen(s.pos, m.pos, foes, 0.8));
   if (caller) {
@@ -207,6 +215,12 @@ function chase(state: MatchState, s: Skater) {
   const mine = activeSkaters(state, s.team).filter((m) => m.leaving < 0);
   const chaser = mine.find((m) => m.id === puck.intended) ?? nearest(mine, puck.pos)[0];
   if (s === chaser) {
+    if (puck.intended === s.id) {
+      const goal = { x: end * GOAL.line, z: 0 };
+      const inSlot = GOAL.line - s.pos.x * end > 2 && dist(s.pos, goal) < 12;
+      s.ai.slap = inSlot && laneOpen(s.pos, goal, activeSkaters(state, foeOf(s.team)), 0.6) && state.rng.next() < 0.45 * styleOf(state, s.team).shoot;
+      s.ai.guess = (puck.pos.z > 0 ? -1 : 1) * (0.45 + state.rng.next() * 0.3); // back to where the goalie comes from
+    }
     const t = clamp(dist(s.pos, puck.pos) / 14, 0, 0.8);
     moveToward(s, { x: puck.pos.x + puck.vel.x * t, z: puck.pos.z + puck.vel.z * t });
     s.ai.sprint = s.energy > 0.3 && dist(s.pos, puck.pos) > 2.5;

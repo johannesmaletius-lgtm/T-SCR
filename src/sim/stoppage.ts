@@ -24,6 +24,8 @@ function stand(s: Skater, x: number, z: number, facing: number) {
   s.facing = facing;
   s.stun = 0;
   s.charge = -1;
+  s.deke = 0;
+  s.armed = s.oneTimer = false;
   s.anim = s.role === 'G' ? 'ready' : 'idle';
   s.ai.wait = 0;
   s.ai.wantCharge = 0;
@@ -38,6 +40,7 @@ export function setupFaceoff(state: MatchState, spot: Vec) {
   state.puck = { pos: { ...spot }, vel: { x: 0, z: 0 }, owner: null, lastTouch: null, intended: null, passFrom: null, shooter: null };
   state.chain = [];
   state.deadTime = 0;
+  state.draw.early = false;
   const wing = spot.z > 0 ? -1 : 1;
   for (const team of [0, 1] as TeamId[]) {
     const dir = attackDir(state, team);

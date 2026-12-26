@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Animator, splitClips } from '../src/render/animator';
 import { EXTRA_CLIPS, checkModel } from '../src/render/modelContract';
 import { describeModel } from '../src/render/modelLoader';
 import { checkClip, goalieBase, hitClip, mirrorClip, passClip, saveClip, skaterBase, type MotionContext } from '../src/render/motion';
 import { createMatch, step } from '../src/sim/match';
+import { createRng } from '../src/sim/rng';
 import { DT } from '../src/sim/state';
 import { idleCommand, type Skater } from '../src/sim/types';
 
@@ -102,8 +103,12 @@ describe('choice of clips', () => {
 
 describe('animator', () => {
   it('keeps both hands on the stick while stickhandling at any speed', () => {
-    for (const mirrored of [false, true]) {
+    // The start of the stride is random on screen; here every start is tried.
+    for (let n = 0; n < 60; n++) {
+      const mirrored = n % 2 === 1;
+      const random = vi.spyOn(Math, 'random').mockImplementation(((rng) => () => rng.next())(createRng(n)));
       const { animator } = figure('skater', mirrored);
+      random.mockRestore();
       let worst = 0;
       for (let i = 0; i < 240; i++) {
         const speed = (i / 240) * 8;

@@ -1,3 +1,4 @@
+import { DIFFICULTIES, type Difficulty } from '../career/difficulty';
 import { defaultBindings, loadBindings, type Bindings } from '../input/bindings';
 import type { PlayerChoice } from '../sim/types';
 
@@ -8,12 +9,14 @@ export interface Settings {
   puckHalo: boolean;
   sound: boolean;
   skipBench: boolean; // wind time on the bench forward
+  difficulty: Difficulty;
+  aimAid: boolean; // pass target, shot power and corner
   bindings: Bindings;
 }
 
 const KEY = 't-scr.settings.v1';
 
-export function loadSettings(): Settings {
+export function parseSettings(text: string | null): Settings {
   const settings: Settings = {
     player: { position: 'W', number: 19, handedness: 'L' },
     pace: 3,
@@ -22,10 +25,12 @@ export function loadSettings(): Settings {
     puckHalo: true,
     sound: true,
     skipBench: true,
+    difficulty: 'normal',
+    aimAid: true,
     bindings: defaultBindings(),
   };
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    const saved = JSON.parse(text ?? 'null');
     if (saved) {
       const p = saved.player ?? {};
       if (['C', 'W', 'D'].includes(p.position)) settings.player.position = p.position;
@@ -36,12 +41,22 @@ export function loadSettings(): Settings {
       settings.puckHalo = saved.puckHalo !== false;
       settings.sound = saved.sound !== false;
       settings.skipBench = saved.skipBench !== false;
+      if (DIFFICULTIES.includes(saved.difficulty)) settings.difficulty = saved.difficulty;
+      settings.aimAid = saved.aimAid !== false;
       settings.bindings = loadBindings(JSON.stringify(saved.bindings ?? null));
     }
   } catch {
-    // no storage (private window): defaults for this visit
+    // unreadable: defaults
   }
   return settings;
+}
+
+export function loadSettings(): Settings {
+  try {
+    return parseSettings(localStorage.getItem(KEY));
+  } catch {
+    return parseSettings(null); // no storage (private window): defaults for this visit
+  }
 }
 
 export function saveSettings(settings: Settings) {

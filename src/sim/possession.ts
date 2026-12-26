@@ -1,4 +1,5 @@
 import { DT, active, attackDir, blade, emit, skaterById } from './state';
+import { evade } from './actions';
 import { stepPuck } from './rink';
 import type { MatchState, Skater, TeamId } from './types';
 import { dist } from './vec';
@@ -32,6 +33,7 @@ export function gainPuck(state: MatchState, s: Skater) {
     if (passer.team === s.team) emit(state, 'passComplete', s.team, { actor: passer.id, target: s.id });
     else emit(state, 'interception', s.team, { actor: s.id, target: passer.id });
   }
+  s.oneTimer = s.armed && passer?.team === s.team && passer.id !== s.id;
   puck.owner = s.id;
   puck.lastTouch = s.id;
   puck.passFrom = null;
@@ -52,6 +54,11 @@ export function contestPuck(state: MatchState) {
       // Good defence takes the puck, good hands keep it.
       const duel = Math.max(0.3, 1 + (foe.skills.defence - carrier.skills.passing) / 80);
       if (dist(blade(foe), puck.pos) > 0.42 || state.rng.next() > 1.3 * duel * DT) continue;
+      if (carrier.deke > 0) {
+        evade(state, carrier, foe);
+        foe.pickupLock = 0.4;
+        continue;
+      }
       puck.owner = null;
       puck.vel = { x: foe.vel.x * 0.5 + (state.rng.next() - 0.5) * 7, z: foe.vel.z * 0.5 + (state.rng.next() - 0.5) * 7 };
       puck.lastTouch = foe.id;

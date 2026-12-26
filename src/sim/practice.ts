@@ -5,7 +5,7 @@ import { idleCommand, type Command, type MatchState, type PlayerChoice, type Ska
 import { dist, length, type Vec } from './vec';
 
 export const GATES: Vec[] = [{ x: 3, z: 6 }, { x: 9, z: -5 }, { x: 15, z: 6 }];
-export const DRILLS = ['lanes', 'receive', 'shoot', 'recover', 'call'] as const;
+export const DRILLS = ['lanes', 'receive', 'shoot', 'recover', 'call', 'deke'] as const;
 export type Drill = (typeof DRILLS)[number];
 
 export interface Practice {
@@ -59,6 +59,7 @@ export function stepPractice(p: Practice, command: Command) {
     serve(p, feeder);
   }
 
+  if (me.deke > 0) p.done.deke = true;
   if (p.gate < GATES.length && dist(me.pos, GATES[p.gate]) < 1.6) p.gate++;
   if (p.gate === GATES.length) p.done.lanes = true;
 

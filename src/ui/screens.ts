@@ -1,4 +1,4 @@
-import { ACTIONS, ACTION_LABELS, type Action } from '../input/bindings';
+import { ACTIONS, ACTION_LABELS, keyName, type Action } from '../input/bindings';
 import { taskList, type TaskLine } from './storyScreens';
 import { coachFeedback, periodTalk, grades, playerStats } from '../sim/report';
 import { PLAYER_ID } from '../sim/state';
@@ -25,6 +25,9 @@ export const title = (money: number) => `
   <p class="fine">3 gegen 3 plus Torwart. Alle Namen und Ergebnisse sind erfunden.</p>
 </div>`;
 
+const LEVELS: [string, string][] = [['leicht', 'Leicht'], ['normal', 'Normal'], ['schwer', 'Schwer']];
+const levelName = (s: Settings) => LEVELS.find(([id]) => id === s.difficulty)![1];
+
 export const setup = (s: Settings) => `
 <div class="screen arena">
   ${button('home', 'Zurück', 'link')}
@@ -36,6 +39,7 @@ export const setup = (s: Settings) => `
       <label class="field"><span class="meta">Nummer</span><input class="number" data-input="number" type="number" min="1" max="99" value="${s.player.number}"></label>
       <div class="field"><span class="meta">Schusshand</span>${choice('hand', s.player.handedness, [['L', 'Links'], ['R', 'Rechts']])}</div>
       <div class="field"><span class="meta">Spiellänge</span>${choice('pace', String(s.pace), [['2', 'Kurz'], ['3', 'Normal'], ['4', 'Lang']])}</div>
+      <div class="field"><span class="meta">Gegner</span>${choice('level', s.difficulty, LEVELS)}</div>
     </div>
     ${button('create', 'Weiter')}
   </div>
@@ -52,6 +56,8 @@ export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice') => `
       ${entry('controls', 'Steuerung', '')}
       ${entry('quality', 'Grafik', s.highQuality ? 'Hoch' : 'Sparsam')}
       ${entry('halo', 'Puck-Markierung', s.puckHalo ? 'An' : 'Aus')}
+      ${entry('aim', 'Zielhilfe', s.aimAid ? 'An' : 'Aus')}
+      ${kind === 'practice' ? '' : entry('next-level', 'Gegner', `${levelName(s)}<br>Gilt ab dem nächsten Spiel`)}
       ${entry('sound', 'Ton', s.sound ? 'An' : 'Aus')}
       ${kind === 'career' ? entry('bench', 'Bankzeit vorspulen', s.skipBench ? 'An' : 'Aus') : ''}
       ${kind === 'quick' ? entry('restart', 'Neu starten', '') : ''}
@@ -62,15 +68,12 @@ export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice') => `
   <p></p>
 </div>`;
 
-const keyName = (code: string) =>
-  code.replace(/^Key|^Digit/, '').replace('Arrow', 'Pfeil ').replace('Space', 'Leertaste').replace('ShiftLeft', 'Shift').replace('ShiftRight', 'Shift rechts').replace('Escape', 'Esc');
-
 export const controls = (s: Settings, waiting: Action | null) => `
 <div class="screen solid">
   ${button('back', 'Zurück', 'link')}
   <div class="stack">
     <h2>Steuerung</h2>
-    <p class="fine">Zum Ändern antippen, dann die neue Taste drücken. Gamepad: A Pass, X/RT Schuss, B Check, RB Sprint, Y Spieler, LB Wechsel.</p>
+    <p class="fine">Zum Ändern antippen, dann die neue Taste drücken. Gamepad: A Pass, X/RT Schuss, B Check und Finte, RB Sprint, Y Spieler, LB Wechsel.</p>
     <div class="keys">${ACTIONS.map(
       (a) => `<button data-action="rebind" data-value="${a}"><span>${ACTION_LABELS[a]}</span><kbd>${waiting === a ? 'Taste drücken …' : s.bindings[a].map(keyName).join(' · ') || '—'}</kbd></button>`,
     ).join('')}</div>

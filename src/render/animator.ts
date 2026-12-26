@@ -45,7 +45,7 @@ interface Playing {
 interface Pose { p: THREE.Vector3; q: THREE.Quaternion }
 const pose = (): Pose => ({ p: new THREE.Vector3(), q: new THREE.Quaternion() });
 
-interface Arm { upper: THREE.Bone; fore: THREE.Bone; hand: THREE.Bone; grip: THREE.Bone; offset: Pose }
+interface Arm { upper: THREE.Bone; fore: THREE.Bone; hand: THREE.Bone; grip: THREE.Bone; offset: Pose; rest: THREE.Vector3; moved: boolean }
 
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
@@ -123,7 +123,7 @@ export class Animator {
       const h = this.locate(hand, pose());
       const g = this.locate(grip, pose());
       const inverse = g.q.clone().invert();
-      this.arms.push({ upper, fore, hand, grip, offset: { p: h.p.sub(g.p).applyQuaternion(inverse), q: inverse.clone().multiply(h.q) } });
+      this.arms.push({ upper, fore, hand, grip, rest: new THREE.Vector3(), moved: false, offset: { p: h.p.sub(g.p).applyQuaternion(inverse), q: inverse.clone().multiply(h.q) } });
     }
   }
 
@@ -159,6 +159,8 @@ export class Animator {
 
     const speed = this.vel.length();
     const base = this.goalie ? goalieBase(s) : skaterBase(s, { speed, turn: this.turn }, c);
+    // The mixer only writes what has changed, so a shoulder that gave way goes back first.
+    for (const arm of this.arms) if (arm.moved) arm.upper.position.copy(arm.rest);
     this.advance(base, speed, dt);
     this.mixer.update(0);
     this.lean(dt);
@@ -361,6 +363,19 @@ export class Animator {
       this.locate(arm.upper, shoulder);
       this.locate(arm.fore, elbow);
       this.locate(arm.hand, wrist);
+      // Stickhandling can bring the top hand right to the shoulder, closer than an arm can fold: the shoulder gives way backwards.
+      const fold = Math.abs(shoulder.p.distanceTo(elbow.p) - elbow.p.distanceTo(wrist.p)) + 0.012;
+      const gap = v2.copy(shoulder.p).sub(target);
+      arm.moved = gap.lengthSq() < fold * fold;
+      if (arm.moved) {
+        arm.rest.copy(arm.upper.position);
+        const back = gap.z + Math.sqrt(gap.z * gap.z - gap.lengthSq() + fold * fold);
+        this.locate(arm.upper.parent!, parent);
+        arm.upper.position.add(v2.set(0, 0, -back).applyQuaternion(parent.q.invert()));
+        this.locate(arm.upper, shoulder);
+        this.locate(arm.fore, elbow);
+        this.locate(arm.hand, wrist);
+      }
       if (wrist.p.distanceToSquared(target) > 4e-6) {
         const a = shoulder.p.distanceTo(elbow.p);
         const b = elbow.p.distanceTo(wrist.p);

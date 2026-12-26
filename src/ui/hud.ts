@@ -12,6 +12,8 @@ export interface HudExtra {
   rival?: string; // plays Christopher's position in the other line
   rating?: { overall: number; log: PointEntry[] }; // player career: live Overall and what it is made of
   caption?: { small: string; big: string } | null; // while a staged shot is on screen
+  skipKey?: string;
+  hint: string; // the keys that matter right now
   drills?: { tasks: [string, boolean][]; tip: string }; // set during practice
 }
 
@@ -119,19 +121,19 @@ export class Hud {
       banner = note('Gleich bist du dran');
     } else if (player && !me.onIce) {
       const boxed = ours?.id === PLAYER_ID;
-      const key = this.root.classList.contains('has-touch') ? 'Antippen' : 'F oder Antippen';
+      const key = this.root.classList.contains('has-touch') || !extra.skipKey ? 'Antippen' : `${extra.skipKey} oder Antippen`;
       banner = note(boxed ? 'Strafbank' : 'Auf der Bank', `${extra.rival && !boxed ? `${extra.rival} spielt für dich · ` : ''}${key}: ${fastForward ? 'normal zusehen' : 'vorspulen'}`);
     } else if (player && me.leaving >= 0) {
       banner = note('Wechsel', 'Zur Bank: oben, links der Mitte');
     } else if ((state.phase === 'faceoff' || state.phase === 'drop') && myCenter) {
-      banner = note('Bully', 'Pass oder Schuss, sobald der Puck fällt');
+      banner = state.draw.early ? note('Zu früh') : state.phase === 'drop' ? note('Jetzt') : note('Bully', 'Pass oder Schuss, wenn der Puck das Eis berührt');
     }
     this.el.banner.classList.toggle('tap', player && !me.onIce && !extra.drills);
     this.el.banner.classList.toggle('goal', state.phase === 'goal');
     this.el.banner.classList.toggle('aside', view.inCloseUp);
     this.html('banner', banner);
 
-    this.html('hint', 'WASD Laufen · J Pass · K Schuss · L Check<br>Shift Sprint · ' + (player ? 'C Wechsel' : 'Q Spieler') + ' · Esc Pause');
+    this.html('hint', extra.hint);
 
     const at = view.inCloseUp ? null : view.skaterPosition(state.controlledId);
     this.el.tag.hidden = !at;

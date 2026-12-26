@@ -18,6 +18,7 @@ const ENTRIES = {
   shot: { label: 'Schuss aufs Tor', points: 8, skill: 'shooting' },
   pass: { label: 'Pass angekommen', points: 3, skill: 'passing' },
   takeaway: { label: 'Scheibe erobert', points: 8, skill: 'defence' },
+  evade: { label: 'Ausgespielt', points: 5, skill: 'skating' },
   check: { label: 'Check', points: 4, skill: 'defence' },
   goalFor: { label: 'Tor deiner Reihe', points: 10, skill: 'defence' },
   shift: { label: 'Kurzer Wechsel', points: 5, skill: 'skating' },
@@ -62,6 +63,9 @@ export function pointsLog(events: MatchEvent[], id = PLAYER_ID): PointEntry[] {
         break;
       case 'check':
         if (mine) log.push(e.onCarrier === false ? ENTRIES.lateHit : ENTRIES.check);
+        break;
+      case 'evade':
+        if (mine) log.push(ENTRIES.evade);
         break;
       case 'penalty':
         if (mine) {
@@ -117,5 +121,5 @@ export function verdict(overall: number): string {
 }
 
 /** What a match pays: a better Overall means a better wage, points and wins come on top. */
-export const matchPay = (overall: number, points: number, won: boolean) =>
-  Math.floor(overall) * 10 + Math.max(0, points) * 10 + (won ? 300 : 0);
+export const matchPay = (overall: number, points: number, won: boolean, factor = 1) =>
+  Math.round((Math.floor(overall) + Math.max(0, points) + (won ? 30 : 0)) * factor) * 10;

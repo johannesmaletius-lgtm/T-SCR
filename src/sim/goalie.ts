@@ -53,7 +53,7 @@ function position(state: MatchState, g: Skater) {
   if (shotAgainst(state, g) && puck.vel.x * end > 5) {
     if (g.ai.held === 0) {
       // Every shot is read a little differently: how fast, and how well.
-      g.ai.wait = REACTION * (0.6 + state.rng.next() * 0.9) * (1 - (g.skills.defence - 60) / 150);
+      g.ai.wait = REACTION * (0.6 + state.rng.next() * 0.9) * (1 - (g.skills.defence - 60) / 150) * (puck.oneTimer ? 1.35 : 1);
       g.ai.guess = (state.rng.next() - 0.5) * MISREAD;
       g.ai.seal = 0.62 + state.rng.next() * 0.5; // gaps under arms and pads
     }

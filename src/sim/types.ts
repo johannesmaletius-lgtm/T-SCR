@@ -63,9 +63,12 @@ export interface Skater {
   pickupLock: number;
   charge: number; // shot wind-up 0..1, -1 when idle
   calling: number; // seconds left of a call for the puck
+  deke: number; // seconds left of a deke: nobody gets the puck or a hit in
+  armed: boolean; // shot held before the puck arrives: a one-timer
+  oneTimer: boolean; // got the pass while armed, shoots with the next tick
   anim: Anim;
   animTime: number;
-  ai: { wait: number; move: Vec; sprint: boolean; wantCharge: number; held: number; guess: number; seal: number };
+  ai: { wait: number; move: Vec; sprint: boolean; wantCharge: number; held: number; guess: number; seal: number; slap: boolean };
 }
 
 export interface Puck {
@@ -76,11 +79,12 @@ export interface Puck {
   intended: string | null; // receiver of a pass in flight
   passFrom: string | null;
   shooter: string | null; // set while a shot is live
+  oneTimer?: boolean; // that shot was taken straight from a pass
 }
 
 export type EventType =
   | 'faceoff' | 'pass' | 'passComplete' | 'interception' | 'takeaway' | 'shot' | 'save' | 'goal'
-  | 'check' | 'call' | 'shiftStart' | 'shiftEnd' | 'whistle' | 'periodEnd' | 'matchEnd' | 'penalty' | 'penaltyEnd';
+  | 'check' | 'evade' | 'call' | 'shiftStart' | 'shiftEnd' | 'whistle' | 'periodEnd' | 'matchEnd' | 'penalty' | 'penaltyEnd';
 
 export type FoulReason = 'interference' | 'behind';
 
@@ -98,6 +102,7 @@ export interface MatchEvent {
   onCarrier?: boolean;
   reason?: FoulReason;
   seconds?: number;
+  oneTimer?: boolean;
 }
 
 export interface Command {
@@ -146,6 +151,8 @@ export interface MatchState {
     decisive?: boolean; // overtime until someone scores
     shifts?: [number, number]; // seconds per shift for our first and second line
     intermission?: number; // seconds
+    reaction?: number; // added to the CPU's reaction at the faceoff, seconds
+    pay?: number; // factor for what the match pays
   };
   rng: Rng;
   tick: number;
@@ -163,5 +170,6 @@ export interface MatchState {
   chain: string[]; // one team's possession order, newest last (assists)
   teams: [TeamState, TeamState];
   deadTime: number;
+  draw: { held: boolean; early: boolean }; // the player's stick at the faceoff
   foul: { actor: string; target: string; reason: FoulReason; z: number } | null; // of the current tick
 }

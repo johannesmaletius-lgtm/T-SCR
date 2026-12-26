@@ -12,15 +12,17 @@ import {
   type Career, type Focus,
 } from './career/career';
 import { club } from './career/data';
+import { DIFFICULTIES, withDifficulty, type Difficulty } from './career/difficulty';
 import { develop, overallOf, pointsLog } from './career/overall';
 import { buy, earn, loadProfile, storeProfile, wear, type Profile } from './career/profile';
 import { skinOf } from './career/skins';
 import { loadCareer, parseSave, serialize, storeCareer, type Store } from './career/save';
 import { decide, ending, review, rivalOf, sceneFor, surname, tasksFor } from './career/story';
 import { checkTask, type TaskId } from './career/tasks';
-import { actionFor, defaultBindings, rebind, type Action } from './input/bindings';
+import { actionFor, defaultBindings, hintText, keyName, rebind, type Action } from './input/bindings';
 import { InputBuffer } from './input/buffer';
 import { readGamepad } from './input/gamepad';
+import { aimAid } from './render/aim';
 import { ENTRANCE, crowdLevel, type Staged } from './render/director';
 import { loadModels } from './render/modelLoader';
 import { REPLAY_SPEED, Recorder } from './render/replay';
@@ -30,6 +32,7 @@ import { DRILLS, GATES, createPractice, drillsLeft, stepPractice, type Drill, ty
 import { isBenched, windForward } from './sim/flow';
 import { DT, PLAYER_ID, skaterById } from './sim/state';
 import { idleCommand, type MatchState, type Position, type Handedness, type Tactic } from './sim/types';
+import type { Vec } from './sim/vec';
 import * as hubs from './ui/careerScreens';
 import { Hud, type HudExtra } from './ui/hud';
 import * as screens from './ui/screens';
@@ -116,7 +119,7 @@ function show(next: Screen) {
     setup: () => screens.setup(settings),
     opening: hubs.opening,
     locker: hubs.locker,
-    drills: hubs.drills,
+    drills: () => hubs.drills(settings.bindings),
     drillsDone: hubs.drillsDone,
     game: () => '',
     break: () => screens.intermission(match!, opponent, tasks()),
@@ -213,7 +216,7 @@ function quickMatch() {
   live = false;
   const { config, opponent: foe } = quickSetup(newSeed(), settings.player, settings.pace * 60);
   opponent = club(foe);
-  enter(config, { kit: opponent.kit, fill: 0.7 }, ['Schnellspiel', `SCR – ${opponent.name}`]);
+  enter(withDifficulty(config, settings.difficulty), { kit: opponent.kit, fill: 0.7 }, ['Schnellspiel', `SCR – ${opponent.name}`]);
 }
 
 function careerMatch() {
@@ -224,7 +227,7 @@ function careerMatch() {
   asked = career.mode === 'player' ? tasksFor(career) : [];
   rival = career.mode === 'player' && career.lineup.includes(rivalOf(career).id) ? surname(rivalOf(career)) : undefined;
   opponent = club(opponentOf(career));
-  const config = matchConfig(career, settings.pace * 60);
+  const config = withDifficulty(matchConfig(career, settings.pace * 60), settings.difficulty);
   save(startMatch(career));
   live = true;
   const where = fixture.home === 'SCR' ? 'Garmisch' : opponent.name;
@@ -451,6 +454,21 @@ const actions: Record<string, (value: string) => void> = {
     saveSettings(settings);
     show('setup');
   },
+  level: (v) => {
+    settings.difficulty = v as Difficulty;
+    saveSettings(settings);
+    show('setup');
+  },
+  'next-level': () => {
+    settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length];
+    saveSettings(settings);
+    show('pause');
+  },
+  aim: () => {
+    settings.aimAid = !settings.aimAid;
+    saveSettings(settings);
+    show('pause');
+  },
   restart: quickMatch,
   resume: () => show('game'),
   home: () => {
@@ -593,6 +611,7 @@ const DRILL_TEXT: Record<Drill, [string, string]> = {
   shoot: ['Schießen', 'Schuss halten, zielen, loslassen.'],
   recover: ['Freie Scheibe holen', 'Hol dir eine Scheibe, die niemand hat.'],
   call: ['Nach der Scheibe rufen', 'Drück Pass, während dein Mitspieler die Scheibe hat.'],
+  deke: ['Finte', 'Drück Check, während du die Scheibe hast. Das geht auch an Gegnern vorbei.'],
 };
 
 function hudExtra(): HudExtra {
@@ -602,10 +621,10 @@ function hudExtra(): HudExtra {
       const log = pointsLog(match.events);
       rating = { overall: overallOf(develop(christopherOf(career).skills, log)), log };
     }
-    return { opponent, tasks: tasks(), rating, rival: kind === 'career' ? rival : undefined, caption: staged };
+    return { opponent, hint: hintText(settings.bindings, match?.config.mode ?? 'player'), skipKey: keyName(settings.bindings.skip[0] ?? ''), tasks: tasks(), rating, rival: kind === 'career' ? rival : undefined, caption: staged };
   }
   const next = drillsLeft(practice)[0];
-  return { opponent, tasks: [], drills: { tasks: DRILLS.map((d) => [DRILL_TEXT[d][0], !!practice!.done[d]]), tip: next ? DRILL_TEXT[next][1] : '' } };
+  return { opponent, hint: hintText(settings.bindings, 'player'), tasks: [], drills: { tasks: DRILLS.map((d) => [DRILL_TEXT[d][0], !!practice!.done[d]]), tip: next ? DRILL_TEXT[next][1] : '' } };
 }
 
 /** One tick of the running match and what follows from it. Returns false when something else takes over the screen. */
@@ -615,7 +634,9 @@ function tick(m: MatchState): boolean {
   if (!benched) benchToggled = false;
   view.snapshot(m);
   if (practice) {
-    stepPractice(practice, input.command());
+    const command = input.command();
+    pointed = command.move;
+    stepPractice(practice, command);
     if (!drillsLeft(practice).length) {
       show('drillsDone');
       return false;
@@ -624,7 +645,9 @@ function tick(m: MatchState): boolean {
   }
   const before = m.phase;
   const loose = m.puck.owner ? null : { ...m.puck.vel };
-  step(m, input.command());
+  const command = input.command();
+  pointed = command.move;
+  step(m, command);
   recorder.record(m);
   const wind = () => windForward(m, settings.skipBench, benchToggled);
   fastForward = wind();
@@ -681,6 +704,7 @@ const clockOf = (m: MatchState) => `${Math.floor(Math.ceil(m.clock) / 60)}:${Str
 
 let last = performance.now();
 let accumulator = 0;
+let pointed: Vec = { x: 0, z: 0 }; // stick of the last tick
 function frame(now: number) {
   const dt = Math.min((now - last) / 1000, 0.1); // a slow frame never triggers a catch-up spiral
   last = now;
@@ -714,7 +738,7 @@ function frame(now: number) {
   } else if (match && staged) playStage(dt);
   else if (match) {
     const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;
-    view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, closeUps: !practice && !fastForward, calm: calm.matches });
+    view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, aim: settings.aimAid && screen === 'game' && !fastForward ? aimAid(match, pointed) : null, closeUps: !practice && !fastForward, calm: calm.matches });
   }
   if (match && screen === 'game') {
     view.setScore('SCR', match.score, opponent.id, clockOf(match));

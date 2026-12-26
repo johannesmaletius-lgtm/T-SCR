@@ -242,7 +242,7 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
       next.squad = c.squad.map((p) => (p.id === PLAYER_ID ? { ...p, skills } : p));
       report.overall = [overallOf(before), overallOf(skills)];
       report.points = totalPoints(log);
-      report.pay = matchPay(report.overall[1], report.points, won);
+      report.pay = matchPay(report.overall[1], report.points, won, match.config.pay);
     }
     next.lineup = nextLineup(next);
   } else {

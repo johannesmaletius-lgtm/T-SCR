@@ -4,6 +4,7 @@ import { PLAYER_ID } from '../sim/state';
 import type { MatchState, Skater } from '../sim/types';
 import type { Vec } from '../sim/vec';
 import { frameShot } from './camera';
+import { puckHeight, type AimAid } from './aim';
 import { Arena } from './arena';
 import { Crowd } from './crowd';
 import { chooseCut, crowdLevel, entranceShot, faceoffShot, finalShot, goalAngle, goalShot, hallShot, houseLights, replayShot, type Cut, type Shot, type Staged } from './director';
@@ -24,10 +25,13 @@ export interface ViewOptions {
   puckHalo: boolean;
   gate?: Vec | null; // practice: where to skate next
   closeUps: boolean; // ice-level shots for goals and the centre faceoff
+  aim?: AimAid | null; // for the skater with the puck
   calm: boolean; // reduced motion: no close-ups, no pulsing lamp
 }
 
 const STAGE: Vec = { x: 11, z: 0 }; // clean ice between the painted lines, for the shop
+
+const POWER_STEPS = 48;
 
 export class View {
   private renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -40,6 +44,9 @@ export class View {
   private halo = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.34, 32), new THREE.MeshBasicMaterial({ color: 0x174d9c, transparent: true, opacity: 0.55 }));
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.9, 40), new THREE.MeshBasicMaterial({ color: 0x3d8bff }));
   private gate = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.6, 40), new THREE.MeshBasicMaterial({ color: 0x174d9c }));
+  private receiver = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.72, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }));
+  private power = new THREE.Mesh(new THREE.RingGeometry(0.98, 1.16, POWER_STEPS, 1, -Math.PI / 2, -Math.PI * 2), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+  private corner = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.2, 28), new THREE.MeshBasicMaterial({ color: 0x3d8bff, side: THREE.DoubleSide, depthTest: false, transparent: true }));
   private sun = new THREE.DirectionalLight(0xffffff, 1.5);
   private focus = new THREE.Vector2();
   private pull = 1;
@@ -70,8 +77,10 @@ export class View {
     const c = this.sun.shadow.camera;
     Object.assign(c, { left: -34, right: 34, top: 20, bottom: -20, near: 1, far: 80 });
     this.scene.add(this.sun);
-    this.halo.rotation.x = this.marker.rotation.x = this.gate.rotation.x = -Math.PI / 2;
-    this.scene.add(createRink(), this.puck, this.halo, this.marker, this.gate, this.effects.group);
+    this.halo.rotation.x = this.marker.rotation.x = this.gate.rotation.x = this.receiver.rotation.x = this.power.rotation.x = -Math.PI / 2;
+    this.corner.rotation.y = Math.PI / 2;
+    this.receiver.visible = this.power.visible = this.corner.visible = false;
+    this.scene.add(createRink(), this.puck, this.halo, this.marker, this.gate, this.receiver, this.power, this.corner, this.effects.group);
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -177,7 +186,9 @@ export class View {
 
     const px = mix(this.puckPrevious.x, state.puck.pos.x) + this.carry.x;
     const pz = mix(this.puckPrevious.z, state.puck.pos.z) + this.carry.y;
-    this.puck.position.set(px, 0.045, pz);
+    const height = puckHeight(state);
+    this.puck.visible = height < 1.14; // in the referee's hand until it falls
+    this.puck.position.set(px, 0.045 + height, pz);
     this.halo.position.set(px, 0.012, pz);
     this.halo.visible = options.puckHalo;
     this.gate.visible = !!options.gate;
@@ -194,6 +205,8 @@ export class View {
     this.marker.visible = meOnIce && cut === 'broadcast';
     if (cut !== 'broadcast') this.halo.visible = false;
     if (meOnIce) this.marker.position.set(me!.group.position.x, 0.011, me!.group.position.z);
+
+    this.showAim(cut === 'broadcast' ? options.aim ?? null : null, me);
 
     const skater = meOnIce ? { x: me!.group.position.x, z: me!.group.position.z } : null;
     const shot = frameShot({ x: px, z: pz }, skater, playerMode ? 0.35 : 0);
@@ -225,7 +238,7 @@ export class View {
     group.visible = true;
     group.position.set(STAGE.x, 0, STAGE.z);
     group.rotation.y = this.turn;
-    this.puck.visible = this.halo.visible = this.marker.visible = this.gate.visible = false;
+    this.puck.visible = this.halo.visible = this.marker.visible = this.gate.visible = this.receiver.visible = this.power.visible = this.corner.visible = false;
     this.sky.intensity = 1.35;
     this.sun.intensity = 1.5;
     this.arena.setLook(1, true);
@@ -239,6 +252,17 @@ export class View {
     this.camera.lookAt(STAGE.x - (upright ? 0 : half * this.camera.aspect * 0.42), upright ? 0.95 - half * 0.42 : 0.95, STAGE.z);
     this.renderer.render(this.scene, this.camera);
     this.puck.visible = true;
+  }
+
+  private showAim(aim: AimAid | null, me: PlayerModel | undefined) {
+    const mate = aim?.passTo ? this.players.get(aim.passTo)?.group : undefined;
+    this.receiver.visible = !!mate?.visible;
+    if (mate) this.receiver.position.set(mate.position.x, 0.013, mate.position.z);
+    this.power.visible = !!aim?.corner && !!me;
+    if (me) this.power.position.set(me.group.position.x, 0.014, me.group.position.z);
+    this.power.geometry.setDrawRange(0, Math.ceil((aim?.charge ?? 0) * POWER_STEPS) * 6);
+    this.corner.visible = !!aim?.corner;
+    if (aim?.corner) this.corner.position.set(aim.corner.x, 0.5, aim.corner.z);
   }
 
   private setFov(fov: number) {

@@ -2,6 +2,7 @@ import { LEAGUE_DAYS, SEASON_DAYS, STAGE_NAMES, christopherOf, nextFixture, oppo
 import { FREE_AGENTS, LINE_POSITIONS, club, type SquadPlayer } from '../career/data';
 import { chapterTitle, lineOf } from '../career/story';
 import { overallOf } from '../career/overall';
+import { hintText, type Bindings } from '../input/bindings';
 import { button, choice, screen } from './html';
 import { euro } from './shopScreen';
 
@@ -163,9 +164,9 @@ export const locker = () =>
     <p class="fine">Erst ein paar Übungen, dann dein erster Wechsel.</p>
     <div class="row">${button('drills', 'Weiter')}${button('scene', 'Überspringen', 'link')}</div>`);
 
-export const drills = () =>
-  screen('locker', '<p class="meta">Carsten · Trainer</p>', `<p class="quote">„Fünf Dinge. Durch die Gassen laufen, einen Pass annehmen, schießen, eine freie Scheibe holen, nach der Scheibe rufen.“</p>
-    <p class="fine">Laufen WASD · Pass und Rufen J · Schuss K halten · Sprint Shift. Mit Gamepad: Stick, A, X, RB.</p>
+export const drills = (b: Bindings) =>
+  screen('locker', '<p class="meta">Carsten · Trainer</p>', `<p class="quote">„Sechs Dinge. Gassen laufen, Pass annehmen, schießen, freie Scheibe holen, nach der Scheibe rufen. Und eine Finte.“</p>
+    <p class="fine">${hintText(b, 'player').replace('<br>', ' · ')}.<br>Mit Gamepad: Stick, A, X, B, RB.</p>
     <div class="row">${button('practice', 'Aufs Eis')}${button('scene', 'Überspringen', 'link')}</div>`);
 
 export const drillsDone = () =>

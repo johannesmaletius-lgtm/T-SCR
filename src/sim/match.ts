@@ -10,7 +10,7 @@ import { callChange, updateShifts } from './shifts';
 import { DT, PLAYER_ID, active, activeSkaters, attackDir, emit, skaterById } from './state';
 import { faceoffTaker, nearestDot, setupFaceoff, whistle } from './stoppage';
 import { idleCommand, type Command, type MatchState, type PlayerChoice, type Skater, type Squad, type TeamId } from './types';
-import { dist, length } from './vec';
+import { dist, length, normalize } from './vec';
 
 export { PLAYER_ID, attackDir, skaterById };
 
@@ -42,6 +42,7 @@ export function createMatch(config: MatchConfig): MatchState {
     chain: [],
     teams: [{ line: 0, shiftTime: 0, box: null }, { line: 0, shiftTime: 0, box: null }],
     deadTime: 0,
+    draw: { held: false, early: false },
     foul: null,
   };
   setupFaceoff(state, { x: 0, z: 0 });
@@ -56,10 +57,11 @@ export function step(state: MatchState, command: Command) {
   switch (state.phase) {
     case 'faceoff':
       chooseControl(state, command);
+      if (pressed(state, command) && state.timer < DROP) state.draw.early = true;
       state.timer -= DT;
       if (state.timer <= 0) {
         state.phase = 'drop';
-        state.timer = 0.14 + state.rng.next() * 0.2; // CPU reaction time
+        state.timer = Math.max(0.08, 0.2 + state.rng.next() * 0.2 + (state.config.reaction ?? 0)); // CPU reaction time
       }
       break;
     case 'drop':
@@ -89,18 +91,32 @@ export function step(state: MatchState, command: Command) {
   }
 }
 
+/** The puck falls during the last moments before the drop; whoever pokes at it then is too early. */
+export const DROP = 0.45;
+
+/** A fresh press of pass or shot. A button that is simply held does not count. */
+function pressed(state: MatchState, command: Command): boolean {
+  const fresh = command.pass || (command.shoot && !state.draw.held);
+  state.draw.held = command.shoot;
+  return fresh;
+}
+
 function dropPuck(state: MatchState, command: Command) {
   const centers = ([0, 1] as TeamId[]).map((t) => faceoffTaker(state, t));
   const mine = !state.config.autoplay && centers[0]?.id === state.controlledId;
-  const humanFirst = mine && (command.pass || command.shoot);
+  const { early } = state.draw;
+  const humanFirst = pressed(state, command) && mine && !early;
   state.timer -= DT;
   if (!humanFirst && state.timer > 0) return;
-  const winner: TeamId = humanFirst ? 0 : state.rng.next() < (mine ? 0.3 : 0.5) ? 0 : 1;
+  const winner: TeamId = humanFirst ? 0 : state.rng.next() < (mine ? (early ? 0.12 : 0.3) : 0.5) ? 0 : 1;
   const dir = attackDir(state, winner);
   const center = centers[winner];
   state.phase = 'play';
   if (center) {
-    state.puck.vel = { x: -dir * 9, z: (state.rng.next() - 0.5) * 5 };
+    // Back to the own side, unless the winner pulls it somewhere else.
+    const pull = humanFirst && length(command.move) > 0.3 ? normalize(command.move) : null;
+    const spread = (state.rng.next() - 0.5) * 5;
+    state.puck.vel = pull ? { x: pull.x * 9, z: pull.z * 9 } : { x: -dir * 9, z: spread };
     state.puck.lastTouch = center.id;
     center.pickupLock = 0.5;
     const other = centers[winner === 0 ? 1 : 0];
@@ -130,6 +146,7 @@ function play(state: MatchState, command: Command) {
     s.checkCooldown = Math.max(0, s.checkCooldown - DT);
     s.pickupLock = Math.max(0, s.pickupLock - DT);
     s.calling = Math.max(0, s.calling - DT);
+    s.deke = Math.max(0, s.deke - DT);
   }
   chooseControl(state, command);
   if (command.change && skaterById(state, state.controlledId).onIce) callChange(state, 0);

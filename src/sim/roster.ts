@@ -59,9 +59,12 @@ function skater(m: Member, team: TeamId, role: Role, line: 0 | 1 | null): Skater
     pickupLock: 0,
     charge: -1,
     calling: 0,
+    deke: 0,
+    armed: false,
+    oneTimer: false,
     anim: 'idle',
     animTime: 0,
-    ai: { wait: 0, move: { x: 0, z: 0 }, sprint: false, wantCharge: 0, held: 0, guess: 0, seal: 1 },
+    ai: { wait: 0, move: { x: 0, z: 0 }, sprint: false, wantCharge: 0, held: 0, guess: 0, seal: 1, slap: false },
   };
 }
 

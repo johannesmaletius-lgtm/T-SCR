@@ -4,7 +4,7 @@ export type Bindings = Record<Action, string[]>; // KeyboardEvent.code values
 
 export const ACTION_LABELS: Record<Action, string> = {
   up: 'Hoch', down: 'Runter', left: 'Links', right: 'Rechts',
-  pass: 'Pass / Anfordern', shoot: 'Schuss (halten)', check: 'Check', sprint: 'Sprint',
+  pass: 'Pass / Anfordern', shoot: 'Schuss (halten)', check: 'Check / Finte', sprint: 'Sprint',
   switch: 'Spieler wechseln', change: 'Reihenwechsel', skip: 'Vorspulen (Bank)', pause: 'Pause',
 };
 
@@ -22,6 +22,21 @@ export const defaultBindings = (): Bindings => ({
   skip: ['KeyF'],
   pause: ['Escape', 'KeyP'],
 });
+
+const NAMES: Record<string, string> = {
+  ArrowUp: 'Pfeil hoch', ArrowDown: 'Pfeil runter', ArrowLeft: 'Pfeil links', ArrowRight: 'Pfeil rechts',
+  Space: 'Leertaste', ShiftLeft: 'Shift', ShiftRight: 'Shift rechts', Escape: 'Esc', ControlLeft: 'Strg', ControlRight: 'Strg rechts', AltLeft: 'Alt', Enter: 'Enter',
+};
+export const keyName = (code: string) => NAMES[code] ?? code.replace(/^Key|^Digit/, '');
+
+/** The two lines at the bottom of the screen, with the keys that are really set. */
+export function hintText(b: Bindings, mode: 'player' | 'team'): string {
+  const key = (a: Action) => (b[a][0] ? keyName(b[a][0]) : '–');
+  const steer = (['up', 'left', 'down', 'right'] as const).map(key);
+  const run = steer.every((k) => k.length === 1) ? steer.join('') : steer.join(' ');
+  const last = mode === 'player' ? `${key('change')} Wechsel` : `${key('switch')} Spieler`;
+  return `${run} Laufen · ${key('pass')} Pass · ${key('shoot')} Schuss · ${key('check')} Check, Finte<br>${key('sprint')} Sprint · ${last} · ${key('pause')} Pause`;
+}
 
 export function rebind(bindings: Bindings, action: Action, code: string): Bindings {
   const next = {} as Bindings;

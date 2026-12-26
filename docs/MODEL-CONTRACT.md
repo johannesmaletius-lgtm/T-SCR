@@ -26,13 +26,13 @@ The simulation does not trigger `saveLeft`, `saveRight` or goalie `recovery` yet
 - Meters, Y-up, **+Z forward**, root on the ice between the skates, about 1.85 m.
 - Author a **left shot**: in `idle` the blade tip is at x = +0.28, y = 0, z = +0.75. Right shots are mirrored by the loader.
 - No face. Closed helmet and cage.
-- Skater ≤ 5 000 triangles, goalie ≤ 8 000, ≤ 30 bones, textures ≤ 512 px, each GLB ≤ 400 KB (everything is inlined into one HTML file).
+- Skater and goalie ≤ 25 000 triangles, ≤ 10 meshes each (draw calls), ≤ 65 bones, textures ≤ 1024 px, each GLB ≤ 800 KB (everything is inlined into one HTML file). Provisional: not yet measured on a real phone.
 
 ## Material names (exact)
 
 `jersey`, `trim`, `pants`, `helmet`, `cage`, `gloves`, `skates`, `stick`, `number`
 
-The loader recolours each per team. `number` is one quad on the back with UVs 0..1; the loader replaces its texture with the player's number.
+The loader recolours each per team, so jersey, trim and pants must be separate materials (a neutral texture is fine, it gets tinted). `number` is one quad on the back with UVs 0..1; the loader replaces its texture with the player's number.
 
 ## Arena modules (loader not built yet)
 

@@ -13,14 +13,16 @@ export type Models = Partial<Record<'skater' | 'goalie', GLTF>>;
 function describe(gltf: GLTF) {
   const materials = new Set<string>();
   let triangles = 0;
+  let meshes = 0;
   gltf.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
+    meshes++;
     triangles += (mesh.geometry.index?.count ?? mesh.geometry.getAttribute('position').count) / 3;
     for (const m of [mesh.material].flat()) materials.add(m.name);
   });
   const height = new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).y;
-  return { height, triangles: Math.round(triangles), materials: [...materials], clips: gltf.animations.map((a) => a.name) };
+  return { height, triangles: Math.round(triangles), meshes, materials: [...materials], clips: gltf.animations.map((a) => a.name) };
 }
 
 export async function loadModels(): Promise<{ models: Models; problems: string[] }> {

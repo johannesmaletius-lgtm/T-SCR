@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GOALIE_CLIPS, MATERIAL_SLOTS, SKATER_CLIPS, checkModel, pickClip } from '../src/render/modelContract';
 
-const good = { height: 1.85, triangles: 4200, materials: [...MATERIAL_SLOTS], clips: [...SKATER_CLIPS] };
+const good = { height: 1.85, triangles: 20808, meshes: 7, materials: [...MATERIAL_SLOTS], clips: [...SKATER_CLIPS] };
 
 describe('model contract', () => {
   it('accepts a skater that follows it', () => {
@@ -9,9 +9,10 @@ describe('model contract', () => {
   });
 
   it('names what is missing or out of budget', () => {
-    const problems = checkModel('skater', { height: 0.02, triangles: 90000, materials: ['jersey'], clips: ['idle'] }).join(' | ');
+    const problems = checkModel('skater', { height: 0.02, triangles: 90000, meshes: 64, materials: ['jersey'], clips: ['idle'] }).join(' | ');
     expect(problems).toContain('height');
     expect(problems).toContain('triangles');
+    expect(problems).toContain('meshes');
     expect(problems).toContain('number');
     expect(problems).toContain('glide');
   });

@@ -1,0 +1,119 @@
+import type { Rng } from './rng';
+import type { Vec } from './vec';
+
+export type TeamId = 0 | 1; // 0 = home (SCR), 1 = away
+export type Position = 'C' | 'W' | 'D';
+export type Role = Position | 'G';
+export type Handedness = 'L' | 'R';
+export type Mode = 'player' | 'team';
+export type Phase = 'faceoff' | 'drop' | 'play' | 'goal' | 'intermission' | 'final';
+/** Animation state names are the contract for the future rigged models. */
+export type Anim =
+  | 'idle' | 'glide' | 'push' | 'turnLeft' | 'turnRight' | 'stop' | 'pass' | 'shotCharge'
+  | 'shoot' | 'check' | 'recovery' | 'bench' | 'ready' | 'butterfly';
+
+export interface Skater {
+  id: string;
+  team: TeamId;
+  role: Role;
+  line: 0 | 1 | null; // null for goalies
+  name: string;
+  number: number;
+  handedness: Handedness;
+  pos: Vec;
+  vel: Vec;
+  facing: number; // radians, 0 = +x
+  onIce: boolean;
+  leaving: number; // seconds since called to the bench, -1 when not called
+  energy: number; // 0..1
+  stun: number;
+  checkCooldown: number;
+  pickupLock: number;
+  charge: number; // shot wind-up 0..1, -1 when idle
+  calling: number; // seconds left of a call for the puck
+  anim: Anim;
+  animTime: number;
+  ai: { wait: number; move: Vec; sprint: boolean; wantCharge: number; held: number };
+}
+
+export interface Puck {
+  pos: Vec;
+  vel: Vec;
+  owner: string | null;
+  lastTouch: string | null;
+  intended: string | null; // receiver of a pass in flight
+  passFrom: string | null;
+  shooter: string | null; // set while a shot is live
+}
+
+export type EventType =
+  | 'faceoff' | 'pass' | 'passComplete' | 'interception' | 'takeaway' | 'shot' | 'save' | 'goal'
+  | 'check' | 'call' | 'shiftStart' | 'shiftEnd' | 'whistle' | 'periodEnd' | 'matchEnd';
+
+export interface MatchEvent {
+  id: number;
+  time: number; // seconds of played time
+  period: number;
+  type: EventType;
+  team: TeamId;
+  pos: Vec;
+  actor?: string;
+  target?: string;
+  assists?: string[];
+  onIce?: string[];
+  onCarrier?: boolean;
+  seconds?: number;
+}
+
+export interface Command {
+  move: Vec;
+  sprint: boolean;
+  pass: boolean; // edge; calls for the puck when you do not have it
+  shoot: boolean; // held to wind up, released to shoot
+  check: boolean; // edge
+  change: boolean; // edge
+  switch: boolean; // edge, team mode only
+  passTo?: string; // CPU: chosen receiver
+  aimZ?: number; // CPU: chosen spot in the goal
+}
+
+export const idleCommand = (): Command => ({
+  move: { x: 0, z: 0 },
+  sprint: false,
+  pass: false,
+  shoot: false,
+  check: false,
+  change: false,
+  switch: false,
+});
+
+export interface PlayerChoice {
+  position: Position;
+  number: number;
+  handedness: Handedness;
+}
+
+export interface TeamState {
+  line: 0 | 1; // line called to play
+  shiftTime: number;
+}
+
+export interface MatchState {
+  config: { seed: number; mode: Mode; periodSeconds: number; periods: number };
+  rng: Rng;
+  tick: number;
+  time: number;
+  period: number;
+  clock: number;
+  phase: Phase;
+  timer: number;
+  spot: Vec;
+  score: [number, number];
+  skaters: Skater[];
+  puck: Puck;
+  events: MatchEvent[];
+  controlledId: string;
+  chain: string[]; // one team's possession order, newest last (assists)
+  teams: [TeamState, TeamState];
+  deadTime: number;
+}

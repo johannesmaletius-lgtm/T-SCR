@@ -52,7 +52,7 @@ function show(next: Screen) {
     game: () => '',
   }[next]();
   screenRoot.innerHTML = html;
-  input.releaseAll();
+  input.clearEdges();
   screenRoot.querySelector<HTMLButtonElement>('button.cta, .menu button, .keys button')?.focus({ preventScroll: true });
 }
 

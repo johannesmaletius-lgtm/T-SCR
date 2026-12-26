@@ -32,6 +32,11 @@ export class InputBuffer {
     this.sticks.set(source, stick);
   }
 
+  /** Forgets unread presses but remembers what is still physically held. */
+  clearEdges() {
+    this.pressed.clear();
+  }
+
   releaseAll() {
     this.sources.clear();
     this.sticks.clear();

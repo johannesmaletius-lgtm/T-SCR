@@ -60,7 +60,17 @@ export class View {
   }
 
   setMatch(state: MatchState) {
-    for (const model of this.players.values()) this.scene.remove(model.group);
+    for (const model of this.players.values()) {
+      this.scene.remove(model.group);
+      model.group.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        mesh.geometry?.dispose();
+        for (const m of [mesh.material ?? []].flat()) {
+          (m as THREE.MeshBasicMaterial).map?.dispose();
+          m.dispose();
+        }
+      });
+    }
     this.players.clear();
     for (const s of state.skaters) {
       const model = createPlayer(s.team, s);

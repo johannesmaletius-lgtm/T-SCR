@@ -31,6 +31,15 @@ describe('input buffer', () => {
     expect(input.command().check).toBe(false);
   });
 
+  it('does not fire a still-held button again after a screen change', () => {
+    const input = new InputBuffer();
+    input.set('pad', ['pass'], { x: 0, z: 0 });
+    expect(input.take('pass')).toBe(true);
+    input.clearEdges();
+    input.set('pad', ['pass'], { x: 0, z: 0 });
+    expect(input.take('pass')).toBe(false);
+  });
+
   it('bounds diagonal and combined movement', () => {
     const input = new InputBuffer();
     input.press('keys', 'up');

@@ -37,7 +37,7 @@ describe('post-match report', () => {
   it('derives every number from the event ledger', () => {
     expect(stats).toEqual({
       goals: 1, assists: 1, shots: 2, shotsOnGoal: 2, passes: 4, passesCompleted: 3,
-      takeaways: 1, turnovers: 2, checks: 2, hitsWithoutPuck: 1, plusMinus: 1,
+      takeaways: 1, turnovers: 2, checks: 2, hitsWithoutPuck: 1, penalties: 0, plusMinus: 1,
       shifts: 2, iceTime: 104, longShifts: 1, longestShift: 66,
     });
   });

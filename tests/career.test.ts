@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CLUBS } from '../src/career/data';
+import { LEAGUE } from '../src/career/data';
 import {
-  assign, commit, matchConfig, newCareer, nextFixture, settle, sign, standings, startMatch, train, type Career,
+  advance, assign, commit, matchConfig, newCareer, nextFixture, placement, settle, sign, standings, startMatch, train, type Career,
 } from '../src/career/career';
 import { simulateMatch } from '../src/sim/simulate';
 
@@ -15,17 +15,16 @@ describe('season', () => {
     const c = fresh();
     const pairs = c.fixtures.map((f) => [f.home, f.away].sort().join('-'));
     expect(new Set(pairs).size).toBe(10);
-    for (const club of CLUBS) expect(pairs.filter((p) => p.includes(club.id))).toHaveLength(4);
+    for (const club of LEAGUE) expect(pairs.filter((p) => p.includes(club.id))).toHaveLength(4);
     for (const day of [1, 2, 3, 4]) {
       expect(c.fixtures.filter((f) => f.matchday === day && [f.home, f.away].includes('SCR'))).toHaveLength(1);
     }
   });
 
-  it('runs four matchdays into a complete table and then stops', () => {
+  it('runs four matchdays into a complete table', () => {
     let c = fresh();
     for (let i = 0; i < 4; i++) c = playNext(c);
     expect(c.matchday).toBe(5);
-    expect(nextFixture(c)).toBeNull();
     const table = standings(c);
     expect(table.map((r) => r.played)).toEqual([4, 4, 4, 4, 4]);
     expect(table.reduce((sum, r) => sum + r.points, 0)).toBe(30); // every match hands out 3 points
@@ -59,10 +58,59 @@ describe('season', () => {
   });
 });
 
+/** A league table made by hand: `order` from first to last. */
+function finished(order: string[]): Career {
+  const c = fresh();
+  const fixtures = c.fixtures.map((f) => ({ ...f, score: (order.indexOf(f.home) < order.indexOf(f.away) ? [2, 0] : [0, 2]) as [number, number] }));
+  return advance({ ...c, fixtures, matchday: 5 });
+}
+/** Books an SCR match with the given winner. */
+function result(c: Career, win: boolean): Career {
+  const m = simulateMatch(matchConfig(c, SHORT));
+  m.score = win ? [3, 1] : [1, 3];
+  return commit(c, nextFixture(c)!.id, m);
+}
+
+describe('playoffs', () => {
+  it('sends the first four into semi-finals and SCR on to the final or the match for third', () => {
+    const c = finished(['STE', 'SCR', 'NOR', 'TAL', 'MOR']);
+    expect(nextFixture(c)).toMatchObject({ stage: 'semi', home: 'SCR', away: 'NOR' });
+    const final = result(c, true);
+    expect(nextFixture(final)).toMatchObject({ stage: 'final', home: 'SCR' });
+    expect(placement(result(final, true))).toEqual({ place: 1, relegated: false });
+    expect(placement(result(final, false))).toEqual({ place: 2, relegated: false });
+    const third = result(c, false);
+    expect(nextFixture(third)!.stage).toBe('third');
+    expect(placement(result(third, true))!.place).toBe(3);
+  });
+
+  it('gives the last club two matches as well: fourth place first, then for staying up', () => {
+    const c = finished(['STE', 'NOR', 'TAL', 'MOR', 'SCR']);
+    expect(nextFixture(c)).toMatchObject({ stage: 'qualifier', home: 'MOR', away: 'SCR' });
+    expect(nextFixture(result(c, true))!.stage).toBe('third');
+    const down = result(c, false);
+    expect(nextFixture(down)).toMatchObject({ stage: 'relegation', home: 'SCR', away: 'WIN' });
+    expect(placement(result(down, true))).toEqual({ place: 5, relegated: false });
+    expect(placement(result(down, false))).toEqual({ place: 5, relegated: true });
+  });
+
+  it('always lasts six matches, plays every fixture and leaves the league table alone', () => {
+    for (const mode of ['player', 'manager'] as const) {
+      let c = fresh(mode);
+      while (nextFixture(c)) c = playNext(c);
+      expect(c.matchday).toBe(7);
+      expect(c.reports).toHaveLength(6);
+      expect(c.fixtures.every((f) => f.score)).toBe(true);
+      expect(standings(c).every((r) => r.played === 4)).toBe(true);
+      expect(placement(c)).not.toBeNull();
+    }
+  });
+});
+
 describe('player career', () => {
   it('turns the ledger into grades, trust, form and fatigue', () => {
     const c = fresh();
-    const after = playNext(c);
+    const after = commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, 120))); // long enough to tire him
     expect(after.reports[0].grades).toBeDefined();
     expect(after.reports[0].feedback.length).toBeGreaterThan(0);
     expect(after.fatigue).toBeGreaterThan(c.fatigue);
@@ -130,5 +178,6 @@ describe('manager career', () => {
 
   it('uses the chosen tactic in the match', () => {
     expect(matchConfig({ ...fresh('manager'), tactic: 'defensive' }, SHORT).tactics).toEqual(['defensive', 'balanced']);
+    expect(matchConfig({ ...fresh('manager'), matchday: 2 }, SHORT).tactics![1]).toBe('defensive'); // Talheim's own
   });
 });

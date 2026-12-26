@@ -5,26 +5,30 @@ import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-600.css';
 import './ui/style.css';
 
-import { cueFor } from './audio/cues';
+import { cueFor, impactOf } from './audio/cues';
 import { Sound } from './audio/sound';
-import { SEASON_DAYS, assign, christopherOf, commit, matchConfig, newCareer, settle, sign, startMatch, train, type Career, type Focus } from './career/career';
+import {
+  STAGE_NAMES, SEASON_DAYS, assign, attendance, christopherOf, commit, matchConfig, newCareer, nextFixture, opponentOf, quickMatch as quickSetup, settle, sign, startMatch, train,
+  type Career, type Focus,
+} from './career/career';
 import { club } from './career/data';
 import { develop, overallOf, pointsLog } from './career/overall';
 import { buy, earn, loadProfile, storeProfile, wear, type Profile } from './career/profile';
 import { skinOf } from './career/skins';
-import { choose, rivalOf, surname, tasksFor } from './career/story';
-import { checkTask } from './career/tasks';
 import { loadCareer, parseSave, serialize, storeCareer, type Store } from './career/save';
+import { decide, ending, review, rivalOf, sceneFor, surname, tasksFor } from './career/story';
+import { checkTask, type TaskId } from './career/tasks';
 import { actionFor, defaultBindings, rebind, type Action } from './input/bindings';
 import { InputBuffer } from './input/buffer';
 import { readGamepad } from './input/gamepad';
+import { ENTRANCE, crowdLevel, type Staged } from './render/director';
 import { loadModels } from './render/modelLoader';
-import { View } from './render/view';
+import { REPLAY_SPEED, Recorder } from './render/replay';
+import { View, type Occasion } from './render/view';
 import { createMatch, step, type MatchConfig } from './sim/match';
 import { DRILLS, GATES, createPractice, drillsLeft, stepPractice, type Drill, type Practice } from './sim/practice';
 import { isBenched, windForward } from './sim/flow';
-import { periodTalk } from './sim/report';
-import { DT, PLAYER_ID } from './sim/state';
+import { DT, PLAYER_ID, skaterById } from './sim/state';
 import { idleCommand, type MatchState, type Position, type Handedness, type Tactic } from './sim/types';
 import * as hubs from './ui/careerScreens';
 import { Hud, type HudExtra } from './ui/hud';
@@ -35,13 +39,16 @@ import { loadSettings, saveSettings } from './ui/settings';
 import { createTouchControls } from './ui/touch';
 
 type Screen =
-  | 'title' | 'setup' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'chapter' | 'briefing' | 'dressingRoom' | 'finale' | 'game' | 'pause' | 'controls' | 'final'
+  | 'title' | 'setup' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'game' | 'break' | 'pause' | 'controls' | 'final'
+  | 'scene' | 'aftermath' | 'dressingRoom' | 'brief' | 'ending' | 'review'
   | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken' | 'shop';
 
 const settings = loadSettings();
 const input = new InputBuffer();
 const screenRoot = document.getElementById('screen')!;
 const hudRoot = document.getElementById('hud')!;
+// The boards and the scoreboard are lettered once, so their font has to be there first.
+await document.fonts.load('800 100px "Barlow Condensed"').catch(() => {});
 const view = new View(document.getElementById('view')!);
 const hud = new Hud(hudRoot);
 const sound = new Sound();
@@ -76,6 +83,31 @@ let slot = 0;
 let waiting: Action | null = null;
 let fastForward = false;
 let benchToggled = false; // the player asked for the opposite of the setting, for this stay on the bench
+let rested = 0; // period whose intermission was already shown
+let asked: TaskId[] = []; // Carsten's tasks for the career match on the ice
+let rival: string | undefined; // plays Christopher's position in the other line
+let outcome: { after: string; changes: string[] } = { after: '', changes: [] };
+let seconds = 0; // on the ending screen
+
+/** A camera shot that interrupts the match. The simulation stands still until it is over. */
+let staged: { shot: Staged; t: number; length: number; small: string; big: string; frames?: MatchState[]; then: () => void } | null = null;
+const recorder = new Recorder();
+const BENCH_SPEED = 6;
+const SCORED: Screen[] = ['opening', 'locker', 'drills', 'scene', 'aftermath', 'brief', 'dressingRoom', 'ending', 'review'];
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+let taskKey = '';
+let taskCache: story.TaskLine[] = [];
+/** Christopher's tasks of the running career match; the ledger is only read again when it has grown. */
+function tasks(): story.TaskLine[] {
+  if (kind !== 'career' || !match || match.config.mode !== 'player') return [];
+  const key = `${match.config.seed}-${match.events.length}-${match.phase}`;
+  if (key !== taskKey) {
+    taskKey = key;
+    taskCache = asked.map((id) => checkTask(id, match!));
+  }
+  return taskCache;
+}
 
 function show(next: Screen) {
   screen = next;
@@ -86,14 +118,17 @@ function show(next: Screen) {
     locker: hubs.locker,
     drills: hubs.drills,
     drillsDone: hubs.drillsDone,
-    chapter: () => story.chapter(career!),
-    briefing: () => story.briefing(career!, settings.minutes * 60),
-    dressingRoom: () => story.dressingRoom(career!, settings.minutes * 60),
-    finale: () => story.finale(career!, profile.best),
     game: () => '',
+    break: () => screens.intermission(match!, opponent, tasks()),
+    scene: () => story.scene(sceneFor(career!)!),
+    aftermath: () => story.aftermath(outcome.after, outcome.changes),
+    brief: () => story.brief(career!, settings.pace * 60),
+    dressingRoom: () => story.dressingRoom(career!),
+    ending: () => story.ending(ending(career!)!, !!match),
+    review: () => story.review(career!, review(career!), profile.best),
     pause: () => screens.pause(settings, kind),
     controls: () => screens.controls(settings, waiting),
-    final: () => screens.final(match!, opponent, kind === 'career', kind === 'career' ? career!.reports[career!.reports.length - 1] : undefined),
+    final: () => screens.final(match!, opponent, kind === 'career', tasks(), kind === 'career' ? career!.reports[career!.reports.length - 1] : undefined),
     hub: () => hubs.hub(career!, notice, profile.money),
     pick: () => hubs.pick(career!, slot),
     training: () => hubs.training(career!),
@@ -108,7 +143,7 @@ function show(next: Screen) {
   screenRoot.scrollTop = 0;
   sound.setCrowd(next === 'game');
   input.clearEdges();
-  screenRoot.querySelector<HTMLButtonElement>('button.cta, .menu button, .keys button, .list button:not(:disabled)')?.focus({ preventScroll: true });
+  screenRoot.querySelector<HTMLButtonElement>('button.cta, .menu button, .keys button, .paths button, .list button:not(:disabled)')?.focus({ preventScroll: true });
 }
 
 function save(next: Career) {
@@ -144,38 +179,63 @@ function openShop() {
   show('shop');
 }
 
-function enter(config: MatchConfig | null) {
+function enter(config: MatchConfig | null, occasion: Occasion, titles?: [string, string]) {
   match = config ? createMatch(config) : practice!.match;
-  view.setMatch(match);
+  view.setMatch(match, occasion);
+  recorder.reset();
+  rested = 0;
   hud.reset();
   rated = -1;
+  rating = undefined;
   heard = match.events.length;
   fastForward = benchToggled = false;
+  staged = null;
+  if (titles) stage('entrance', ENTRANCE, titles, () => {});
   show('game');
+}
+
+function stage(shot: Staged, length: number, [small, big]: [string, string], then: () => void, frames?: MatchState[]) {
+  if (calm.matches) return then(); // reduced motion: no camera flights, no slow motion
+  staged = { shot, t: 0, length, small, big, frames, then };
+}
+
+function endStage() {
+  const done = staged;
+  staged = null;
+  input.clearEdges();
+  accumulator = 0;
+  if (match) view.snapshot(match);
+  done?.then();
 }
 
 function quickMatch() {
   kind = 'quick';
   live = false;
-  opponent = club('NOR');
-  enter({ seed: newSeed(), mode: 'team', periodSeconds: settings.minutes * 60, periods: 3, player: settings.player });
+  const { config, opponent: foe } = quickSetup(newSeed(), settings.player, settings.pace * 60);
+  opponent = club(foe);
+  enter(config, { kit: opponent.kit, fill: 0.7 }, ['Schnellspiel', `SCR – ${opponent.name}`]);
 }
 
 function careerMatch() {
-  if (!career) return;
+  if (!career || career.playing) return;
+  const fixture = nextFixture(career);
+  if (!fixture) return;
   kind = 'career';
-  opponent = club(hubs.opponentOf(career));
-  const config = matchConfig(career, settings.minutes * 60);
+  asked = career.mode === 'player' ? tasksFor(career) : [];
+  rival = career.mode === 'player' && career.lineup.includes(rivalOf(career).id) ? surname(rivalOf(career)) : undefined;
+  opponent = club(opponentOf(career));
+  const config = matchConfig(career, settings.pace * 60);
   save(startMatch(career));
   live = true;
-  enter(config);
+  const where = fixture.home === 'SCR' ? 'Garmisch' : opponent.name;
+  enter(config, { kit: opponent.kit, fill: attendance(fixture) }, [`${fixture.stage ? STAGE_NAMES[fixture.stage] : `Spieltag ${fixture.matchday}`} · ${where}`, `${club(fixture.home).name} – ${club(fixture.away).name}`]);
 }
 
 function startPractice() {
   kind = 'practice';
   live = false;
   practice = createPractice(career?.choice ?? settings.player);
-  enter(null);
+  enter(null, { kit: club('TAL').kit, fill: 0.02 });
 }
 
 /** Opens the player or manager career, resuming a match that is still in memory. */
@@ -192,36 +252,50 @@ function open(mode: Career['mode']) {
     return show('broken');
   }
   career = found;
-  if (career) return show('hub');
+  if (career) return home();
   if (mode === 'player') return show('setup');
   save(newCareer('manager', newSeed(), settings.player));
   show('hub');
 }
 
+/** The hub, or the ending once Christopher's season is over. */
+function home() {
+  if (career && career.mode === 'player' && career.matchday > SEASON_DAYS && ending(career)) {
+    if (screen !== 'final' && screen !== 'dressingRoom') match = null; // the hall stays behind the text only right after the match
+    seconds = 0;
+    return show('ending');
+  }
+  match = null;
+  show('hub');
+}
+
 function leaveIce() {
   practice = null;
-  match = null;
   live = false;
   notice = '';
 }
 
 function hubScreen() {
   leaveIce();
-  show('hub');
+  home();
 }
 
-/** The one main button of the player career: whatever comes next in the story. */
+/** The one main button of the player career: training, scene, briefing, match, ending. */
 function next() {
   leaveIce();
-  if (!career || career.mode !== 'player' || career.playing) return show('hub');
-  if (career.matchday > SEASON_DAYS) return show('finale');
-  if (career.matchday > 1 && !career.trained && !career.choices[String(career.matchday)]) return show('training');
-  nextScene();
+  if (!career || career.mode !== 'player' || career.playing || career.matchday > SEASON_DAYS) return home();
+  match = null;
+  if (career.matchday > 1 && !career.trained && sceneFor(career)) return show('training');
+  towardsMatch();
 }
 
-function nextScene() {
+/** Scene, then briefing, then the match. */
+function towardsMatch() {
+  if (!career) return;
+  if (career.mode === 'manager') return careerMatch();
   leaveIce();
-  show(career!.choices[String(career!.matchday)] ? 'briefing' : 'chapter');
+  match = null;
+  show(sceneFor(career) ? 'scene' : 'brief');
 }
 
 type Viewer = { claude?: { use(name: 'downloads'): Promise<{ save(file: { filename: string; data: string }): Promise<unknown> } | null> } };
@@ -262,22 +336,30 @@ const actions: Record<string, (value: string) => void> = {
   practice: startPractice,
   hub: hubScreen,
   next,
-  scene: nextScene,
-  choose: (v) => {
-    save(choose(career!, v));
-    show('briefing');
+  scene: towardsMatch,
+  play: towardsMatch,
+  booked: () => (career!.mode === 'player' ? show('dressingRoom') : hubScreen()),
+  brief: () => show('brief'),
+  decide: (v) => {
+    const made = decide(career!, v);
+    if (!made) return show('brief');
+    outcome = made;
+    save(made.career);
+    show('aftermath');
   },
-  booked: () => {
-    leaveIce();
-    show(career!.mode === 'player' ? 'dressingRoom' : 'hub');
+  ending: () => {
+    seconds = 0;
+    show('ending');
   },
-  play: careerMatch,
+  review: () => show('review'),
   start: careerMatch,
   settle: () => actions.simulate(''),
   simulate: () => {
     notice = '';
-    book(settle(career!, settings.minutes * 60));
-    actions.booked('');
+    book(settle(career!, settings.pace * 60));
+    match = null;
+    if (career!.mode === 'player') show('dressingRoom');
+    else home();
   },
   tactic: (v) => {
     save({ ...career!, tactic: v as Tactic });
@@ -294,7 +376,7 @@ const actions: Record<string, (value: string) => void> = {
   training: () => show('training'),
   train: (v) => {
     save(train(career!, v as Focus));
-    if (career!.mode === 'player') nextScene();
+    if (career!.mode === 'player') towardsMatch();
     else show('hub');
   },
   market: () => {
@@ -364,15 +446,18 @@ const actions: Record<string, (value: string) => void> = {
     saveSettings(settings);
     show('setup');
   },
-  minutes: (v) => {
-    settings.minutes = Number(v);
+  pace: (v) => {
+    settings.pace = Number(v);
     saveSettings(settings);
     show('setup');
   },
   restart: quickMatch,
   resume: () => show('game'),
   home: () => {
-    if (!live) match = null;
+    if (!live) {
+      match = null;
+      staged = null;
+    }
     practice = null;
     show('title');
   },
@@ -436,6 +521,9 @@ screenRoot.addEventListener('input', (e) => {
   }
 });
 hud.onPause(pauseGame);
+window.addEventListener('pointerdown', (e) => {
+  if (staged && screen === 'game' && !(e.target as HTMLElement).closest('.pause')) endStage();
+});
 hudRoot.addEventListener('pointerdown', (e) => {
   // Tapping the bench banner is the touch version of the skip key.
   if ((e.target as HTMLElement).closest('.banner') && match && isBenched(match)) benchToggled = !benchToggled;
@@ -452,6 +540,10 @@ window.addEventListener('keydown', (e) => {
   }
   if ((e.target as HTMLElement).tagName === 'INPUT') return;
   const action = actionFor(settings.bindings, e.code);
+  if (staged && screen === 'game' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    return endStage();
+  }
   if (!action) return;
   if (screen === 'game') e.preventDefault();
   if (!e.repeat) input.press('keys', action);
@@ -505,29 +597,88 @@ const DRILL_TEXT: Record<Drill, [string, string]> = {
 
 function hudExtra(): HudExtra {
   if (!practice) {
-    if (kind !== 'career' || career?.mode !== 'player' || !match) return { opponent };
-    const { events, period, phase } = match;
-    if (rated !== events.length) {
-      rated = events.length;
-      const log = pointsLog(events);
+    if (kind === 'career' && career?.mode === 'player' && career.playing && match && rated !== match.events.length) {
+      rated = match.events.length;
+      const log = pointsLog(match.events);
       rating = { overall: overallOf(develop(christopherOf(career).skills, log)), log };
     }
-    return {
-      opponent,
-      rating,
-      rival: career.lineup.includes(rivalOf(career).id) ? surname(rivalOf(career)) : undefined,
-      tasks: tasksFor(career).map((id) => {
-        const { text, done } = checkTask(id, match!);
-        return [text, done];
-      }),
-      talk: phase === 'intermission' ? periodTalk(events, PLAYER_ID, period) : undefined,
-    };
+    return { opponent, tasks: tasks(), rating, rival: kind === 'career' ? rival : undefined, caption: staged };
   }
   const next = drillsLeft(practice)[0];
-  return { opponent, drills: { tasks: DRILLS.map((d) => [DRILL_TEXT[d][0], !!practice!.done[d]]), tip: next ? DRILL_TEXT[next][1] : '' } };
+  return { opponent, tasks: [], drills: { tasks: DRILLS.map((d) => [DRILL_TEXT[d][0], !!practice!.done[d]]), tip: next ? DRILL_TEXT[next][1] : '' } };
 }
 
-const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+/** One tick of the running match and what follows from it. Returns false when something else takes over the screen. */
+function tick(m: MatchState): boolean {
+  const benched = isBenched(m);
+  if (input.take('skip') && benched) benchToggled = !benchToggled;
+  if (!benched) benchToggled = false;
+  view.snapshot(m);
+  if (practice) {
+    stepPractice(practice, input.command());
+    if (!drillsLeft(practice).length) {
+      show('drillsDone');
+      return false;
+    }
+    return true;
+  }
+  const before = m.phase;
+  const loose = m.puck.owner ? null : { ...m.puck.vel };
+  step(m, input.command());
+  recorder.record(m);
+  const wind = () => windForward(m, settings.skipBench, benchToggled);
+  fastForward = wind();
+  for (let i = 1; fastForward && i < BENCH_SPEED; i++) {
+    step(m, idleCommand());
+    recorder.record(m);
+    fastForward = wind();
+  }
+  if (loose && !fastForward && before === 'play' && m.phase === 'play' && !m.puck.owner) {
+    const hit = impactOf(loose, m.puck.vel, m.puck.pos);
+    if (hit) sound.play(hit);
+  }
+
+  const over = m.timer <= DT * 1.5; // the last tick of a pause
+  if (m.phase === 'goal' && over) {
+    const frames = recorder.cut(m);
+    recorder.reset();
+    if (frames) {
+      view.setReplayEnd(m.puck.pos.x > 0 ? 1 : -1);
+      stage('replay', frames.length / 60 / REPLAY_SPEED, ['Wiederholung', ''], () => {}, frames);
+      return !staged;
+    }
+  }
+  if (m.phase === 'intermission' && over && rested !== m.period) {
+    rested = m.period;
+    show('break');
+    return false;
+  }
+  if (m.phase === 'final') {
+    if (kind === 'career' && career?.playing) book(commit(career, career.playing, m));
+    live = false;
+    const [us, them] = m.score;
+    stage('final', 5, [`SCR ${us} : ${them} ${opponent.name}`, us > them ? 'Sieg' : us < them ? 'Niederlage' : 'Unentschieden'], () => show('final'));
+    return false;
+  }
+  return true;
+}
+
+/** Draws the shot that is on stage and ends it when its time is up. */
+function playStage(dt: number) {
+  const s = staged!;
+  if (screen === 'game') s.t += dt;
+  if (s.t >= s.length || input.take('pass') || input.take('shoot')) return endStage();
+  const options = { puckHalo: false, closeUps: false, calm: false, staged: { shot: s.shot, t: s.t } };
+  if (s.frames) {
+    const at = s.t * 60 * REPLAY_SPEED;
+    const i = Math.min(s.frames.length - 1, Math.floor(at) + 1);
+    view.snapshot(s.frames[i - 1]);
+    view.render(s.frames[i], Math.min(1, at - Math.floor(at)), screen === 'game' ? dt * REPLAY_SPEED : 0, options);
+  } else view.render(match!, 1, screen === 'game' ? dt : 0, options);
+}
+
+const clockOf = (m: MatchState) => `${Math.floor(Math.ceil(m.clock) / 60)}:${String(Math.ceil(m.clock) % 60).padStart(2, '0')}`;
+
 let last = performance.now();
 let accumulator = 0;
 function frame(now: number) {
@@ -540,47 +691,37 @@ function frame(now: number) {
     else if (screen === 'pause') show('game');
   }
   navigateMenus();
+  sound.score(SCORED.includes(screen));
 
   while (accumulator >= DT) {
     accumulator -= DT;
-    if (!match || screen !== 'game') continue;
-    const benched = isBenched(match);
-    if (input.take('skip') && benched) benchToggled = !benchToggled;
-    if (!benched) benchToggled = false;
-    view.snapshot(match);
-    if (practice) {
-      stepPractice(practice, input.command());
-      if (!drillsLeft(practice).length) show('drillsDone');
-      continue;
-    }
-    step(match, input.command());
-    const wind = () => !practice && windForward(match!, settings.skipBench, benchToggled);
-    fastForward = wind();
-    for (let i = 1; fastForward && i < 8; i++) {
-      step(match, idleCommand());
-      fastForward = wind();
-    }
-    if (match.phase === 'final') {
-      if (kind === 'career' && career?.playing) book(commit(career, career.playing, match));
-      live = false;
-      show('final');
-    }
+    if (match && screen === 'game' && !staged && !tick(match)) accumulator = 0;
   }
 
-  // Fast-forwarded shifts stay silent; otherwise every new entry is heard once.
+  // Fast-forwarded shifts stay silent except for goals and whistles; otherwise every new entry is heard once.
   if (match) {
     for (const e of match.events.slice(heard)) {
-      const cue = fastForward ? null : cueFor(e);
-      if (cue) sound.play(cue);
+      const cue = cueFor(e);
+      if (cue && (!fastForward || e.type === 'goal' || e.type === 'periodEnd')) sound.play(cue);
     }
     heard = match.events.length;
   }
 
-  const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;
   if (screen === 'shop' && showcase) view.renderShowcase(showcase, dt, calm.matches);
-  else if (match) view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, closeUps: !practice && !fastForward, calm: calm.matches });
-  if (match && screen === 'game') hud.update(match, view, fastForward, hudExtra());
-  else hudRoot.hidden = true;
+  else if (match && screen === 'ending') {
+    seconds += dt;
+    view.render(match, 1, dt, { puckHalo: false, closeUps: false, calm: calm.matches, staged: { shot: 'hall', t: calm.matches ? 0 : seconds } });
+  } else if (match && staged) playStage(dt);
+  else if (match) {
+    const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;
+    view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, closeUps: !practice && !fastForward, calm: calm.matches });
+  }
+  if (match && screen === 'game') {
+    view.setScore('SCR', match.score, opponent.id, clockOf(match));
+    const me = skaterById(match, match.controlledId);
+    sound.follow(practice ? 0 : staged?.shot === 'entrance' ? 0.4 : crowdLevel(match), me.onIce && !staged && match.phase === 'play' ? Math.min(1, Math.hypot(me.vel.x, me.vel.z) / 7) : 0);
+    hud.update(match, view, settings.skipBench !== benchToggled, hudExtra());
+  } else hudRoot.hidden = true;
   requestAnimationFrame(frame);
 }
 

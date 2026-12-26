@@ -110,14 +110,14 @@ td + td { text-align: right; padding-left: 20px; }
 .energy { position: absolute; left: 12px; bottom: 12px; width: 170px; }
 .energy .bar { height: 3px; margin-top: 6px; }
 .banner { position: absolute; left: 0; right: 0; bottom: 9vh; text-align: center; }
-.banner .huge { display: block; font-size: clamp(34px, 5vw, 62px); text-shadow: 0 0 36px rgba(91, 155, 255, 0.7); }
+.banner .huge { display: block; font-size: clamp(34px, 5vw, 62px); text-shadow: 0 2px 3px rgba(6, 16, 31, 0.8), 0 0 30px rgba(6, 16, 31, 0.75), 0 0 46px rgba(91, 155, 255, 0.7); }
 .banner.goal .huge { font-size: clamp(90px, 18vw, 230px); }
 .banner .meta { display: inline-block; background: rgba(6, 16, 31, 0.86); padding: 6px 12px; }
 /* Ice-level shots belong to the skater in the middle. */
 .banner.aside { left: 3vw; right: auto; bottom: 16vh; text-align: left; }
 .banner.goal.aside .huge { font-size: clamp(56px, 9vw, 120px); }
 .hint { position: absolute; right: 12px; bottom: 12px; text-align: right; font-size: 11px; color: var(--steel); }
-.tag { position: absolute; transform: translate(-50%, -100%); font: 700 10px/1 var(--body); letter-spacing: 0.2em; text-transform: uppercase; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+.tag { position: absolute; transform: translate(-50%, -100%); font: 700 10px/1 var(--body); letter-spacing: 0.2em; text-transform: uppercase; padding: 4px 6px 4px 8px; background: rgba(6, 16, 31, 0.72); white-space: nowrap; }
 
 .stick { position: absolute; left: 24px; bottom: 56px; width: 128px; height: 128px; border: 1px solid var(--steel); border-radius: 50%; background: rgba(6, 16, 31, 0.35); touch-action: none; }
 .stick i { position: absolute; left: 39px; top: 39px; width: 48px; height: 48px; border-radius: 50%; background: rgba(245, 248, 252, 0.6); }
@@ -140,39 +140,88 @@ td + td { text-align: right; padding-left: 20px; }
 @media (max-width: 640px) { .is-practice .banner:not(.goal) { top: 180px; left: 8px; right: 8px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
+/* printed look: fine grain over every screen, halftone dots where nothing else is */
+.screen { position: relative; isolation: isolate; }
+.screen::after { content: ''; position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0.16; mix-blend-mode: overlay; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.1 -.1'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.screen.solid::before { content: ''; position: fixed; inset: 0 0 0 45%; z-index: -1; pointer-events: none; background: radial-gradient(circle, rgba(91, 155, 255, 0.5) 1.1px, transparent 1.6px) 0 0 / 9px 9px; -webkit-mask: radial-gradient(ellipse at 100% 100%, #000, transparent 68%); mask: radial-gradient(ellipse at 100% 100%, #000, transparent 68%); opacity: 0.5; }
+
 /* story */
+@media (min-aspect-ratio: 1/1) { .screen.locker.scene { background-image: linear-gradient(90deg, rgba(6, 16, 31, 0.97) 22%, rgba(6, 16, 31, 0.72) 42%, transparent 64%), url('../../design/assets/opening-locker.webp'); } }
+.screen.scene .stack { gap: 22px; }
+.told { font-size: 14px; line-height: 1.6; color: var(--steel); max-width: 62ch; }
+.paths { display: grid; grid-template-columns: repeat(2, minmax(0, 270px)); gap: 12px; margin-top: 10px; width: 100%; }
+.paths button { min-height: 84px; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 14px 20px; text-align: left; border: 1px solid var(--rule); background: rgba(6, 16, 31, 0.6); backdrop-filter: blur(12px); transition: border-color 0.2s, box-shadow 0.2s; }
+.paths button:hover, .paths button:focus-visible { border-color: var(--glow); box-shadow: 0 0 34px rgba(91, 155, 255, 0.28); }
+.paths b { font: 800 26px/1 var(--head); text-transform: uppercase; }
+.paths span { font-size: 12px; color: var(--steel); }
+h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
+.tasks { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.tasks li::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 12px; border: 1px solid var(--steel); }
+.tasks li.done::before { background: var(--glow); border-color: var(--glow); }
+.season { list-style: none; display: flex; gap: 8px; }
+.season li { width: 46px; padding-top: 7px; border-top: 3px solid var(--rule); font: 700 15px/1 var(--head); color: var(--steel); font-variant-numeric: tabular-nums; }
+.season li.won { border-color: var(--glow); color: var(--ice); }
+.season li.lost { border-color: var(--steel); }
+.season li.next { color: var(--ice); }
+.score-line { font-size: clamp(110px, 17vw, 210px); font-variant-numeric: tabular-nums; }
+.score-line i { font-style: normal; color: var(--glow); margin: 0 0.12em; }
+
+.speech .quote { font-size: clamp(22px, 2.3vw, 32px); max-width: 32ch; }
 .speech { display: flex; flex-direction: column; gap: 6px; }
-.checklist { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
-.checklist li::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 12px; border: 1px solid var(--steel); }
-.checklist li.done::before { background: var(--glow); border-color: var(--glow); }
-.checklist li.missed { color: var(--steel); }
 .duel { display: flex; gap: 44px; }
-.duel b { display: block; font: 800 clamp(64px, 11vw, 120px)/0.9 var(--head); font-variant-numeric: tabular-nums; }
+.duel b { display: block; font: 800 clamp(64px, 11vw, 120px)/1.02 var(--head); font-variant-numeric: tabular-nums; }
 .duel .behind b { color: var(--steel); }
-.banner .talk { margin-top: 10px; }
 /* tapping the bench banner switches between winding forward and watching */
 .banner.tap { pointer-events: auto; z-index: 1; width: fit-content; margin-inline: auto; cursor: pointer; }
-.banner:not(.goal) { text-shadow: 0 1px 10px #06101f; }
-.banner:not(.goal) > .huge { width: fit-content; margin-inline: auto; padding: 4px 16px; background: rgba(6, 16, 31, 0.72); }
-.banner:not(.goal) > .meta { display: inline-block; padding: 6px 12px; background: rgba(6, 16, 31, 0.86); }
 .has-touch:not(.is-practice) .banner:not(.goal):not(.aside) { left: 160px; right: 170px; bottom: 12px; }
 @media (max-width: 640px) { .has-touch:not(.is-practice) .banner:not(.goal):not(.aside) { left: 8px; right: 8px; bottom: 214px; } }
+.has-touch.is-practice .energy { display: none; } /* the task list needs the room */
+
+/* staged shots */
+.caption { display: none; z-index: 1; }
+.is-staged .caption { display: block; position: absolute; left: clamp(22px, 5vw, 64px); bottom: calc(9vh + 26px); max-width: 80vw; }
+.caption .huge { font-size: clamp(44px, 7.4vw, 108px); margin: 10px 0 14px; text-shadow: 0 0 50px rgba(6, 16, 31, 0.9), 0 0 34px rgba(91, 155, 255, 0.4); }
+.caption .huge:empty { display: none; }
+.caption .meta { display: table; padding: 6px 12px; background: rgba(6, 16, 31, 0.86); }
+.is-staged .caption .skip { position: fixed; left: clamp(22px, 5vw, 64px); bottom: calc(4.5vh - 14px); padding: 6px 0; background: none; font-size: 10px; }
+.halves { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px 80px; width: 100%; align-items: end; }
+.halves > div { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+@media (min-width: 900px) { .halves { grid-template-columns: minmax(0, 460px) minmax(0, 400px); } }
+.halves table { padding: 18px 22px; background: rgba(6, 16, 31, 0.8); backdrop-filter: blur(12px); border-collapse: separate; border-spacing: 0; }
+.is-staged::before, .is-staged::after { content: ''; position: absolute; left: 0; right: 0; height: 9vh; background: #04080f; }
+.is-staged::before { top: 0; }
+.is-staged::after { bottom: 0; }
+.is-staged > :is(.ovr, .gains, .score, .task, .energy, .banner, .hint, .tag, div:not([class])) { display: none; }
+#hud .pause { z-index: 1; }
+.power { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--rule); font: 700 16px/1 var(--head); letter-spacing: 0.06em; text-transform: uppercase; color: var(--glow); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .season li { width: 38px; } .paths { grid-template-columns: minmax(0, 1fr); } }
+@media (max-height: 760px) and (min-aspect-ratio: 1/1) {
+  .screen { gap: 22px; }
+  .stack { gap: 14px; }
+  .score-line { font-size: clamp(80px, 12vw, 150px); }
+  .grades b { font-size: 48px; }
+}
 @media (max-height: 480px) {
-  .screen { gap: 18px; padding-block: 18px; }
-  .stack { gap: 12px; }
-  h2 { font-size: 46px; }
-  .quote { font-size: 21px; max-width: 34ch; }
-  .duel b { font-size: 56px; }
-  .has-touch .banner .tip { font-size: 16px; }
+  .screen, .screen.scene { gap: 10px; padding-block: 12px; }
+  .stack, .screen.scene .stack { gap: 10px; }
+  h2 { font-size: 38px; }
+  h1.end { font-size: 56px; }
+  .screen .cta { min-height: 44px; padding-block: 8px; }
+  .quote, .speech .quote { font-size: 19px; max-width: 42ch; }
+  .duel b { font-size: 52px; }
+  .paths button { min-height: 58px; padding: 8px 14px; gap: 4px; }
+  .paths b { font-size: 20px; }
 }
 /* story screens carry more text: on a phone held upright the picture becomes a strip */
 @media (max-aspect-ratio: 1/1) {
-  .screen.story { background-size: auto 26vh; padding-top: 28vh; gap: 20px; }
-  .story .quote { font-size: 23px; }
+  .screen.scene.arena, .screen.scene.locker { background-size: auto 24vh; background-position: right top; padding-top: 26vh; gap: 20px; }
+  .speech .quote { font-size: 22px; }
   .duel b { font-size: 56px; }
 }
-/* during practice the task list needs the room */
-.has-touch.is-practice .energy { display: none; }
+@media (min-height: 481px) and (max-height: 760px) and (min-aspect-ratio: 1/1) {
+  .screen.scene { padding-block: 34px; gap: 16px; }
+  .screen.scene .stack { gap: 16px; }
+}
 
 /* live Overall: the one big number of the match, top right */
 .ovr { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 104px; padding: 10px 12px 12px; background: rgba(6, 16, 31, 0.86); }
@@ -206,7 +255,6 @@ td + td { text-align: right; padding-left: 20px; }
 .points .minus { color: var(--steel); }
 .payday { display: flex; justify-content: space-between; align-items: baseline; }
 .payday b { font: 800 34px/1 var(--head); }
-.finale .quote { font-size: 26px; }
 
 /* shop: the skater on the ice is the picture, everything else stays small */
 .screen.shop { background: linear-gradient(90deg, rgba(6, 16, 31, 0.92), rgba(6, 16, 31, 0.5) 46%, transparent 70%); }

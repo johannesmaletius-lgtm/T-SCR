@@ -1,18 +1,22 @@
-import { coachFeedback, grades, playerStats, type Grades } from '../sim/report';
+import { coachFeedback, grades, playerStats, type Grades, type PlayerStats } from '../sim/report';
 import type { MatchConfig } from '../sim/match';
 import { member, SLOTS } from '../sim/roster';
 import { simulateMatch } from '../sim/simulate';
 import { PLAYER_ID } from '../sim/state';
 import type { MatchState, Member, PlayerChoice, Skills, Squad, Tactic } from '../sim/types';
 import { clamp } from '../sim/vec';
+import { ECONOMY, FREE_AGENTS, LEAGUE, LINE_POSITIONS, SCR_PLAYERS, club, type ClubId, type SquadPlayer } from './data';
 import { handicap, nextLineup, rivalOf, tasksFor, trustFrom } from './story';
 import { develop, matchPay, overallOf, pointsLog, totalPoints } from './overall';
 import { checkTask, type TaskId } from './tasks';
-import { CLUBS, ECONOMY, FREE_AGENTS, LINE_POSITIONS, SCR_PLAYERS, club, type ClubId, type SquadPlayer } from './data';
+
+/** Everything after the regular season; a league match has no stage. */
+export type Stage = 'qualifier' | 'semi' | 'third' | 'relegation' | 'final';
 
 export interface Fixture {
   id: string;
-  matchday: number; // 1..4
+  matchday: number; // 1..6
+  stage?: Stage;
   home: ClubId;
   away: ClubId;
   score?: [number, number]; // home, away
@@ -28,7 +32,7 @@ export interface Report {
   overtime: boolean;
   grades?: Grades;
   feedback: string[];
-  // player career only
+  stats?: PlayerStats; // player career
   tasks?: { id: TaskId; done: boolean }[];
   duel?: [number, number]; // average grade: Christopher, rival
   trust?: number; // change through this match
@@ -39,10 +43,10 @@ export interface Report {
 }
 
 export interface Career {
-  version: 1;
+  version: 3;
   mode: 'player' | 'manager';
   seed: number;
-  matchday: number; // 5 once the season is over
+  matchday: number; // 7 once the season is over
   fixtures: Fixture[];
   squad: SquadPlayer[];
   lineup: string[]; // C, W, D of line 1, then line 2
@@ -57,15 +61,27 @@ export interface Career {
   budget: number;
   tactic: Tactic;
   signed: string | null;
-  choices: Record<string, string>; // story decision per matchday
+  decisions: Record<string, string>; // scene id -> chosen option
 }
 
-export const SEASON_DAYS = 4;
-const MATCH_MINUTES_DEFAULT = 120;
+export const LEAGUE_DAYS = 4;
+export const SEASON_DAYS = 6;
+const PERIOD_DEFAULT = 180;
 const WEEK_REST = 12; // tiredness that goes away between two matchdays
 
 const mean = (g: Grades) => (g.offence + g.defence + g.teamwork + g.discipline) / 4;
 const round1 = (v: number) => Math.round(v * 10) / 10;
+
+export const STAGE_NAMES: Record<Stage, string> = {
+  qualifier: 'Zwischenrunde', semi: 'Halbfinale', third: 'Spiel um Platz 3', relegation: 'Relegation', final: 'Finale',
+};
+
+/** How the hall fills up over the season; away halls are smaller. */
+export function attendance(f: Fixture): number {
+  if (f.stage === 'final') return 1;
+  if (f.stage) return 0.85;
+  return f.home === 'SCR' ? 0.55 + f.matchday * 0.05 : 0.42;
+}
 
 /** Single round robin of five clubs; SCR's free round is played along with matchday 3. */
 function schedule(): Fixture[] {
@@ -96,10 +112,10 @@ export function newCareer(mode: Career['mode'], seed: number, choice: PlayerChoi
     lineup[slot] = next.id;
   }
   return {
-    version: 1, mode, seed: seed >>> 0, matchday: 1,
+    version: 3, mode, seed: seed >>> 0, matchday: 1,
     fixtures: schedule(), squad, lineup, goalie: 'h-g', choice,
     trust: 50, form: 50, fatigue: 10, trained: false, playing: null, reports: [],
-    budget: ECONOMY.budget, tactic: 'balanced', signed: null, choices: {},
+    budget: ECONOMY.budget, tactic: 'balanced', signed: null, decisions: {},
   };
 }
 
@@ -116,9 +132,9 @@ function fixtureSeed(c: Career, fixtureId: string): number {
 }
 
 function clubSquad(id: ClubId): Squad {
-  const { players, level } = club(id);
-  const at = (i: number): Member => member(`${id}-${i + 1}`, players[i], 8 + i * 5, level);
-  return { lines: [[at(0), at(1), at(2)], [at(3), at(4), at(5)]], goalie: at(6) };
+  const { players, skills, goalie } = club(id);
+  const at = (i: number): Member => ({ ...member(`${id}-${i + 1}`, players[i], 8 + i * 5), skills: { ...skills } });
+  return { lines: [[at(0), at(1), at(2)], [at(3), at(4), at(5)]], goalie: member(`${id}-7`, players[6], 35, goalie) };
 }
 
 /** Form and tired legs change how the skills come across on the ice. */
@@ -143,28 +159,40 @@ function ownSquad(c: Career): Squad {
   };
 }
 
+export const opponentOf = (c: Career): ClubId => {
+  const f = nextFixture(c)!;
+  return f.home === 'SCR' ? f.away : f.home;
+};
+
 /** The next SCR match. SCR is always team 0 in the engine. */
-export function matchConfig(c: Career, periodSeconds = MATCH_MINUTES_DEFAULT): MatchConfig {
+export function matchConfig(c: Career, periodSeconds = PERIOD_DEFAULT): MatchConfig {
   const fixture = nextFixture(c)!;
-  const opponent = fixture.home === 'SCR' ? fixture.away : fixture.home;
+  const opponent = club(opponentOf(c));
   return {
     seed: fixtureSeed(c, fixture.id),
     mode: c.mode === 'player' ? 'player' : 'team',
     periodSeconds,
     periods: 3,
     decisive: true,
-    squads: [ownSquad(c), clubSquad(opponent)],
-    tactics: [c.tactic, 'balanced'],
+    squads: [ownSquad(c), clubSquad(opponent.id)],
+    tactics: [c.tactic, opponent.tactic],
+    styles: [club('SCR').style, opponent.style],
     player: c.choice,
     // The first line gets the longer shifts, so the place in it is worth fighting for.
-    ...(c.mode === 'player' && { shifts: [46, 32] as [number, number], intermission: 5 }),
+    ...(c.mode === 'player' && { shifts: [46, 32] as [number, number] }),
   };
+}
+
+/** A single match with full team control against one of the league clubs. */
+export function quickMatch(seed: number, choice: PlayerChoice, periodSeconds: number): { config: MatchConfig; opponent: ClubId } {
+  const c = { ...newCareer('manager', seed, choice), matchday: 1 + (seed % LEAGUE_DAYS) };
+  return { config: { ...matchConfig(c, periodSeconds), decisive: false }, opponent: opponentOf(c) };
 }
 
 export const startMatch = (c: Career): Career => ({ ...c, playing: nextFixture(c)?.id ?? null });
 
 /** Plays the pending match by simulation (skipped or abandoned). */
-export function settle(c: Career, periodSeconds = MATCH_MINUTES_DEFAULT): Career {
+export function settle(c: Career, periodSeconds = PERIOD_DEFAULT): Career {
   const fixture = nextFixture(c);
   return fixture ? commit(c, fixture.id, simulateMatch(matchConfig(c, periodSeconds))) : c;
 }
@@ -183,6 +211,8 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
     const other = simulateMatch({
       seed: fixtureSeed(c, f.id), mode: 'team', periodSeconds: match.config.periodSeconds, periods: 3, decisive: true,
       squads: [clubSquad(f.home), clubSquad(f.away)],
+      tactics: [club(f.home).tactic, club(f.away).tactic],
+      styles: [club(f.home).style, club(f.away).style],
     });
     return { ...f, score: [other.score[0], other.score[1]] as [number, number], overtime: other.period > 3 };
   });
@@ -197,10 +227,11 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
     const average = mean(g);
     const rival = rivalOf(c).id;
     if (c.lineup.includes(rival)) report.duel = [round1(average), round1(mean(grades(playerStats(match.events, rival))))];
-    report.tasks = tasksFor(c).map((id) => ({ id, done: checkTask(id, match).done }));
     report.grades = g;
+    report.stats = stats;
+    report.tasks = tasksFor(c).map((id) => ({ id, done: checkTask(id, match).done }));
     report.feedback = coachFeedback(stats);
-    next.trust = Math.round(clamp(c.trust + (average - 6.5) * 4 + trustFrom(report.tasks, report.duel), 0, 100));
+    next.trust = Math.round(clamp(c.trust + clamp((average - 7.4) * 5, -8, 5) + trustFrom(report.tasks, report.duel), 0, 100));
     report.trust = next.trust - c.trust;
     next.form = Math.round(clamp(c.form * 0.5 + average * 5, 0, 100));
     next.fatigue = Math.round(clamp(c.fatigue + 10 + Math.min(15, stats.iceTime / 20) - WEEK_REST, 0, 100));
@@ -227,7 +258,57 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
     ];
   }
   next.reports = [...c.reports, report];
-  return next;
+  return advance(next);
+}
+
+const winner = (f: Fixture): ClubId => (f.score![0] > f.score![1] ? f.home : f.away);
+const loser = (f: Fixture): ClubId => (f.score![0] > f.score![1] ? f.away : f.home);
+
+/**
+ * Draws the next playoff round once the previous one is complete. The first four play semi-finals.
+ * If SCR is last, it plays the fourth instead and the leader waits in the final; whoever loses
+ * that match defends the place in the league against a club from below.
+ */
+export function advance(c: Career): Career {
+  if (c.matchday <= LEAGUE_DAYS || c.matchday > SEASON_DAYS || c.fixtures.some((f) => f.matchday === c.matchday)) return c;
+  const table = standings(c).map((r) => r.club);
+  const last = table[4] === 'SCR';
+  const drawn: [Stage, ClubId, ClubId][] = [];
+  if (c.matchday === 5) {
+    if (last) drawn.push(['qualifier', table[3], 'SCR'], ['semi', table[1], table[2]]);
+    else drawn.push(['semi', table[0], table[3]], ['semi', table[1], table[2]]);
+  } else {
+    const semis = c.fixtures.filter((f) => f.stage === 'semi');
+    const qualifier = c.fixtures.find((f) => f.stage === 'qualifier');
+    const seeded = (a: ClubId, b: ClubId): [ClubId, ClubId] => (b === 'SCR' || (a !== 'SCR' && table.indexOf(b) < table.indexOf(a)) ? [b, a] : [a, b]);
+    if (qualifier) {
+      drawn.push(['final', ...seeded(table[0], winner(semis[0]))], ['third', ...seeded(winner(qualifier), loser(semis[0]))]);
+      if (loser(qualifier) === 'SCR') drawn.push(['relegation', 'SCR', 'WIN']);
+    } else {
+      drawn.push(['final', ...seeded(winner(semis[0]), winner(semis[1]))], ['third', ...seeded(loser(semis[0]), loser(semis[1]))]);
+    }
+  }
+  const fixtures = drawn.map(([stage, home, away], i): Fixture => ({ id: `p${c.matchday}-${i + 1}`, matchday: c.matchday, stage, home, away }));
+  return { ...c, fixtures: [...c.fixtures, ...fixtures] };
+}
+
+/** Where SCR ended up, once the season is over. */
+export function placement(c: Career): { place: number; relegated: boolean } | null {
+  const last = c.fixtures.find((f) => f.matchday === SEASON_DAYS && f.score && (f.home === 'SCR' || f.away === 'SCR'));
+  if (!last) return null;
+  const won = winner(last) === 'SCR';
+  if (last.stage === 'final') return { place: won ? 1 : 2, relegated: false };
+  if (last.stage === 'third') return { place: won ? 3 : 4, relegated: false };
+  return { place: 5, relegated: !won };
+}
+
+/** Careers from before the playoffs (1, with or without `choices`) or the rival (2) go on where they stopped. */
+export function upgrade(old: any): Career {
+  const { choices, strain: _, ...rest } = old;
+  const decisions = old.decisions ?? Object.fromEntries(Object.entries(choices ?? {}).map(([day, id]) => [`day${day}`, id]));
+  // Version 2 kept the wording of a task instead of its name.
+  const reports = old.reports.map((r: any) => (r.tasks?.some((t: any) => !t.id) ? { ...r, tasks: undefined } : r));
+  return advance({ ...rest, version: 3, decisions, reports });
 }
 
 const improve = (squad: SquadPlayer[], who: (p: SquadPlayer) => boolean, keys: (keyof Skills)[], by: number) =>
@@ -283,11 +364,11 @@ export interface Standing {
   conceded: number;
 }
 
-/** 3 points for a win in regulation, 2 and 1 after overtime. Always derived, never stored. */
+/** Regular season only. 3 points for a win in regulation, 2 and 1 after overtime. Always derived, never stored. */
 export function standings(c: Career): Standing[] {
-  const rows = new Map(CLUBS.map((x) => [x.id, { club: x.id, played: 0, points: 0, scored: 0, conceded: 0 }]));
+  const rows = new Map(LEAGUE.map((x) => [x.id, { club: x.id, played: 0, points: 0, scored: 0, conceded: 0 }]));
   for (const f of c.fixtures) {
-    if (!f.score) continue;
+    if (!f.score || f.stage) continue;
     const [home, away] = [rows.get(f.home)!, rows.get(f.away)!];
     const [h, a] = f.score;
     for (const [row, own, other] of [[home, h, a], [away, a, h]] as const) {

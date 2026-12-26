@@ -22,6 +22,7 @@ const ENTRIES = {
   goalFor: { label: 'Tor deiner Reihe', points: 10, skill: 'defence' },
   shift: { label: 'Kurzer Wechsel', points: 5, skill: 'skating' },
   win: { label: 'Sieg', points: 30, skill: 'skating' },
+  penalty: { label: 'Strafe', points: -15, skill: 'defence' },
   turnover: { label: 'Scheibe verloren', points: -4, skill: 'passing' },
   lateHit: { label: 'Check ohne Scheibe', points: -8, skill: 'defence' },
   goalAgainst: { label: 'Gegentor', points: -10, skill: 'defence' },
@@ -36,6 +37,7 @@ const SKILLS = ['skating', 'shooting', 'passing', 'defence'] as const;
 export function pointsLog(events: MatchEvent[], id = PLAYER_ID): PointEntry[] {
   const log: PointEntry[] = [];
   let lead = 0;
+  let sentOff = -1; // when he last went to the box
   for (const e of events) {
     const mine = e.actor === id;
     switch (e.type) {
@@ -61,9 +63,15 @@ export function pointsLog(events: MatchEvent[], id = PLAYER_ID): PointEntry[] {
       case 'check':
         if (mine) log.push(e.onCarrier === false ? ENTRIES.lateHit : ENTRIES.check);
         break;
+      case 'penalty':
+        if (mine) {
+          log.push(ENTRIES.penalty);
+          sentOff = e.time;
+        }
+        break;
       case 'shiftEnd':
-        // The final horn also ends a shift, but nobody skated to the bench for it.
-        if (mine && e.seconds !== undefined) log.push(e.seconds > LONG_SHIFT ? ENTRIES.longShift : ENTRIES.shift);
+        // The final horn and a penalty also end a shift, but nobody skated to the bench for it.
+        if (mine && e.seconds !== undefined && e.time !== sentOff) log.push(e.seconds > LONG_SHIFT ? ENTRIES.longShift : ENTRIES.shift);
         break;
       case 'matchEnd':
         if (lead > 0) log.push(ENTRIES.win);
@@ -101,10 +109,10 @@ export function breakdown(log: PointEntry[]): { label: string; count: number; po
 }
 
 export function verdict(overall: number): string {
-  if (overall >= 85) return 'Legende';
-  if (overall >= 76) return 'Star';
-  if (overall >= 69) return 'Leistungsträger';
-  if (overall >= 63) return 'Stammkraft';
+  if (overall >= 90) return 'Legende';
+  if (overall >= 81) return 'Star';
+  if (overall >= 73) return 'Leistungsträger';
+  if (overall >= 65) return 'Stammkraft';
   return 'Talent';
 }
 

@@ -33,6 +33,10 @@ describe('points', () => {
     expect(labels({ type: 'shiftEnd', actor: PLAYER_ID })).toEqual([]);
   });
 
+  it('take off for a penalty and give nothing for the way to the box', () => {
+    expect(labels({ type: 'penalty', actor: PLAYER_ID, time: 9 }, { type: 'shiftEnd', actor: PLAYER_ID, seconds: 9, time: 9 })).toEqual(['Strafe']);
+  });
+
   it('include the win at the end', () => {
     expect(labels({ actor: 'h-2', onIce: [] }, { type: 'matchEnd' })).toEqual(['Sieg']);
     expect(labels({ team: 1, actor: 'a-2', onIce: [] }, { type: 'matchEnd' })).toEqual([]);

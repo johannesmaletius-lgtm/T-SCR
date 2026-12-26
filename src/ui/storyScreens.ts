@@ -1,67 +1,75 @@
-import { SEASON_DAYS, christopherOf, nextFixture, standings, type Career } from '../career/career';
+import { STAGE_NAMES, christopherOf, nextFixture, opponentOf, type Career } from '../career/career';
 import { club } from '../career/data';
 import { overallOf, verdict } from '../career/overall';
-import { after, ending, reply, rivalOf, scene, surname, tasksFor, type Line } from '../career/story';
-import { taskText, type TaskId } from '../career/tasks';
+import { lineOf, reactions, rivalOf, surname, tasksFor, type Ending, type Line, type Review, type Scene } from '../career/story';
+import { taskText } from '../career/tasks';
+import { dayName, stats } from './careerScreens';
 import { button, screen } from './html';
+
+export interface TaskLine {
+  text: string;
+  done?: boolean; // left out before the match
+}
 
 const speech = (lines: Line[]) =>
   lines.map((l) => `<div class="speech"><p class="meta">${l.who}</p><p class="quote">„${l.says}“</p></div>`).join('');
-const checklist = (tasks: { text: string; done?: boolean }[]) =>
-  `<ul class="checklist">${tasks.map((t) => `<li class="${t.done === undefined ? '' : t.done ? 'done' : 'missed'}">${t.text}</li>`).join('')}</ul>`;
+export const taskList = (tasks: TaskLine[]) =>
+  tasks.length ? `<ul class="tasks">${tasks.map((t) => `<li class="${t.done ? 'done' : ''}">${t.text}</li>`).join('')}</ul>` : '';
 const grade = (v: number) => v.toFixed(1).replace('.', ',');
-const signed = (v: number) => (v > 0 ? `+${v}` : String(v).replace('-', '−'));
-const overview = () => button('hub', 'Übersicht', 'link');
+const signed = (v: number) => (v < 0 ? `−${-v}` : `+${v}`);
 
-const heading = (day: number, place: string) => `<p class="meta">Kapitel ${day} · ${place}</p>`;
+export const scene = (s: Scene) =>
+  screen(s.id === 'day2' || s.id === 'day4' ? 'arena scene' : 'locker scene', `<p class="meta">${s.place}</p>`, `<h2>${s.title}</h2>
+    ${s.told ? `<p class="told">${s.told}</p>` : ''}
+    ${speech(s.lines)}
+    <div class="paths">${s.options.map((o) => button('decide', `<b>${o.label}</b><span>${o.hint}</span>`, '', o.id)).join('')}</div>`, button('hub', 'Übersicht', 'link'));
 
-export function chapter(c: Career): string {
-  const s = scene(c);
-  const options = s.options.map((o) => button('choose', `<b>${o.label}</b><span>${o.effect}</span>`, '', o.id)).join('');
-  return screen('locker story', heading(c.matchday, s.place), `<h2>${s.title}</h2>${speech(s.lines)}<div class="list">${options}</div>`, overview());
-}
+export const aftermath = (after: string, changes: string[]) =>
+  screen('locker scene', '<p></p>', `<p class="quote">${after}</p>
+    <p class="meta">${changes.join(' · ')}</p>
+    ${button('brief', 'Weiter')}`);
 
-export function briefing(c: Career, periodSeconds: number): string {
+export function brief(c: Career, periodSeconds: number): string {
   const f = nextFixture(c)!;
-  const said = reply(c);
-  return screen(
-    'locker story',
-    heading(c.matchday, `${club(f.home).name} – ${club(f.away).name}`),
-    `${said ? speech([said]) : ''}<p class="meta">Deine Aufgaben</p>${checklist(tasksFor(c).map((id) => ({ text: taskText(id, periodSeconds) })))}
-    ${button('start', 'Aufs Eis')}`,
-    overview(),
-  );
+  const foe = club(opponentOf(c));
+  return screen('arena scene', `<p class="meta">${dayName(f)} · ${f.home === 'SCR' ? 'Heimspiel in Garmisch' : `Auswärts in ${foe.name}`}</p>`, `<h2>${foe.name}</h2>
+    <p class="meta">${foe.motto}</p>
+    <p class="quote">„${foe.scouting}“</p>
+    <div class="field"><span class="meta">Deine Aufgaben · ${lineOf(c) === 1 ? 'Erste' : 'Zweite'} Reihe</span>${taskList(tasksFor(c).map((id) => ({ text: taskText(id, periodSeconds) })))}</div>
+    ${button('start', 'Aufs Eis')}`, button('hub', 'Zurück', 'link'));
 }
 
-export function dressingRoom(c: Career, periodSeconds: number): string {
-  const r = c.reports[c.reports.length - 1];
+/** After every match: the comparison with the rival and what both have to say. */
+export function dressingRoom(c: Career): string {
   const day = c.reports.length;
+  const r = c.reports[day - 1];
   const duel = r.duel
-    ? `<div class="duel"><div><b>${grade(r.duel[0])}</b><span class="meta">Christopher</span></div><div class="${r.duel[1] > r.duel[0] ? '' : 'behind'}"><b>${grade(r.duel[1])}</b><span class="meta">${surname(rivalOf(c))}</span></div></div>`
+    ? `<div class="duel"><div class="${r.duel[0] < r.duel[1] ? 'behind' : ''}"><b>${grade(r.duel[0])}</b><span class="meta">Christopher</span></div><div class="${r.duel[1] < r.duel[0] ? 'behind' : ''}"><b>${grade(r.duel[1])}</b><span class="meta">${surname(rivalOf(c))}</span></div></div>`
     : '';
-  const tasks = r.tasks ? checklist(r.tasks.map((t: { id: TaskId; done: boolean }) => ({ text: taskText(t.id, periodSeconds), done: t.done }))) : '';
-  const trust = r.trust === undefined ? '' : `<p class="fine">Vertrauen ${signed(r.trust)}, jetzt ${c.trust}</p>`;
-  return screen(
-    'locker story',
-    heading(day, `Nach dem Spiel · ${r.us} : ${r.them}`),
-    `${duel}${speech(after(c, r, day))}${tasks}${trust}${button('next', day >= SEASON_DAYS ? 'Ins Büro' : 'Weiter')}`,
-    overview(),
-  );
+  return screen('locker scene', `<p class="meta">Kabine · Nach dem Spiel · ${r.us} : ${r.them}</p>`, `${duel}
+    ${speech(reactions(c, r, day))}
+    ${r.trust === undefined ? '' : `<p class="meta">Vertrauen ${signed(r.trust)} · jetzt ${c.trust}</p>`}
+    ${button('next', 'Weiter')}`, button('hub', 'Übersicht', 'link'));
 }
 
-export function finale(c: Career, best: number): string {
-  const e = ending(c);
-  const rank = standings(c).findIndex((r) => r.club === 'SCR') + 1;
-  const tasks = c.reports.flatMap((r) => r.tasks ?? []);
-  const duels = c.reports.filter((r) => r.duel);
-  const won = duels.filter((r) => r.duel![0] > r.duel![1]).length;
+export const ending = (e: Ending, hall: boolean) =>
+  screen(hall ? 'scene' : 'arena scene', `<p class="meta">Saisonende · ${e.place}</p>`, `<h1 class="end">${e.title}</h1>
+    <p class="meta">${e.contract}</p>
+    ${speech(e.lines)}
+    <p class="told">${e.coda}</p>
+    ${button('review', 'Saisonrückblick')}`);
+
+export function review(c: Career, r: Review, best: number): string {
   const overall = overallOf(christopherOf(c).skills);
-  const facts = [`Bester Overall bisher ${Math.floor(Math.max(best, overall))}`, `Platz ${rank}`, `Aufgaben ${tasks.filter((t) => t.done).length} von ${tasks.length}`, `Duelle gewonnen ${won} von ${duels.length}`];
-  return screen(
-    'arena film',
-    '<p class="meta">Saisonende · Carstens Büro</p>',
-    `<div class="debrief finale"><div class="verdict"><p class="meta">Overall · ${verdict(overall)}</p><p class="leap"><b>${Math.floor(overall)}</b></p><p class="fine">${facts.join(' · ')}</p></div><div class="stack"><h2>${e.title}</h2><p class="fine">${e.text}</p>${speech(e.lines)}
-    <div class="row">${button('ask-reset', 'Neue Karriere')}${button('shop', 'Shop', 'ghost')}${button('table', 'Tabelle', 'link')}</div></div></div>`,
-    overview(),
-  );
+  const rows = c.reports.map((x) => {
+    const f = c.fixtures.find((y) => y.id === x.fixtureId)!;
+    const foe = club(f.home === 'SCR' ? f.away : f.home).name;
+    return `<tr class="${x === r.best ? 'own' : ''}"><td>${f.stage ? STAGE_NAMES[f.stage] : `Spieltag ${f.matchday}`} · ${foe}</td><td>${x.us} : ${x.them}${x.overtime ? ' n. V.' : ''}</td></tr>`;
+  }).join('');
+  return screen('solid', button('ending', 'Zurück', 'link'), `<div class="debrief"><div class="verdict"><p class="meta">Overall · ${verdict(overall)}</p><p class="leap"><b>${Math.floor(overall)}</b></p><p class="fine">Dein bester bisher: ${Math.floor(Math.max(best, overall))}</p></div><div class="stack"><h2>Deine Saison</h2>
+    ${stats([['Tore', r.goals], ['Vorlagen', r.assists], ['Passquote', `${r.passing} %`], ['Scheiben erobert', r.takeaways], ['Strafen', r.penalties], ['Aufgaben', `${r.tasks[0]}/${r.tasks[1]}`], [`Duelle gegen ${surname(rivalOf(c))}`, `${r.duels[0]}/${r.duels[1]}`]])}
+    <table>${rows}</table>
+    ${r.best ? '<p class="fine">Blau: dein bestes Spiel nach Noten.</p>' : ''}
+    <div class="row">${button('ask-reset', 'Neue Karriere')}${button('shop', 'Shop', 'ghost')}${button('home', 'Hauptmenü', 'link')}</div></div></div>`,
+    `<div class="row">${button('table', 'Tabelle', 'link')}${button('data', 'Speicherstand', 'link')}</div>`);
 }

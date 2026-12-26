@@ -2,16 +2,11 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
-const http = require('http');
 
 const out = path.join(__dirname, '..', 'smoke-output');
+const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
 
 (async () => {
-  // Served over HTTP: from file:// Chromium can lose localStorage on a quick reload.
-  const html = fs.readFileSync(path.join(__dirname, '..', 'dist', 'index.html'));
-  const server = http.createServer((_, res) => res.setHeader('content-type', 'text/html').end(html));
-  await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
-  const game = `http://127.0.0.1:${server.address().port}/`;
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -39,11 +34,11 @@ const out = path.join(__dirname, '..', 'smoke-output');
   const wholeMatch = (async () => {
     const fast = await browser.newPage({ viewport: { width: 192, height: 108 } });
     fast.on('pageerror', (e) => errors.push(e.message));
-    await fast.addInitScript(() => localStorage.setItem('t-scr.settings.v1', JSON.stringify({ minutes: 1, highQuality: false })));
+    await fast.addInitScript(() => localStorage.setItem('t-scr.settings.v1', JSON.stringify({ pace: 1, highQuality: false })));
     // Software rendering is the slow part, so nothing is drawn while the match is wound forward.
     await fast.addInitScript(() => {
       window.skipDrawing = true;
-      for (const name of ['drawElements', 'drawArrays']) {
+      for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
         const draw = WebGL2RenderingContext.prototype[name];
         WebGL2RenderingContext.prototype[name] = function (...args) {
           if (!window.skipDrawing) draw.apply(this, args);
@@ -52,50 +47,33 @@ const out = path.join(__dirname, '..', 'smoke-output');
     });
     await fast.clock.install();
     await fast.goto(game);
-    for (const action of ['career', 'create', 'locker', 'scene', 'choose', 'start']) await fast.click(`[data-action="${action}"]`);
+    for (const action of ['career', 'create', 'scene', 'decide', 'brief', 'start']) await fast.click(`[data-action="${action}"]`);
     let finished = false;
+    let pauses = 0;
     for (let i = 0; i < 60 && !finished; i++) {
       await fast.clock.runFor(8000);
+      if (await fast.$('.score-line')) {
+        pauses++;
+        await fast.click('[data-action="resume"]');
+      }
       finished = (await fast.$('.grades')) !== null;
     }
     await fast.evaluate(() => (window.skipDrawing = false));
     await fast.setViewportSize({ width: 1280, height: 720 });
     await fast.clock.runFor(100);
     await fast.screenshot({ path: path.join(out, '7-final.png') });
+    expect(pauses >= 2, 'intermissions');
     if (finished) {
-      const at = async (what, name) => {
-        if (!(await fast.textContent('#screen')).includes(what)) errors.push(`smoke: story, expected ${what}`);
-        await fast.screenshot({ path: path.join(out, `${name}.png`) });
-      };
-      const go = (action, value) => fast.click(`[data-action="${action}"]${value ? `[data-value="${value}"]` : ''}`);
-      // The match counts for the Overall and pays; the booked values survive in storage.
-      await at('Overall', '7-final');
-      await at('Verdient', '7-final');
-      const paid = await fast.evaluate(() => JSON.parse(localStorage.getItem('t-scr.profile.v1')).money);
-      if (!(paid > 0)) errors.push('smoke: match paid nothing');
-      await go('booked');
-      await at('Nach dem Spiel', 's1-dressing-room');
-      await go('next');
-      await at('Training', 's2-training');
-      await go('train', 'passing');
-      await at('Auswärts', 's3-chapter');
-      await go('choose', 'team');
-      await at('Deine Aufgaben', 's4-briefing');
-      // The rest of the season: leave each match at once, have it settled, follow the main button.
-      for (const [day, choice] of [[2, null], [3, 'tell'], [4, 'win']]) {
-        if (choice) {
-          await go('scene');
-          await at('Kapitel ' + day, `s5-chapter-${day}`);
-          await go('choose', choice);
-        }
-        await go('start');
-        await fast.reload();
-        await go('career');
-        await go('settle');
-        await at('Nach dem Spiel', `s6-after-${day}`);
-        await go('next');
-      }
-      await at('Saisonende', 's7-ending');
+      // The match counts for the Overall and pays; the money is stored.
+      const report = await fast.textContent('#screen');
+      expect(report.includes('Overall') && report.includes('Verdient'), 'Overall and pay after the match');
+      expect((await fast.evaluate(() => JSON.parse(localStorage.getItem('t-scr.profile.v1')).money)) > 0, 'match pays');
+      await fast.click('[data-action="booked"]');
+      expect((await fast.textContent('#screen')).includes('Gratwohl'), 'duel with the rival');
+      await fast.screenshot({ path: path.join(out, 's0-dressing-room.png') });
+      await fast.click('[data-action="hub"]');
+      if (!(await fast.textContent('#screen')).includes('Spieltag 2 von 4')) errors.push('smoke: result not booked');
+      await fast.screenshot({ path: path.join(out, '8-hub-after.png') });
     }
     return finished;
   })();
@@ -178,15 +156,22 @@ const out = path.join(__dirname, '..', 'smoke-output');
 
   // First career match, left in the middle: it can only be settled, not replayed.
   await click('next');
-  await shot('p6-chapter');
-  await click('choose');
+  await shot('s1-scene');
+  await click('decide');
   await page.reload();
   await click('career');
   await click('next');
   expect((await text()).includes('Deine Aufgaben'), 'decision kept after reload');
-  await shot('p7-briefing');
+  await click('hub');
+  await click('next');
+  await shot('s3-brief');
   await click('start');
+  await page.waitForTimeout(1500);
+  await shot('3-entrance');
+  expect(await page.$('.is-staged'), 'entrance');
+  await page.keyboard.press('Enter');
   await page.waitForTimeout(3000);
+  expect(!(await page.$('.is-staged')), 'entrance can be skipped');
   await shot('3-match');
   expect((await page.evaluate(() => window.sounds)) > 1, 'match sounds');
   await page.reload();
@@ -198,18 +183,47 @@ const out = path.join(__dirname, '..', 'smoke-output');
   await click('hub');
   expect((await text()).includes('Spieltag 2 von 4'), 'matchday counted');
 
+  // The rest of the season by simulation: every scene, the playoffs, the ending and the review.
+  for (let day = 2; day <= 6; day++) {
+    await click('next');
+    if (day === 3) await page.click('[data-action="train"][data-value="passing"]');
+    else await click('scene');
+    await shot(`c${day}-scene`);
+    expect(await page.$('.paths'), `scene before match ${day}`);
+    await page.click(`.paths button:nth-child(${1 + (day % 2)})`);
+    await shot(`c${day}-after`);
+    await click('brief');
+    await click('start');
+    await page.waitForTimeout(400);
+    await page.reload();
+    await click('career');
+    await click('settle');
+    await shot(`c${day}-room`);
+    if (day < 6) await click('hub');
+  }
+  await click('next');
+  expect((await text()).includes('Saisonende'), 'ending');
+  await shot('s4-ending');
+  await click('review');
+  expect((await text()).includes('Deine Saison') && (await text()).includes('Overall'), 'review');
+  await shot('s5-review');
+  await click('table');
+  await shot('s6-table');
+
   // Phone-sized touch layout
   const phone = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   phone.on('pageerror', (e) => errors.push(e.message));
   await phone.goto(game);
   await phone.click('[data-action="quick"]');
+  await phone.waitForTimeout(1500);
+  await phone.touchscreen.tap(400, 200);
   await phone.waitForTimeout(3000);
+  if (await phone.$('.is-staged')) errors.push('smoke: tap does not skip');
   await phone.screenshot({ path: path.join(out, '6-touch.png') });
   await phone.close();
 
   const finished = await wholeMatch;
   console.log(JSON.stringify({ rebound, finished, errors }));
   await browser.close();
-  server.close();
   if (errors.length || !finished || rebound !== 'M') process.exit(1);
 })();

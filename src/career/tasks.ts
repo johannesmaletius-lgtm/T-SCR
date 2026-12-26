@@ -18,7 +18,7 @@ export function taskText(id: TaskId, periodSeconds: number): string {
   const text: Record<TaskId, string> = {
     pass: 'Einen Mitspieler anspielen',
     bench: 'Zurück zur Bank fahren',
-    clean: 'Niemanden ohne Scheibe checken',
+    clean: 'Keine Strafe',
     shots: n === 1 ? 'Ein Schuss aufs Tor' : `${n} Schüsse aufs Tor`,
     goal: 'Ein Tor schießen',
     passes: n === 1 ? 'Ein Pass, der ankommt' : `${n} Pässe, die ankommen`,
@@ -48,7 +48,7 @@ export function checkTask(id: TaskId, match: MatchState): { text: string; done: 
   const done: Record<Exclude<TaskId, Counted>, boolean> = {
     pass: s.passesCompleted > 0,
     bench: s.shifts > 0,
-    clean: over && !s.hitsWithoutPuck,
+    clean: over && !s.penalties,
     goal: s.goals > 0,
     point: s.goals + s.assists > 0,
     short: over && !s.longShifts,

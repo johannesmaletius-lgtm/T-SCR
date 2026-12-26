@@ -1,23 +1,64 @@
 import { member } from '../sim/roster';
-import type { Member, Position, Role } from '../sim/types';
+import type { Member, Position, Role, Skills, Style, Tactic } from '../sim/types';
 
 /** Everything here is invented and provisional until James delivers season and balance data. */
-export type ClubId = 'SCR' | 'NOR' | 'TAL' | 'STE' | 'MOR';
+export type ClubId = 'SCR' | 'NOR' | 'TAL' | 'STE' | 'MOR' | 'WIN';
 
 export interface Club {
   id: ClubId;
   name: string;
-  level: number;
+  skills: Skills; // of every skater
+  goalie: number;
+  tactic: Tactic;
+  style: Style;
+  kit: { jersey: number; trim: number; dark: number };
+  motto: string; // two or three words
+  scouting: string; // what Carsten says about them
   players: string[]; // six skaters and a goalie
 }
 
+const skills = (skating: number, shooting: number, passing: number, defence: number): Skills => ({ skating, shooting, passing, defence });
+
 export const CLUBS: Club[] = [
-  { id: 'SCR', name: 'SC Riessersee', level: 60, players: [] },
-  { id: 'NOR', name: 'Nordtal', level: 60, players: ['A. Nordkamm', 'P. Schrofner', 'D. Wildbacher', 'S. Eisgruber', 'K. Talheim', 'R. Moorhuber', 'V. Steinach'] },
-  { id: 'TAL', name: 'Talheim', level: 55, players: ['B. Ahornleitner', 'C. Rieder', 'E. Gschwend', 'F. Hollerbach', 'G. Kitzsteiner', 'H. Lechtaler', 'I. Murnauer'] },
-  { id: 'STE', name: 'Steinfeld', level: 64, players: ['J. Osterfelder', 'K. Plattner', 'L. Quellinger', 'M. Rotwand', 'N. Sonnleitner', 'O. Tannhauser', 'P. Ursprung'] },
-  { id: 'MOR', name: 'Moorbach', level: 52, players: ['Q. Vogelsang', 'R. Wettersteiner', 'S. Zunterer', 'T. Alpbacher', 'U. Brandstetter', 'V. Dorfner', 'W. Erlacher'] },
+  {
+    id: 'SCR', name: 'SC Riessersee', skills: skills(60, 60, 60, 60), goalie: 62, tactic: 'balanced', style: { check: 1, shoot: 1, pass: 1 },
+    kit: { jersey: 0x1d5cba, trim: 0xf5f8fc, dark: 0x092b58 }, motto: '', scouting: '', players: [],
+  },
+  {
+    id: 'NOR', name: 'Nordtal', skills: skills(54, 55, 54, 58), goalie: 58, tactic: 'balanced', style: { check: 1.9, shoot: 1, pass: 0.8 },
+    kit: { jersey: 0x3f5a4c, trim: 0xf2efe8, dark: 0x18231d }, motto: 'Hart am Mann',
+    scouting: 'Die fahren jeden Check zu Ende. Gib die Scheibe ab, bevor sie da sind.',
+    players: ['A. Nordkamm', 'P. Schrofner', 'D. Wildbacher', 'S. Eisgruber', 'K. Talheim', 'R. Moorhuber', 'V. Steinach'],
+  },
+  {
+    id: 'TAL', name: 'Talheim', skills: skills(60, 62, 62, 64), goalie: 67, tactic: 'defensive', style: { check: 1, shoot: 1, pass: 1 },
+    kit: { jersey: 0x4a515e, trim: 0xf2efe8, dark: 0x1b1f27 }, motto: 'Dicht hinten',
+    scouting: 'Die warten an der Mittellinie auf deinen Fehler. Und ihr Torwart ist der beste der Liga.',
+    players: ['B. Ahornleitner', 'C. Rieder', 'E. Gschwend', 'F. Hollerbach', 'G. Kitzsteiner', 'H. Lechtaler', 'I. Murnauer'],
+  },
+  {
+    id: 'STE', name: 'Steinfeld', skills: skills(65, 63, 68, 60), goalie: 62, tactic: 'offensive', style: { check: 0.7, shoot: 0.9, pass: 2 },
+    kit: { jersey: 0x6b2f36, trim: 0xf2efe8, dark: 0x2a1216 }, motto: 'Schnelle Pässe',
+    scouting: 'Der Favorit. Die Scheibe läuft bei denen schneller als du. Stell die Passwege zu, nicht den Mann.',
+    players: ['J. Osterfelder', 'K. Plattner', 'L. Quellinger', 'M. Rotwand', 'N. Sonnleitner', 'O. Tannhauser', 'P. Ursprung'],
+  },
+  {
+    id: 'MOR', name: 'Moorbach', skills: skills(60, 61, 52, 48), goalie: 53, tactic: 'offensive', style: { check: 1, shoot: 1.5, pass: 0.7 },
+    kit: { jersey: 0x8a6a34, trim: 0xf2efe8, dark: 0x2b2113 }, motto: 'Alles nach vorn',
+    scouting: 'Die schießen von überall und vergessen hinten die Tür. Da gehst du durch.',
+    players: ['Q. Vogelsang', 'R. Wettersteiner', 'S. Zunterer', 'T. Alpbacher', 'U. Brandstetter', 'V. Dorfner', 'W. Erlacher'],
+  },
+  {
+    // From the league below: only met in the relegation match.
+    id: 'WIN', name: 'Wintersberg', skills: skills(56, 56, 53, 56), goalie: 58, tactic: 'balanced', style: { check: 1.7, shoot: 1.4, pass: 0.8 },
+    kit: { jersey: 0xe4e2db, trim: 0x22262e, dark: 0x22262e }, motto: 'Nichts zu verlieren',
+    scouting: 'Die wollen rauf, wir wollen nicht runter. Mehr musst du über Wintersberg nicht wissen.',
+    players: ['X. Achleitner', 'Y. Buchwieser', 'Z. Demmel', 'A. Estermann', 'B. Fichtl', 'C. Gerold', 'D. Hinterseer'],
+  },
 ];
+
+/** The clubs of the regular season. */
+export const LEAGUE = CLUBS.filter((c) => c.id !== 'WIN');
 
 export const club = (id: ClubId) => CLUBS.find((c) => c.id === id)!;
 

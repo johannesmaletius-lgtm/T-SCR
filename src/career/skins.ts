@@ -23,7 +23,7 @@ const skin = (id: string, name: string, price: number, jersey: number, trim: num
   id, name, price, kit: { ...DARK, jersey, trim, pants, helmet, gloves, ...more },
 });
 
-/** The first one is the club kit everybody starts with. No skin may look like the visitors' grey. */
+/** The first one is the club kit everybody starts with. Keep skins brighter than the visitors' muted colours (data.ts). */
 export const SKINS: Skin[] = [
   skin('heim', 'Heimblau', 0, 0x1d5cba, 0xf5f8fc, 0x092b58, 0x174d9c),
   skin('zitrone', 'Zitrone', 1_500, 0xffd21f, 0x15171c, 0x15171c),

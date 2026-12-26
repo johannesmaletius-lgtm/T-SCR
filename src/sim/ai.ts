@@ -1,7 +1,8 @@
+import { fromBehind } from './penalties';
 import { GOAL, RINK } from './rink';
 import { benchSpot } from './shifts';
 import { DT, activeSkaters, attackDir, skaterById } from './state';
-import { idleCommand, type Command, type MatchState, type Skater, type TeamId } from './types';
+import { idleCommand, type Command, type MatchState, type Skater, type Style, type TeamId } from './types';
 import { clamp, dist, distToSegment, length, normalize, sub, wrapAngle, angleOf, type Vec } from './vec';
 
 const foeOf = (team: TeamId): TeamId => (team === 0 ? 1 : 0);
@@ -43,7 +44,9 @@ export function think(state: MatchState, s: Skater): Command {
 
   if (carrier && carrier.team !== s.team && carrier.role !== 'G' && s.checkCooldown <= 0 && dist(s.pos, carrier.pos) < 1.5) {
     const facing = Math.abs(wrapAngle(angleOf(sub(carrier.pos, s.pos)) - s.facing)) < 0.9;
-    if (facing && state.rng.next() < 1.4 * DT) cmd.check = true;
+    // From behind is a penalty: most players hold back, some do not.
+    const nerve = fromBehind(s, carrier) ? 0.05 : 1;
+    if (facing && state.rng.next() < 1.4 * styleOf(state, s.team).check * nerve * DT) cmd.check = true;
   }
   return cmd;
 }
@@ -121,7 +124,7 @@ function attack(state: MatchState, s: Skater): Command {
   const distance = dist(s.pos, goal);
   const inFront = GOAL.line - s.pos.x * end > 1.2;
   if (inFront && distance < 16 && Math.abs(s.pos.z) < 10 && laneOpen(s.pos, goal, foes, 0.6)) {
-    const appetite = distance < 7 ? 0.95 : distance < 11 ? 0.7 : 0.3;
+    const appetite = (distance < 7 ? 0.95 : distance < 11 ? 0.7 : 0.3) * styleOf(state, s.team).shoot;
     if (state.rng.next() < appetite) {
       s.ai.wantCharge = 0.1 + state.rng.next() * 0.6;
       cmd.shoot = true;
@@ -129,7 +132,7 @@ function attack(state: MatchState, s: Skater): Command {
     }
   }
 
-  if (pressure < 2.4 || s.ai.held > 2.2) {
+  if (pressure < 2.4 || s.ai.held > 2.2 / styleOf(state, s.team).pass) {
     const out = outlet(state, s);
     if (out && state.rng.next() < 0.8) {
       cmd.pass = true;
@@ -154,6 +157,8 @@ function attack(state: MatchState, s: Skater): Command {
   return cmd;
 }
 
+const NEUTRAL: Style = { check: 1, shoot: 1, pass: 1 };
+const styleOf = (state: MatchState, team: TeamId) => state.config.styles?.[team] ?? NEUTRAL;
 const tacticOf = (state: MatchState, team: TeamId) => state.config.tactics?.[team] ?? 'balanced';
 
 /** Offence without the puck: every position owns a different lane. */

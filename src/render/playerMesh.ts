@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SKINS, type Kit } from '../career/skins';
-import type { Skater, TeamId } from '../sim/types';
+import type { Skater } from '../sim/types';
 import type { Animator } from './animator';
 import type { MotionContext } from './motion';
 
@@ -12,6 +12,11 @@ export const KITS: Kit[] = [
   SKINS[0].kit,
   { jersey: 0x4a515e, trim: 0xf2efe8, pants: 0x1b1f27, helmet: 0xf2efe8, cage: 0x0a0d14, gloves: 0x1b1f27, skates: 0x16181e, stick: 0x22262e },
 ];
+
+/** The visitors' kit in the colours of their club. */
+export const kitOf = (c: { jersey: number; trim: number; dark: number }): Kit => ({
+  ...KITS[1], jersey: c.jersey, trim: c.trim, pants: c.dark, helmet: c.trim, gloves: c.dark,
+});
 
 export interface PlayerModel {
   group: THREE.Group;
@@ -65,7 +70,7 @@ function numberPlate(value: number, color: number) {
   return new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.46), mat);
 }
 
-export function createPlayer(team: TeamId, skater: Skater, kit: Kit = KITS[team]): PlayerModel {
+export function createPlayer(kit: Kit, skater: Skater): PlayerModel {
   const jersey = material('jersey', kit.jersey);
   const trim = material('trim', kit.trim);
   const pants = material('pants', kit.pants);

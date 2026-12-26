@@ -1,260 +1,395 @@
+import type { Skills } from '../sim/types';
+import { PLAYER_ID } from '../sim/state';
 import { clamp } from '../sim/vec';
-import type { Career, Report } from './career';
-import { SCR_PLAYERS, type SquadPlayer } from './data';
+import { SEASON_DAYS, nextFixture, opponentOf, placement, standings, type Career, type Report } from './career';
+import { SCR_PLAYERS, club, type SquadPlayer } from './data';
 import type { TaskId } from './tasks';
 
-/** The story of the player career. All people and events are invented. */
+/** Christopher's season in six short scenes: the fight for a starting place. All characters and dialogue are invented. */
 export interface Line {
   who: string;
   says: string;
 }
 
+export interface Scene {
+  id: string;
+  place: string;
+  title: string;
+  told: string; // what happens; may be empty
+  lines: Line[];
+  options: { id: string; label: string; hint: string }[];
+}
+
+interface Effect {
+  trust?: number;
+  form?: number;
+  fatigue?: number;
+  rivalOut?: boolean;
+  skills?: Partial<Skills>;
+}
+
 interface Option {
   id: string;
   label: string;
-  effect: string; // shown to the player
-  trust?: number;
-  form?: number;
+  hint: string;
   tasks: TaskId[];
-  reply: (c: Career) => Line;
+  effect: (c: Career) => Effect;
+  after: (c: Career) => string;
 }
 
-interface Chapter {
+interface Script {
+  place: (c: Career) => string;
   title: string;
-  place: string;
+  told?: (c: Career) => string;
   lines: (c: Career) => Line[];
+  arrival?: (c: Career) => Effect; // consequence of an earlier decision, whatever is chosen now
   options: [Option, Option];
 }
 
-export const COACH = 'Carsten';
-export const FIRST_LINE_TRUST = 50;
-const HURT = 14; // skill points the rival loses when he plays through the pain
+const FIRST_LINE_TRUST = 50;
+const HURT = 14; // skill points the rival is short of when playing through the pain
 
-/** The best team mate in Christopher's position. He always plays in the other line. */
+/** The best team mate in Christopher's position, always in the other line. */
 export const rivalOf = (c: Career): SquadPlayer => {
   const id = SCR_PLAYERS.find((p) => p.position === c.choice.position)!.id;
   return c.squad.find((p) => p.id === id) ?? SCR_PLAYERS.find((p) => p.id === id)!;
 };
 export const surname = (p: { name: string }) => p.name.split(' ').pop()!;
 const rival = (c: Career) => surname(rivalOf(c));
-const coach = (says: string): Line => ({ who: COACH, says });
+const coach = (says: string): Line => ({ who: 'Carsten', says });
 const other = (c: Career, says: string): Line => ({ who: rival(c), says });
-const inFirstLine = (c: Career) => c.lineup.slice(0, 3).includes('h-christopher');
 
-const CHAPTERS: Chapter[] = [
+const slotOf = (c: Career) => c.lineup.indexOf(PLAYER_ID);
+export const lineOf = (c: Career): 1 | 2 => (slotOf(c) < 3 ? 1 : 2);
+const rank = (c: Career) => standings(c).findIndex((r) => r.club === 'SCR') + 1;
+const stage = (c: Career) => nextFixture(c)?.stage;
+const foe = (c: Career) => club(opponentOf(c)).name;
+const satTogether = (c: Career) => c.decisions.day2 === 'sit';
+/** Whether the rival is on his side by the playoffs. */
+const friends = (c: Career) => satTogether(c) || c.decisions.day3 === 'silent';
+/** Someone who can speak in the dressing room and is not the rival. */
+const captain = (c: Career) => surname(SCR_PLAYERS.find((p) => p.id === (rivalOf(c).id === 'h-4' ? 'h-2' : 'h-4'))!);
+
+const SCRIPT: Script[] = [
   {
+    place: () => 'Kabine · 40 Minuten bis zum Bully',
     title: 'Der Neue',
-    place: 'Kabine, eine Stunde vor dem Spiel',
     lines: (c) => [
-      coach(`${rival(c)} kam zu spät zum Abschlusstraining. Christopher, du fängst an.`),
+      coach(`${rival(c)} kam zu spät zum Abschlusstraining. Christopher, du fängst an. Nordtal will sehen, ob du umfällst.`),
       other(c, 'Genieß es. Nächste Woche bin ich pünktlich.'),
     ],
     options: [
-      {
-        id: 'answer', label: 'Dagegenhalten', effect: 'Form +6', form: 6, tasks: ['pass', 'bench', 'clean'],
-        reply: (c) => other(c, 'Große Klappe für den ersten Tag.'),
-      },
-      {
-        id: 'quiet', label: 'Schuhe binden, nichts sagen', effect: 'Vertrauen +2', trust: 2, tasks: ['pass', 'bench', 'clean'],
-        reply: () => coach('Gut. Geredet wird hinterher.'),
-      },
+      { id: 'simple', label: 'Einfach spielen', hint: 'Kurze Pässe, ruhig bleiben', tasks: ['pass', 'bench', 'clean'], effect: () => ({ form: 6, trust: 3 }), after: () => '„Gut. Einfach ist schwer genug.“' },
+      { id: 'stand', label: 'Dagegenhalten', hint: 'Den ersten Zweikampf suchen', tasks: ['pass', 'bench', 'clean'], effect: () => ({ skills: { defence: 3 }, fatigue: 6 }), after: () => '„Dann aber nur, wenn die Scheibe in der Nähe ist. Sonst sitzt du auf der Strafbank.“' },
     ],
   },
   {
-    title: 'Auswärts',
-    place: 'Im Bus nach Talheim',
-    lines: (c) => [
-      coach(`${rival(c)} war pünktlich. Er fängt an. Du kommst aus der zweiten Reihe.`),
-      other(c, 'Die Zweite kriegt die kurzen Wechsel. Mach was draus.'),
-    ],
+    place: () => 'Mannschaftsbus · Richtung Talheim',
+    title: 'Der Bus',
+    told: (c) => `Ganz hinten sitzt ${rival(c)} allein. Der Platz daneben ist frei.`,
+    lines: (c) => [coach(`${rival(c)} war pünktlich und fängt an. Du kommst aus der zweiten Reihe. Die kriegt die kurzen Wechsel, mach was draus.`)],
     options: [
       {
-        id: 'self', label: 'Für mich spielen', effect: 'Form +6 · Aufgabe: Tor', form: 6, tasks: ['shots', 'goal', 'clean'],
-        reply: () => coach('Du willst es allen zeigen. Dann will ich auch was sehen.'),
+        id: 'sit', label: 'Dazusetzen', hint: 'Reden statt schlafen. Aufgabe: Pässe', tasks: ['passes', 'short', 'clean'],
+        effect: () => ({ skills: { passing: 3 }, fatigue: 5 }),
+        after: (c) => `Es geht um Passwege, dann um alte Busfahrten. Kurz vor Talheim lacht ${rival(c)} zum ersten Mal.`,
       },
       {
-        id: 'team', label: 'Für die Reihe spielen', effect: 'Vertrauen +2 · Aufgabe: Pässe', trust: 2, tasks: ['passes', 'short', 'clean'],
-        reply: () => coach('Mach die anderen beiden besser. Das fällt auf.'),
+        id: 'sleep', label: 'Schlafen', hint: 'Heute zählt nur dein Spiel. Aufgabe: Tor', tasks: ['shots', 'goal', 'clean'],
+        effect: () => ({ form: 8, fatigue: -10 }),
+        after: (c) => `Du wachst erst vor der Halle auf. ${rival(c)} ist schon drin und hat den besten Platz in der Kabine.`,
       },
     ],
   },
   {
+    place: () => 'Kabinengang · Kurz vor dem Aufwärmen',
     title: 'Der Dämpfer',
-    place: 'Kabinengang, kurz vor dem Aufwärmen',
     lines: (c) => [
-      coach(inFirstLine(c) ? 'Steinfeld ist die beste Mannschaft der Liga. Christopher, du fängst an.' : `Steinfeld ist die beste Mannschaft der Liga. ${rival(c)} fängt an.`),
-      other(c, 'Mein Knie macht zu. Wenn Carsten das merkt, bin ich raus. Sag nichts.'),
+      coach(lineOf(c) === 1 ? 'Steinfeld ist der Favorit. Christopher, du fängst an.' : `Steinfeld ist der Favorit. ${rival(c)} fängt an.`),
+      other(c, `${satTogether(c) ? 'Dir sag ich es. ' : ''}Mein Knie macht zu. Wenn Carsten das merkt, bin ich raus. Behalt es für dich.`),
     ],
     options: [
       {
-        id: 'silent', label: 'Dichthalten', effect: 'Er spielt mit Schmerzen, schwächer als sonst', tasks: ['takeaways', 'conceded', 'clean'],
-        reply: (c) => other(c, 'Danke. Fahr hinten mit, wenn ich nicht nachkomme.'),
+        id: 'silent', label: 'Dichthalten', hint: 'Spielt mit Schmerzen, schwächer als sonst', tasks: ['takeaways', 'conceded', 'clean'],
+        effect: () => ({}), after: () => '„Danke. Fahr hinten mit, wenn ich nicht nachkomme.“',
       },
       {
-        id: 'tell', label: 'Carsten Bescheid geben', effect: 'Vertrauen +5 · Er fällt aus, du fängst an', trust: 5, tasks: ['takeaways', 'conceded', 'clean'],
-        reply: (c) => coach(`${rival(c)} bleibt heute draußen. Du fängst an. Er wird nicht mit dir reden.`),
+        id: 'tell', label: 'Carsten Bescheid geben', hint: 'Dann fängst du an', tasks: ['takeaways', 'conceded', 'clean'],
+        effect: () => ({ trust: 5, rivalOut: true }), after: (c) => `„${rival(c)} bleibt heute draußen, du fängst an. Rechne nicht mit einem Dankeschön.“`,
       },
     ],
   },
   {
-    title: 'Letzte Chance',
-    place: 'Moorbach, letzter Spieltag',
+    place: () => 'Eishalle · Nach dem Training',
+    title: 'Noch eine Stunde Eis',
+    told: (c) => `Letztes Ligaspiel. SCR steht auf Platz ${rank(c)}, die ersten vier spielen um den Titel.`,
     lines: (c) => [
-      coach('Nach dem Spiel reden wir über deinen Vertrag.'),
-      other(
-        c,
-        c.choices['3'] === 'silent'
-          ? 'Du hast den Mund gehalten. Trotzdem: Den Platz schenk ich dir nicht.'
-          : c.choices['3'] === 'tell'
-            ? 'Das Knie hält wieder. War richtig, was du gemacht hast. Den Platz will ich trotzdem.'
-            : 'Einer von uns fängt nächste Saison an. Ich hab vor, das zu sein.',
+      coach(
+        c.decisions.day3 === 'silent' ? `${rival(c)} hat mir vom Knie erzählt. Und dass du es wusstest. Beim nächsten Mal höre ich das von dir.`
+        : c.decisions.day3 === 'tell' ? `Das Knie von ${rival(c)} hält wieder. Dass du es gesagt hast, vergesse ich nicht.`
+        : 'Das Eis gehört heute noch eine Stunde uns. Mach was draus.',
+      ),
+      ...(c.decisions.day3 === 'tell' ? [other(c, 'War richtig, was du gemacht hast. Den Platz will ich trotzdem.')] : []),
+    ],
+    arrival: (c) => (c.decisions.day3 === 'silent' ? { trust: -6 } : {}),
+    options: [
+      { id: 'video', label: 'Video schauen', hint: 'Lernen, wo Moorbach hinschießt', tasks: ['passes', 'clean', 'win'], effect: () => ({ skills: { defence: 3 }, form: 3 }), after: () => 'Nach vierzig Minuten siehst du es auch: Hinter dem Verteidiger ist immer alles frei.' },
+      { id: 'karwend', label: 'Schießen mit Karwend', hint: 'Hundert Schüsse gegen unseren Torwart', tasks: ['shots', 'point', 'win'], effect: () => ({ skills: { shooting: 4 }, fatigue: 9 }), after: () => 'Karwend hält die ersten dreißig. Von den letzten zehn sind sechs drin.' },
+    ],
+  },
+  {
+    place: (c) => (stage(c) === 'semi' ? 'Kabine · Halbfinale' : 'Kabine · Zwischenrunde'),
+    title: 'Jemand muss reden',
+    told: () => 'Es ist so still, dass man die Kühlung hört. Alle schauen auf ihre Schlittschuhe.',
+    lines: (c) => [
+      coach(
+        stage(c) === 'semi' ? `Halbfinale gegen ${foe(c)}. Ich habe alles gesagt. Jetzt ist einer von euch dran.`
+        : `Wir sind Letzter. Gewinnen wir gegen ${foe(c)}, spielen wir noch um Platz drei. Sonst geht es gegen den Abstieg. Wer sagt was?`,
       ),
     ],
     options: [
       {
-        id: 'place', label: 'Ich will den Platz', effect: 'Form +6 · Aufgabe: Tor oder Vorlage', form: 6, tasks: ['point', 'shots', 'win'],
-        reply: () => coach('Dann hol ihn dir.'),
+        id: 'speak', label: 'Aufstehen', hint: 'Der Neue redet', tasks: ['point', 'clean'],
+        effect: (c) => ({ form: friends(c) ? 14 : 6 }),
+        after: (c) => (friends(c) ? `${rival(c)} klopft als Erster mit dem Schläger auf den Boden. Dann klopfen alle.` : `Kurz ist es still. ${rival(c)} schaut weg. Dann nickt ${captain(c)} und setzt den Helm auf.`),
       },
-      {
-        id: 'win', label: 'Ich will, dass wir gewinnen', effect: 'Vertrauen +2 · Aufgabe: Pässe', trust: 2, tasks: ['passes', 'clean', 'win'],
-        reply: () => coach('Das wollte ich hören. Jetzt zeig es.'),
-      },
+      { id: 'listen', label: 'Zuhören', hint: `Ein anderer steht schon halb`, tasks: ['passes', 'clean'], effect: () => ({ trust: 4, fatigue: -8 }), after: (c) => `${captain(c)} sagt drei Sätze. Du merkst dir alle drei.` },
+    ],
+  },
+  {
+    place: (c) => `Kabine · ${{ final: 'Finale', third: 'Spiel um Platz 3', relegation: 'Spiel um den Klassenerhalt' }[stage(c) as string] ?? 'Letztes Spiel'}`,
+    title: 'Das letzte Eis',
+    told: () => 'Carsten wartet, bis die anderen draußen sind, und schließt die Tür.',
+    lines: (c) => [
+      coach(
+        `Heute stehe ich zum letzten Mal an dieser Bande. ${
+          { final: 'Ein Finale in Garmisch, schöner geht es nicht.', third: 'Dritter klingt nach wenig. Frag mal den Vierten.', relegation: 'Mit einem Abstieg will ich nicht gehen.' }[stage(c) as string] ?? ''
+        } Eine Unterschrift habe ich noch. Danach reden wir über deinen Vertrag.`.replace(/\s+/g, ' '),
+      ),
+    ],
+    options: [
+      { id: 'carsten', label: 'Für Carsten spielen', hint: 'Das soll ein guter Abschied werden', tasks: ['passes', 'clean', 'win'], effect: () => ({ trust: 4, form: 8 }), after: () => '„Dann spiel so, wie wir es im August geübt haben. Mehr brauche ich nicht.“' },
+      { id: 'self', label: 'Für den Stammplatz', hint: 'Du willst wissen, wie gut du bist', tasks: ['shots', 'point', 'win'], effect: () => ({ form: 4, skills: { shooting: 2, skating: 2 } }), after: () => '„Dann hol ihn dir. Raus mit dir.“' },
     ],
   },
 ];
 
-const chapterOf = (day: number) => CHAPTERS[Math.min(Math.max(day, 1), CHAPTERS.length) - 1];
-export const chapterTitle = (day: number) => chapterOf(day).title;
+const key = (c: Career) => `day${c.matchday}`;
+const scriptOf = (c: Career) => (c.mode === 'player' && c.matchday <= SEASON_DAYS && !c.playing && !(key(c) in c.decisions) ? SCRIPT[c.matchday - 1] : null);
 
-const chosen = (c: Career, day = c.matchday): Option | undefined =>
-  chapterOf(day).options.find((o) => o.id === c.choices[String(day)]);
+export const chapterTitle = (matchday: number) => SCRIPT[matchday - 1]?.title ?? '';
 
-export const scene = (c: Career) => {
-  const { title, place, lines, options } = chapterOf(c.matchday);
-  return { title, place, lines: lines(c), options: options.map(({ id, label, effect }) => ({ id, label, effect })) };
-};
+/** Tasks follow from the decision; without one (older saves) the first option counts. */
+export function tasksFor(c: Career): TaskId[] {
+  const options = SCRIPT[c.matchday - 1]?.options;
+  return options ? (options.find((o) => o.id === c.decisions[key(c)]) ?? options[0]).tasks : [];
+}
 
-/** What is said after the choice; null while it is still open. */
-export const reply = (c: Career): Line | null => chosen(c)?.reply(c) ?? null;
-
-/** Without a choice (saves from before the story) the first option's tasks count. */
-export const tasksFor = (c: Career): TaskId[] => (chosen(c) ?? chapterOf(c.matchday).options[0]).tasks;
-
-/** One decision per matchday; it cannot be taken twice. */
-export function choose(c: Career, id: string): Career {
-  const option = chapterOf(c.matchday).options.find((o) => o.id === id);
-  if (!option || c.mode !== 'player' || c.matchday > CHAPTERS.length || c.choices[String(c.matchday)] || c.playing) return c;
-  const next: Career = {
-    ...c,
-    choices: { ...c.choices, [String(c.matchday)]: id },
-    trust: clamp(c.trust + (option.trust ?? 0), 0, 100),
-    form: clamp(c.form + (option.form ?? 0), 0, 100),
+/** The scene before the next match, or null once it has been decided. */
+export function sceneFor(c: Career): Scene | null {
+  const s = scriptOf(c);
+  if (!s) return null;
+  return {
+    id: key(c), place: s.place(c), title: s.title, told: s.told?.(c) ?? '', lines: s.lines(c),
+    options: s.options.map(({ id, label, hint }) => ({ id, label, hint })),
   };
-  return c.matchday === 3 && id === 'tell' ? { ...next, lineup: withoutRival(next) } : next;
+}
+
+function apply(c: Career, e: Effect): Career {
+  const add = (v: number, by = 0) => clamp(v + by, 0, 100);
+  return {
+    ...c,
+    trust: add(c.trust, e.trust), form: add(c.form, e.form), fatigue: add(c.fatigue, e.fatigue), lineup: e.rivalOut ? withoutRival(c) : c.lineup,
+    squad: c.squad.map((p) => {
+      if (p.id !== PLAYER_ID || !e.skills) return p;
+      const skills = { ...p.skills };
+      for (const [k, by] of Object.entries(e.skills) as [keyof Skills, number][]) skills[k] = Math.min(90, skills[k] + by);
+      return { ...p, skills };
+    }),
+  };
 }
 
 /** The substitute from the bench takes the second line, Christopher starts. */
 function withoutRival(c: Career): string[] {
   const lineup = [...c.lineup];
-  const mine = lineup.indexOf('h-christopher');
-  const theirs = lineup.indexOf(rivalOf(c).id);
-  if (mine < 0 || theirs < 0) return lineup;
+  if (!lineup.includes(rivalOf(c).id)) return lineup;
+  const slot = slotOf(c) % 3;
   const bench = c.squad.filter((p) => p.position !== 'G' && !lineup.includes(p.id));
   const substitute = bench.find((p) => p.position === c.choice.position) ?? bench[0];
-  if (!substitute) return lineup;
-  lineup[mine % 3] = 'h-christopher';
-  lineup[(mine % 3) + 3] = substitute.id;
+  lineup[slot] = PLAYER_ID;
+  lineup[slot + 3] = substitute.id;
   return lineup;
 }
 
-/** Who starts on the next matchday: trust decides, except that the rival gets his place back in chapter 2. */
+/** Who starts in the next match: trust decides, except that the rival gets the place back for the second one. */
 export function nextLineup(c: Career): string[] {
   const lineup = [...c.lineup];
-  const slot = lineup.indexOf('h-christopher') % 3;
-  if (slot < 0) return lineup;
-  const id = rivalOf(c).id;
+  const slot = slotOf(c) % 3;
   const first = c.matchday !== 2 && c.trust >= FIRST_LINE_TRUST;
-  const mate = lineup.includes(id) || !c.squad.some((p) => p.id === id) ? lineup.find((x, i) => i % 3 === slot && x !== 'h-christopher')! : id;
-  lineup[slot] = first ? 'h-christopher' : mate;
-  lineup[slot + 3] = first ? mate : 'h-christopher';
+  const id = rivalOf(c).id;
+  lineup[slot] = first ? PLAYER_ID : id;
+  lineup[slot + 3] = first ? id : PLAYER_ID;
   return lineup;
 }
 
-/** Skill points a player is short of on this matchday because of the story. */
+/** Skill points a player is short of in this match because of the story. */
 export const handicap = (c: Career, id: string): number =>
-  c.mode === 'player' && c.matchday === 3 && c.choices['3'] === 'silent' && id === rivalOf(c).id ? HURT : 0;
+  c.mode === 'player' && c.matchday === 3 && c.decisions.day3 === 'silent' && id === rivalOf(c).id ? HURT : 0;
 
 /** Trust for tasks and for the comparison with the rival. */
 export function trustFrom(tasks: { done: boolean }[], duel?: [number, number]): number {
   const done = tasks.filter((t) => t.done).length;
-  return done - (tasks.length - done) * 3 + (duel ? Math.sign(duel[0] - duel[1]) * 3 : 0);
+  return done * 2 - (tasks.length - done) * 2 + (duel ? Math.sign(duel[0] - duel[1]) * 3 : 0);
 }
 
-/** What Carsten and the rival say in the dressing room about match `day`. */
-export function after(c: Career, r: Report, day: number): Line[] {
-  const did = (id: TaskId) => !!r.tasks?.find((t) => t.id === id)?.done;
-  const all = !!r.tasks?.length && r.tasks.every((t) => t.done);
-  const ahead = r.duel && r.duel[0] > r.duel[1];
-  const won = r.us > r.them;
-  const pick = c.choices[String(day)];
+const NAMES: Record<keyof Skills, string> = { skating: 'Eislaufen', shooting: 'Schuss', passing: 'Pass', defence: 'Defensive' };
 
-  if (day === 1) {
-    return [
-      coach(all ? 'Drei Aufgaben, drei erledigt. Mehr wollte ich nicht sehen.' : 'Ich hab dir drei Dinge gesagt. Nächstes Mal alle drei.'),
-      other(c, ahead ? 'Ordentlich. Pünktlich bin ich nächste Woche trotzdem.' : 'Siehst du. Zu spät heißt nicht schlechter.'),
-    ];
-  }
-  if (day === 2) {
-    const self = did('goal') ? 'Dein Tor nehm ich gern. Beim nächsten Mal schau auch nach links.' : 'Du wolltest es allein machen. Das hat man gesehen.';
-    const team = did('passes') ? 'Die Pässe kamen an. So wird aus drei Leuten eine Reihe.' : 'Der Gedanke war richtig. Die Pässe noch nicht.';
-    return [
-      coach(pick === 'team' ? team : self),
-      other(c, ahead ? 'Aus der Zweiten heraus. Hätt ich nicht gedacht.' : 'Kurze Wechsel reichen eben nicht jedem.'),
-    ];
-  }
-  if (day === 3) {
-    if (pick === 'tell') {
+/** What a step changed, in the words the hub uses. */
+function changes(a: Career, b: Career): string[] {
+  const list: [string, number][] = [
+    ['Vertrauen', b.trust - a.trust], ['Form', b.form - a.form], ['Energie', a.fatigue - b.fatigue],
+  ];
+  const [p, q] = [a, b].map((c) => c.squad.find((x) => x.id === PLAYER_ID)!.skills);
+  for (const k of Object.keys(NAMES) as (keyof Skills)[]) list.push([NAMES[k], q[k] - p[k]]);
+  const out = list.filter(([, d]) => d).map(([name, d]) => `${name} ${d > 0 ? '+' : '−'}${Math.abs(d)}`);
+  if (b.lineup !== a.lineup) out.push(`${rival(a)} fällt aus`, 'Erste Reihe');
+  return out;
+}
+
+/** Books a decision exactly once. */
+export function decide(c: Career, option: string): { career: Career; after: string; changes: string[] } | null {
+  const s = scriptOf(c);
+  const chosen = s?.options.find((o) => o.id === option);
+  if (!s || !chosen) return null;
+  const next = apply(apply(c, s.arrival?.(c) ?? {}), chosen.effect(c));
+  const career = { ...next, decisions: { ...c.decisions, [key(c)]: option } };
+  return {
+    career,
+    after: chosen.after(c),
+    changes: [...changes(c, next), ...(handicap(career, rivalOf(c).id) ? [`${rival(c)} spielt angeschlagen`] : [])],
+  };
+}
+
+/** What Carsten and the rival say in the dressing room about the match just played. */
+export function reactions(c: Career, r: Report, day: number): Line[] {
+  const did = (id: TaskId) => !!r.tasks?.find((t) => t.id === id)?.done;
+  const ahead = !!r.duel && r.duel[0] > r.duel[1];
+  const won = r.us > r.them;
+  const pick = c.decisions[`day${day}`];
+  switch (day) {
+    case 1:
       return [
-        coach(won ? 'Gewonnen, ohne ihn. Und das Knie ist morgen noch ganz.' : 'Verloren. Mit ihm wär es auch schwer geworden, und das Knie wär hin.'),
-        other(c, 'Red heut nicht mit mir.'),
+        coach(r.tasks?.length && r.tasks.every((t) => t.done) ? 'Drei Aufgaben, drei erledigt. Mehr wollte ich nicht sehen.' : 'Ich hab dir drei Dinge gesagt. Nächstes Mal alle drei.'),
+        other(c, ahead ? 'Ordentlich. Pünktlich bin ich nächste Woche trotzdem.' : 'Siehst du. Zu spät heißt nicht schlechter.'),
       ];
-    }
-    if (pick === 'silent') {
+    case 2:
       return [
-        coach(`${rival(c)} ist gehumpelt. Wenn du davon wusstest, sag es mir nächstes Mal.`),
-        other(c, did('conceded') ? 'Du hast hinten dichtgemacht. Das vergess ich nicht.' : 'Du hast nichts gesagt. Das vergess ich nicht.'),
+        coach(
+          pick === 'sit' ? (did('passes') ? 'Die Pässe kamen an. So wird aus drei Leuten eine Reihe.' : 'Der Gedanke war richtig. Die Pässe noch nicht.')
+          : did('goal') ? 'Dein Tor nehm ich gern. Beim nächsten Mal schau auch nach links.' : 'Du wolltest es allein machen. Das hat man gesehen.',
+        ),
+        other(c, ahead ? 'Aus der Zweiten heraus. Hätt ich nicht gedacht.' : 'Kurze Wechsel reichen eben nicht jedem.'),
       ];
-    }
+    case 3:
+      if (pick === 'tell') {
+        return [
+          coach(won ? `Gewonnen, ohne ${rival(c)}. Und das Knie ist morgen noch ganz.` : `Verloren. Mit ${rival(c)} wär es auch schwer geworden, und das Knie wär hin.`),
+          other(c, 'Red heut nicht mit mir.'),
+        ];
+      }
+      if (pick === 'silent') {
+        return [
+          coach(`${rival(c)} ist gehumpelt. Wenn du davon wusstest, will ich das nicht von anderen hören.`),
+          other(c, did('conceded') ? 'Du hast hinten dichtgemacht. Das vergess ich nicht.' : 'Du hast nichts gesagt. Das vergess ich nicht.'),
+        ];
+      }
+      break;
+    case 5:
+      return [
+        coach(won ? 'Eins noch. Schlaft, wenn ihr könnt.' : 'Das tut weh. Morgen darf es wehtun, übermorgen spielen wir wieder.'),
+        other(c, ahead ? 'Heute warst du besser. Heute.' : 'Ein Spiel hab ich noch, um dir den Platz abzunehmen.'),
+      ];
+    case SEASON_DAYS:
+      return [
+        coach(won ? 'So will man aufhören. Zieh dich um, dann reden wir.' : 'Ich hätte es euch gegönnt. Zieh dich um, dann reden wir.'),
+        other(c, friends(c) ? 'Egal, was da drin rauskommt: War gut mit dir.' : 'Einer von uns fängt nächste Saison an. Mal sehen, wer.'),
+      ];
   }
   return [
-    coach(day >= CHAPTERS.length ? 'Zieh dich um. Dann kommst du in mein Büro.' : won ? 'Gewonnen. Morgen geht es weiter.' : 'Verloren. Morgen geht es weiter.'),
+    coach(won ? 'Gewonnen. Morgen geht es weiter.' : 'Verloren. Morgen geht es weiter.'),
     other(c, ahead ? 'Heute warst du besser. Heute.' : 'Heute hatte ich die besseren Wechsel.'),
   ];
 }
 
-export type EndingId = 'starter' | 'contract' | 'loan';
-export const endingOf = (c: Career): EndingId => (c.trust >= 72 ? 'starter' : c.trust >= 45 ? 'contract' : 'loan');
+export type ContractId = 'starter' | 'contract' | 'loan';
+const CONTRACTS: Record<ContractId, { terms: string; farewell: string }> = {
+  starter: { terms: 'Stammplatz · zwei Jahre Vertrag, erste Reihe', farewell: 'Glückwunsch. Im August hol ich ihn mir zurück.' },
+  contract: { terms: 'Vertrag · ein Jahr, zweite Reihe', farewell: 'Gut, dass du bleibst. Sonst wird mir langweilig.' },
+  loan: { terms: 'Leihe · eine Saison in Moorbach, mit Rückkehrrecht', farewell: 'Komm besser zurück, als du gehst.' },
+};
+export const contractOf = (c: Career): ContractId => (c.trust >= 70 ? 'starter' : c.trust >= 45 ? 'contract' : 'loan');
 
-export function ending(c: Career): { title: string; text: string; lines: Line[] } {
-  const number = c.choice.number;
-  switch (endingOf(c)) {
-    case 'starter':
-      return {
-        title: 'Stammplatz',
-        text: 'Zwei Jahre Vertrag, erste Reihe.',
-        lines: [coach(`Die ${number} fängt nächste Saison an. Unterschreib, bevor ich es mir anders überlege.`), other(c, 'Glückwunsch. Im August hol ich ihn mir zurück.')],
-      };
-    case 'contract':
-      return {
-        title: 'Vertrag',
-        text: 'Ein Jahr Vertrag, zweite Reihe.',
-        lines: [coach(`Du bleibst. ${rival(c)} fängt an. Du weißt, was noch fehlt.`), other(c, 'Gut, dass du bleibst. Sonst wird mir langweilig.')],
-      };
-    case 'loan':
-      return {
-        title: 'Leihe',
-        text: 'Eine Saison in Moorbach, mit Rückkehrrecht.',
-        lines: [coach('Du brauchst Eiszeit, und die hab ich hier nicht für dich. Spiel dort. Dann reden wir wieder.'), other(c, 'Komm besser zurück, als du gehst.')],
-      };
+export interface Ending {
+  id: 'champion' | 'arrived' | 'apprentice';
+  title: string;
+  place: string;
+  contract: string;
+  lines: Line[];
+  coda: string;
+}
+
+/** Three endings by placing and trust; trust also decides between a starting place, a contract and a loan. */
+export function ending(c: Career): Ending | null {
+  const end = placement(c);
+  if (!end) return null;
+  const deal = contractOf(c);
+  const stick = satTogether(c) ? `In deinem Fach steht ein alter Schläger von ${rival(c)}. Auf dem Tape steht deine Nummer. ` : '';
+  const make = (id: Ending['id'], title: string, says: string): Ending => ({
+    id, title,
+    place: end.relegated ? 'Abgestiegen' : end.place === 1 ? 'Meister' : `Platz ${end.place}`,
+    contract: CONTRACTS[deal].terms,
+    lines: [coach(says), other(c, CONTRACTS[deal].farewell)],
+    coda: `${stick}Carsten legt die Pfeife auf die Bank und macht das Licht aus.`,
+  });
+  if (end.place === 1) {
+    return make('champion', 'Meister', deal === 'starter' ? 'Im August hast du mir zugehört. Heute habe ich dir zugeschaut. Mehr kann ein Trainer nicht wollen.' : 'Leicht haben wir es uns nicht gemacht, wir zwei. Der Pokal steht trotzdem hier.');
   }
+  if (!end.relegated && (deal === 'starter' || (deal === 'contract' && end.place <= 3))) {
+    return make('arrived', 'Angekommen', deal === 'starter' ? 'Du bist nicht mehr der Neue. Wer nach mir kommt, dem sage ich: Um diesen musst du dich nicht sorgen.' : 'Du bleibst. Was dir noch fehlt, weißt du selbst.');
+  }
+  return make(
+    'apprentice', 'Ein Lehrjahr',
+    end.relegated ? 'Heute tut es weh, und das ist richtig so. Im August stehst du wieder als Erster auf dem Eis.'
+    : deal === 'loan' ? 'Du brauchst Eiszeit, und die hast du hier noch nicht. Spiel dort. Dann komm wieder.'
+    : 'Du hast mehr verloren, als dir lieb ist. Merk dir, wie sich das anfühlt.',
+  );
+}
+
+export interface Review {
+  goals: number;
+  assists: number;
+  passing: number; // percent
+  takeaways: number;
+  penalties: number;
+  tasks: [number, number];
+  duels: [number, number];
+  best: Report | null;
+}
+
+export function review(c: Career): Review {
+  const sum = (pick: (s: NonNullable<Report['stats']>) => number) => c.reports.reduce((n, r) => n + (r.stats ? pick(r.stats) : 0), 0);
+  const average = (r: Report) => (r.grades ? (r.grades.offence + r.grades.defence + r.grades.teamwork + r.grades.discipline) / 4 : 0);
+  const tasks = c.reports.flatMap((r) => r.tasks ?? []);
+  const duels = c.reports.flatMap((r) => (r.duel ? [r.duel] : []));
+  const passes = sum((s) => s.passes);
+  return {
+    goals: sum((s) => s.goals),
+    assists: sum((s) => s.assists),
+    passing: passes ? Math.round((100 * sum((s) => s.passesCompleted)) / passes) : 0,
+    takeaways: sum((s) => s.takeaways),
+    penalties: sum((s) => s.penalties),
+    tasks: [tasks.filter((t) => t.done).length, tasks.length],
+    duels: [duels.filter(([me, them]) => me > them).length, duels.length],
+    best: c.reports.reduce<Report | null>((a, b) => (b.grades && (!a || average(b) > average(a)) ? b : a), null),
+  };
 }

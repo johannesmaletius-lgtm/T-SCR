@@ -3,7 +3,7 @@ import type { PlayerChoice } from '../sim/types';
 
 export interface Settings {
   player: PlayerChoice;
-  minutes: number; // per period
+  pace: number; // minutes per period
   highQuality: boolean;
   puckHalo: boolean;
   sound: boolean;
@@ -16,8 +16,9 @@ const KEY = 't-scr.settings.v1';
 export function loadSettings(): Settings {
   const settings: Settings = {
     player: { position: 'W', number: 19, handedness: 'L' },
-    minutes: 2,
-    highQuality: true,
+    pace: 3,
+    // Phones start with the lighter picture; the pause menu can change it.
+    highQuality: globalThis.matchMedia?.('(pointer: coarse)').matches !== true,
     puckHalo: true,
     sound: true,
     skipBench: true,
@@ -30,7 +31,7 @@ export function loadSettings(): Settings {
       if (['C', 'W', 'D'].includes(p.position)) settings.player.position = p.position;
       if (['L', 'R'].includes(p.handedness)) settings.player.handedness = p.handedness;
       if (Number.isInteger(p.number) && p.number >= 1 && p.number <= 99) settings.player.number = p.number;
-      if ([1, 2, 3].includes(saved.minutes)) settings.minutes = saved.minutes;
+      if ([1, 2, 3, 4].includes(saved.pace)) settings.pace = saved.pace;
       settings.highQuality = saved.highQuality !== false;
       settings.puckHalo = saved.puckHalo !== false;
       settings.sound = saved.sound !== false;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { commit, matchConfig, newCareer, nextFixture, settle, startMatch, train, type Career } from '../src/career/career';
+import { commit, matchConfig, newCareer, nextFixture, settle, startMatch, train, type Career, type Stage } from '../src/career/career';
 import { parseSave, serialize } from '../src/career/save';
-import { after, choose, ending, endingOf, reply, rivalOf, scene, tasksFor, trustFrom } from '../src/career/story';
+import { contractOf, decide, ending, reactions, review, rivalOf, sceneFor, tasksFor, trustFrom } from '../src/career/story';
 import { checkTask, taskText } from '../src/career/tasks';
 import { PLAYER_ID } from '../src/sim/state';
 import { simulateMatch } from '../src/sim/simulate';
@@ -9,75 +9,109 @@ import type { Position } from '../src/sim/types';
 import { newMatch } from './helpers';
 
 const SHORT = 20;
-const fresh = (position: Position = 'W') => newCareer('player', 11, { position, number: 19, handedness: 'L' });
+const POSITIONS = ['C', 'W', 'D'] as const;
+const fresh = (position: Position = 'W', mode: 'player' | 'manager' = 'player') => newCareer(mode, 11, { position, number: 19, handedness: 'L' });
 const playNext = (c: Career) => commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, SHORT)));
-const to = (day: number, c = fresh()) => {
-  while (c.matchday < day) c = playNext(choose(c, scene(c).options[0].id));
+const choose = (c: Career, id: string) => decide(c, id)!.career;
+const to = (day: number, c = fresh(), pick: 0 | 1 = 0) => {
+  while (c.matchday < day) c = playNext(choose(c, sceneFor(c)!.options[pick].id));
   return c;
 };
 const line = (c: Career, id: string) => (c.lineup.indexOf(id) < 0 ? 0 : c.lineup.indexOf(id) < 3 ? 1 : 2);
+const skating = (c: Career, id: string) => matchConfig(c).squads![0].lines.flat().find((p) => p.id === id)!.skills.skating;
+
+/** A finished season with a chosen last match and trust. */
+function ended(stage: Stage, won: boolean, trust: number): Career {
+  const c = fresh();
+  return { ...c, trust, matchday: 7, fixtures: [...c.fixtures, { id: 'x', matchday: 6, stage, home: 'SCR', away: 'NOR', score: won ? [2, 1] : [1, 2] }] };
+}
+
+describe('scenes', () => {
+  it.each(POSITIONS.flatMap((p) => [[p, 0], [p, 1]] as const))('has a different scene with two choices before each of the six matches (%s, %i)', (position, pick) => {
+    const titles = new Set<string>();
+    let c = fresh(position);
+    while (nextFixture(c)) {
+      const s = sceneFor(c)!;
+      titles.add(s.title);
+      expect(s.options).toHaveLength(2);
+      const made = decide(c, s.options[pick].id)!;
+      expect(made.after).toBeTruthy();
+      expect(made.changes.length).toBeGreaterThan(0);
+      c = playNext(made.career);
+      const said = reactions(c, c.reports[c.reports.length - 1], c.reports.length);
+      expect(said).toHaveLength(2);
+      expect(JSON.stringify([s, made.after, said])).not.toMatch(/undefined|null/);
+    }
+    expect(titles.size).toBe(6);
+    expect(sceneFor(c)).toBeNull();
+    expect(parseSave(serialize(c)).career).toEqual(c);
+  });
+
+  it('books a decision once, also after a reload', () => {
+    const c = choose(fresh(), 'simple');
+    expect(c.trust).toBe(53);
+    const loaded = parseSave(serialize(c)).career!;
+    expect(sceneFor(loaded)).toBeNull();
+    expect(decide(loaded, 'stand')).toBeNull();
+    expect(decide(fresh(), 'nonsense')).toBeNull();
+  });
+
+  it('stays out of the manager career and of a match that was left', () => {
+    expect(sceneFor(fresh('W', 'manager'))).toBeNull();
+    expect(sceneFor(startMatch(fresh()))).toBeNull();
+  });
+
+  it('lets the decision set the tasks', () => {
+    const c = to(2);
+    expect(tasksFor(choose(c, 'sit'))).not.toEqual(tasksFor(choose(c, 'sleep')));
+  });
+
+  it('pays back the evening on the bus when he speaks up', () => {
+    const c = to(5);
+    const form = (day2: string) => choose({ ...c, form: 50, decisions: { day2 } }, 'speak').form;
+    expect(form('sit')).toBeGreaterThan(form('sleep'));
+  });
+});
 
 describe('the rival', () => {
-  it.each(['C', 'W', 'D'] as const)('plays the same position (%s) in the other line all season', (position) => {
+  it.each(POSITIONS)('plays the same position (%s) in the other line all season', (position) => {
     let c = fresh(position);
-    const rival = rivalOf(c);
-    expect(rival.position).toBe(position);
-    for (let day = 1; day <= 4; day++) {
-      expect(line(c, PLAYER_ID) + line(c, rival.id)).toBe(3);
-      expect(c.lineup.indexOf(PLAYER_ID) % 3).toBe(c.lineup.indexOf(rival.id) % 3);
-      if (day === 1) expect(line(c, PLAYER_ID)).toBe(1);
-      if (day === 2) expect(line(c, PLAYER_ID)).toBe(2);
+    const { id } = rivalOf(c);
+    expect(rivalOf(c).position).toBe(position);
+    for (let day = 1; day <= 6; day++) {
+      expect(line(c, PLAYER_ID) + line(c, id)).toBe(3);
+      expect(c.lineup.indexOf(PLAYER_ID) % 3).toBe(c.lineup.indexOf(id) % 3);
+      if (day < 3) expect(line(c, PLAYER_ID)).toBe(day);
       c = playNext(c);
     }
   });
 
-  it('gets the longer shifts when he is on the first line', () => {
+  it('gets the longer shifts on the first line', () => {
     const [first, second] = matchConfig(fresh()).shifts!;
     expect(first).toBeGreaterThan(second);
-    expect(matchConfig(newCareer('manager', 1, fresh().choice)).shifts).toBeUndefined();
-  });
-});
-
-describe('decisions', () => {
-  it('count once and change trust, form or the tasks', () => {
-    const c = fresh();
-    const chosen = choose(c, 'quiet');
-    expect(chosen.trust).toBe(c.trust + 2);
-    expect(reply(chosen)).not.toBeNull();
-    expect(choose(chosen, 'answer')).toBe(chosen);
-    expect(choose(c, 'nonsense')).toBe(c);
-    expect(choose(newCareer('manager', 1, c.choice), 'quiet').choices).toEqual({});
-    const away = to(2);
-    expect(tasksFor(choose(away, 'self'))).not.toEqual(tasksFor(choose(away, 'team')));
+    expect(matchConfig(fresh('W', 'manager')).shifts).toBeUndefined();
   });
 
-  it('survive a reload between the choice and the match', () => {
-    const c = choose(fresh(), 'quiet');
-    const back = parseSave(serialize(c)).career!;
-    expect(back).toEqual(c);
-    expect(choose(back, 'answer')).toBe(back);
-  });
-
-  it.each(['C', 'W', 'D'] as const)('telling Carsten sits the rival (%s) out for one match', (position) => {
+  it.each(POSITIONS)('sits out one match when Carsten knows about the knee (%s)', (position) => {
     const told = choose(to(3, fresh(position)), 'tell');
-    const rival = rivalOf(told).id;
-    expect(line(told, rival)).toBe(0);
+    const { id } = rivalOf(told);
+    expect(line(told, id)).toBe(0);
     expect(line(told, PLAYER_ID)).toBe(1);
     expect(new Set(told.lineup).size).toBe(6);
-    expect(parseSave(serialize(told)).career).toEqual(told);
     const next = playNext(told);
     expect(next.reports[2].duel).toBeUndefined();
-    expect(line(next, rival)).toBeGreaterThan(0);
+    expect(line(next, id)).toBeGreaterThan(0);
     expect(new Set(next.lineup).size).toBe(6);
   });
 
-  it('keeping quiet lets him play hurt, for that match only', () => {
+  it('plays hurt when nobody says anything, and it comes out later', () => {
     const c = to(3);
-    const rival = rivalOf(c).id;
-    const skating = (x: Career) => matchConfig(x).squads![0].lines.flat().find((p) => p.id === rival)!.skills.skating;
+    const { id } = rivalOf(c);
     const silent = choose(c, 'silent');
-    expect(skating(silent)).toBeLessThan(skating(c));
-    expect(skating(playNext(silent))).toBe(skating(c));
+    expect(skating(silent, id)).toBeLessThan(skating(c, id));
+    const next = playNext(silent);
+    expect(skating(next, id)).toBe(skating(c, id));
+    expect(choose({ ...next, trust: 50 }, 'video').trust).toBeLessThan(50);
   });
 });
 
@@ -88,75 +122,71 @@ describe('after a match', () => {
     expect(r.tasks!.map((t) => t.id)).toEqual(['pass', 'bench', 'clean']);
     expect(r.duel).toHaveLength(2);
     expect(r.trust).toBeDefined();
-    const done = { ...r, tasks: r.tasks!.map((t) => ({ ...t, done: true })) };
-    expect(after(c, done, 1)[0].says).toMatch(/drei erledigt/);
-    expect(after(c, { ...r, tasks: [{ id: 'pass', done: false }] }, 1)[0].says).toMatch(/Nächstes Mal/);
+    expect(reactions(c, { ...r, tasks: r.tasks!.map((t) => ({ ...t, done: true })) }, 1)[0].says).toMatch(/drei erledigt/);
+    expect(reactions(c, { ...r, tasks: [{ id: 'pass', done: false }] }, 1)[0].says).toMatch(/Nächstes Mal/);
   });
 
   it('rewards tasks and a better match than the rival', () => {
-    const all = [{ done: true }, { done: true }, { done: true }];
-    const none = all.map(() => ({ done: false }));
+    const all = [{ done: true }, { done: true }];
     expect(trustFrom(all, [7, 6])).toBeGreaterThan(trustFrom(all, [5, 6]));
-    expect(trustFrom(none)).toBeLessThan(0);
+    expect(trustFrom(all.map(() => ({ done: false })))).toBeLessThan(0);
   });
 
-  it('goes on when a match was abandoned', () => {
-    const c = settle(startMatch(choose(fresh(), 'quiet')), SHORT);
-    expect(c.matchday).toBe(2);
-    expect(after(c, c.reports[0], 1)).toHaveLength(2);
-  });
-
-  it('training pays: a trained rookie is better on the last matchday, not worse', () => {
-    const skating = (x: Career) => matchConfig(x).squads![0].lines.flat().find((p) => p.id === PLAYER_ID)!.skills.skating;
+  it('training pays: a trained rookie is better later on, not worse', () => {
     let trained = fresh();
     let idle = fresh();
-    for (let day = 1; day < 4; day++) {
+    for (let day = 1; day < 6; day++) {
       trained = playNext(train(trained, 'skating'));
       idle = playNext(idle);
     }
-    expect(skating({ ...trained, form: 50 })).toBeGreaterThan(skating({ ...idle, form: 50 }));
+    expect(skating({ ...trained, form: 50 }, PLAYER_ID)).toBeGreaterThan(skating({ ...idle, form: 50 }, PLAYER_ID));
   });
 });
 
-describe('endings', () => {
-  it('follow from trust', () => {
-    const c = to(5);
-    const ids = [90, 55, 10].map((trust) => endingOf({ ...c, trust }));
-    expect(ids).toEqual(['starter', 'contract', 'loan']);
-    for (const trust of [90, 55, 10]) expect(ending({ ...c, trust }).lines).toHaveLength(2);
-  });
-});
-
-describe('older saves', () => {
-  it('load without decisions and go on mid-season', () => {
-    const { choices: _, ...old } = to(3);
-    old.reports = old.reports.map(({ tasks: _t, duel: _d, trust: _v, ...r }) => r);
-    const loaded = parseSave(JSON.stringify(old)).career!;
-    expect(loaded.choices).toEqual({});
-    expect(after(loaded, loaded.reports[1], 2)).toHaveLength(2);
-    expect(playNext(loaded).matchday).toBe(4);
+describe('ending', () => {
+  it('depends on the last match and on trust', () => {
+    expect(ending(fresh())).toBeNull();
+    expect(ending(ended('final', true, 20))!.id).toBe('champion');
+    expect(ending(ended('final', false, 50))!.id).toBe('arrived');
+    expect(ending(ended('final', false, 20))!.id).toBe('apprentice');
+    expect(ending(ended('third', false, 75))!.id).toBe('arrived');
+    expect(ending(ended('third', false, 50))!.id).toBe('apprentice');
+    expect(ending(ended('relegation', true, 80))!.id).toBe('arrived');
+    expect(ending(ended('relegation', false, 90))).toMatchObject({ id: 'apprentice', place: 'Abgestiegen' });
   });
 
-  it('are rejected with a broken story part', () => {
-    expect(parseSave(JSON.stringify({ ...fresh(), choices: { 1: 5 } })).career).toBeNull();
-    expect(parseSave(JSON.stringify({ ...fresh(), choices: null })).career).toBeNull();
+  it('decides the starting place by trust', () => {
+    expect([90, 55, 10].map((trust) => contractOf({ ...fresh(), trust }))).toEqual(['starter', 'contract', 'loan']);
+  });
+
+  it('adds the season up from the reports', () => {
+    let c = to(6, fresh(), 1);
+    c = settle(choose(c, 'self'), SHORT);
+    const r = review(c);
+    expect(r.goals).toBe(c.reports.reduce((n, x) => n + x.stats!.goals, 0));
+    expect(r.tasks[1]).toBe(17);
+    expect(r.duels[1]).toBe(5); // the rival was out once
+    expect(r.best).not.toBeNull();
   });
 });
 
 describe('tasks', () => {
+  const pass = (id: number) => ({ id, time: 1, period: 1, type: 'passComplete' as const, team: 0 as const, pos: { x: 0, z: 0 }, actor: PLAYER_ID });
+
   it('count from the ledger and settle avoidance only at the end', () => {
     const m = newMatch();
     expect(checkTask('clean', m).done).toBe(false);
-    expect(checkTask('passes', m).text).toContain('0/8');
-    for (let i = 0; i < 8; i++) m.events.push({ id: 100 + i, time: 1, period: 1, type: 'passComplete', team: 0, pos: { x: 0, z: 0 }, actor: PLAYER_ID });
+    for (let i = 0; i < 40; i++) m.events.push(pass(100 + i));
     expect(checkTask('passes', m).done).toBe(true);
     m.phase = 'final';
     expect(checkTask('clean', m).done).toBe(true);
     expect(checkTask('win', m).done).toBe(false);
+    m.events.push({ ...pass(200), type: 'penalty' });
+    expect(checkTask('clean', m).done).toBe(false);
   });
 
   it('ask for less in short periods', () => {
-    expect(taskText('passes', 180)).toContain('12');
     expect(taskText('shots', 60)).toBe('Ein Schuss aufs Tor');
+    expect(taskText('shots', 180)).not.toBe(taskText('shots', 60));
   });
 });

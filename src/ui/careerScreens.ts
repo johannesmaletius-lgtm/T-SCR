@@ -1,6 +1,6 @@
-import { SEASON_DAYS, christopherOf, nextFixture, standings, type Career, type Focus } from '../career/career';
-import { FREE_AGENTS, LINE_POSITIONS, club, type ClubId, type SquadPlayer } from '../career/data';
-import { chapterTitle } from '../career/story';
+import { LEAGUE_DAYS, SEASON_DAYS, STAGE_NAMES, christopherOf, nextFixture, opponentOf, placement, standings, type Career, type Fixture, type Focus } from '../career/career';
+import { FREE_AGENTS, LINE_POSITIONS, club, type SquadPlayer } from '../career/data';
+import { chapterTitle, lineOf } from '../career/story';
 import { overallOf } from '../career/overall';
 import { button, choice, screen } from './html';
 import { euro } from './shopScreen';
@@ -8,13 +8,10 @@ import { euro } from './shopScreen';
 const rating = (p: SquadPlayer) => Math.round((p.skills.skating + p.skills.shooting + p.skills.passing + p.skills.defence) / 4);
 const roles = { C: 'Center', W: 'Flügel', D: 'Verteidiger', G: 'Torwart' };
 const back = () => button('hub', 'Zurück', 'link');
-const stats = (items: [string, string | number][]) =>
+export const stats = (items: [string, string | number][]) =>
   `<dl class="stats">${items.map(([name, v]) => `<div><dt class="meta">${name}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 
-export const opponentOf = (c: Career): ClubId => {
-  const f = nextFixture(c)!;
-  return f.home === 'SCR' ? f.away : f.home;
-};
+export const dayName = (f: Fixture) => (f.stage ? STAGE_NAMES[f.stage] : `Spieltag ${f.matchday} von ${LEAGUE_DAYS}`);
 
 const fixtureText = (c: Career) => {
   const f = nextFixture(c)!;
@@ -28,28 +25,37 @@ function lastReport(c: Career): string {
     <ul class="feedback">${r.feedback.slice(0, 2).map((l) => `<li>${l}</li>`).join('')}</ul>`;
 }
 
+/** Six marks for six matches: won, lost, still to come. */
+function progress(c: Career): string {
+  const marks = Array.from({ length: SEASON_DAYS }, (_, i) => {
+    const r = c.reports[i];
+    const state = r ? (r.us > r.them ? 'won' : 'lost') : i === c.reports.length ? 'next' : '';
+    return `<li class="${state}"><span>${r ? `${r.us}:${r.them}` : i < LEAGUE_DAYS ? i + 1 : i === LEAGUE_DAYS ? 'HF' : 'F'}</span></li>`;
+  });
+  return `<ol class="season" aria-label="Saisonverlauf">${marks.join('')}</ol>`;
+}
+
 export function hub(c: Career, notice: string, money: number): string {
   const player = c.mode === 'player';
   const over = c.matchday > SEASON_DAYS;
-  const top = `<p class="meta">SC Riessersee · Saison 1 · ${over ? 'beendet' : `Spieltag ${c.matchday} von ${SEASON_DAYS}`}</p>`;
+  const top = `<p class="meta">SC Riessersee · ${over ? 'Saison beendet' : dayName(nextFixture(c)!)}</p>`;
   const note = notice ? `<p class="fine notice">${notice}</p>` : '';
   const links = `<div class="row">${player ? button('shop', 'Shop', 'link') + button('drills', 'Übung', 'link') : ''}${button('table', 'Tabelle', 'link')}${button('data', 'Speicherstand', 'link')}${button('home', 'Hauptmenü', 'link')}</div>`;
-  const rank = standings(c).findIndex((r) => r.club === 'SCR') + 1;
 
   let main: string;
-  if (over && player) {
-    main = `<h2>Saison<br>vorbei</h2><p class="fine">Platz ${rank}. Carsten hat entschieden.</p>${button('next', 'Zum Ende')}`;
-  } else if (over) {
-    main = `<h2>Platz ${rank}</h2><p class="fine">Die vier Spiele sind gespielt. Weitere Saisons folgen später.</p>${lastReport(c)}
+  if (over) {
+    const end = placement(c);
+    main = `<h2>${end?.relegated ? 'Abgestiegen' : end?.place === 1 ? 'Meister' : `Platz ${end?.place}`}</h2><p class="fine">Die Saison ist gespielt.</p>${lastReport(c)}
       ${button('ask-reset', 'Neue Karriere')}`;
   } else if (c.playing) {
     main = `<h2>Abgebrochen</h2><p class="fine">${fixtureText(c)} wurde verlassen. Das Spiel wird per Simulation gewertet, damit es sich nicht wiederholen lässt.${player ? ' Punkte und Geld gibt es dafür nicht.' : ''}</p>
       ${button('settle', 'Spiel werten')}`;
   } else if (player) {
-    main = `<p class="meta">Kapitel ${c.matchday}</p><h2>${chapterTitle(c.matchday)}</h2>
-      <p class="meta">Nächstes Spiel: ${fixtureText(c)}</p>
+    main = `<h2>${chapterTitle(c.matchday)}</h2>
+      <p class="meta">${fixtureText(c)}</p>
+      ${progress(c)}
       <div class="row">${button('next', 'Weiter')}${button('training', c.trained ? 'Trainiert' : 'Ins Training', 'ghost')}</div>
-      ${stats([['Overall', Math.floor(overallOf(christopherOf(c).skills))], ['Geld', euro(money)], ['Form', c.form], ['Trainervertrauen', c.trust], ['Energie', 100 - c.fatigue], ['Reihe', c.lineup.indexOf('h-christopher') < 3 ? 1 : 2]])}
+      ${stats([['Overall', Math.floor(overallOf(christopherOf(c).skills))], ['Geld', euro(money)], ['Form', c.form], ['Trainervertrauen', c.trust], ['Energie', 100 - c.fatigue], ['Reihe', lineOf(c)]])}
       ${lastReport(c)}`;
   } else {
     const tile = (id: string, slot: number) => {
@@ -60,7 +66,7 @@ export function hub(c: Career, notice: string, money: number): string {
     main = `<div class="manager">
       <div class="stack">
         <h2>Manager</h2>
-        <p class="meta">Nächstes Spiel: ${fixtureText(c)}</p>
+        <p class="meta">${fixtureText(c)} · ${club(opponentOf(c)).motto}</p>
         ${stats([['Budget', euro(c.budget)], ['Gehälter je Spieltag', euro(c.squad.reduce((s, p) => s + p.wage, 0))], ['Vorstand', c.trust], ['Energie', 100 - c.fatigue]])}
         <div class="row">${button('play', 'Spiel leiten')}${button('simulate', 'Simulieren', 'ghost')}</div>
         <div class="row">${button('training', c.trained ? 'Trainiert' : 'Training', 'link')}${button('market', 'Transfers', 'link')}</div>
@@ -123,7 +129,7 @@ export function table(c: Career): string {
     .join('');
   const own = c.fixtures
     .filter((f) => f.home === 'SCR' || f.away === 'SCR')
-    .map((f) => `<tr><td>${club(f.home).name} – ${club(f.away).name}</td><td>${f.score ? `${f.score[0]} : ${f.score[1]}${f.overtime ? ' n. V.' : ''}` : '–'}</td></tr>`)
+    .map((f) => `<tr><td>${f.stage ? `${STAGE_NAMES[f.stage]}: ` : ''}${club(f.home).name} – ${club(f.away).name}</td><td>${f.score ? `${f.score[0]} : ${f.score[1]}${f.overtime ? ' n. V.' : ''}` : '–'}</td></tr>`)
     .join('');
   return screen('solid', back(), `<h2>Tabelle</h2><table><tr><th>Verein</th><th>Sp</th><th>Tore</th><th>Pkt</th></tr>${rows}</table><p class="meta">Unsere Spiele</p><table>${own}</table>`);
 }

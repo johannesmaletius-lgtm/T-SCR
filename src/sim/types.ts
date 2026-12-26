@@ -36,6 +36,13 @@ export interface Squad {
 
 export type Tactic = 'defensive' | 'balanced' | 'offensive';
 
+/** How a CPU side likes to play; 1 is neutral. */
+export interface Style {
+  check: number;
+  shoot: number;
+  pass: number;
+}
+
 export interface Skater {
   id: string;
   team: TeamId;
@@ -73,7 +80,9 @@ export interface Puck {
 
 export type EventType =
   | 'faceoff' | 'pass' | 'passComplete' | 'interception' | 'takeaway' | 'shot' | 'save' | 'goal'
-  | 'check' | 'call' | 'shiftStart' | 'shiftEnd' | 'whistle' | 'periodEnd' | 'matchEnd';
+  | 'check' | 'call' | 'shiftStart' | 'shiftEnd' | 'whistle' | 'periodEnd' | 'matchEnd' | 'penalty' | 'penaltyEnd';
+
+export type FoulReason = 'interference' | 'behind';
 
 export interface MatchEvent {
   id: number;
@@ -87,6 +96,7 @@ export interface MatchEvent {
   assists?: string[];
   onIce?: string[];
   onCarrier?: boolean;
+  reason?: FoulReason;
   seconds?: number;
 }
 
@@ -121,6 +131,7 @@ export interface PlayerChoice {
 export interface TeamState {
   line: 0 | 1; // line called to play
   shiftTime: number;
+  box: { id: string; role: Role; left: number } | null; // player sent off, place left empty
 }
 
 export interface MatchState {
@@ -130,6 +141,7 @@ export interface MatchState {
     periodSeconds: number;
     periods: number;
     tactics?: [Tactic, Tactic];
+    styles?: [Style, Style];
     autoplay?: boolean; // CPU controls everyone
     decisive?: boolean; // overtime until someone scores
     shifts?: [number, number]; // seconds per shift for our first and second line
@@ -151,4 +163,5 @@ export interface MatchState {
   chain: string[]; // one team's possession order, newest last (assists)
   teams: [TeamState, TeamState];
   deadTime: number;
+  foul: { actor: string; target: string; reason: FoulReason; z: number } | null; // of the current tick
 }

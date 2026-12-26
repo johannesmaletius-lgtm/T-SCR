@@ -12,6 +12,7 @@ export interface PlayerStats {
   turnovers: number;
   checks: number;
   hitsWithoutPuck: number;
+  penalties: number;
   plusMinus: number;
   shifts: number;
   iceTime: number;
@@ -37,6 +38,7 @@ export function playerStats(events: MatchEvent[], id: string, team: TeamId = 0):
     turnovers: count((e) => (e.type === 'takeaway' || e.type === 'interception') && e.target === id),
     checks: by('check'),
     hitsWithoutPuck: count((e) => e.type === 'check' && e.actor === id && e.onCarrier === false),
+    penalties: by('penalty'),
     plusMinus: events
       .filter((e) => e.type === 'goal' && e.onIce?.includes(id))
       .reduce((sum, e) => sum + (e.team === team ? 1 : -1), 0),
@@ -61,7 +63,7 @@ export function grades(s: PlayerStats): Grades {
     offence: grade(4 + s.goals * 2 + s.assists * 1.5 + s.shotsOnGoal * 0.4),
     defence: grade(5 + s.takeaways * 0.7 + (s.checks - s.hitsWithoutPuck) * 0.4 - s.turnovers * 0.35 + s.plusMinus * 0.8),
     teamwork: grade(s.passes ? 2.5 + (7 * s.passesCompleted) / s.passes + Math.min(s.assists, 2) * 0.5 : 4),
-    discipline: grade(9 - s.hitsWithoutPuck * 1.2 - s.longShifts),
+    discipline: grade(9 - s.hitsWithoutPuck * 0.8 - s.penalties * 1.5 - s.longShifts),
   };
 }
 
@@ -78,6 +80,7 @@ export function coachFeedback(s: PlayerStats): string[] {
   if (s.turnovers > s.takeaways) lines.push(`Scheibe verloren: ${s.turnovers}, erobert: ${s.takeaways}. Unter Druck früher abgeben.`);
   else if (s.takeaways) lines.push(`Scheibe erobert: ${s.takeaways}. So fängt unser Angriff an.`);
 
+  if (s.penalties) lines.push(`Strafen: ${s.penalties}. In der Zeit spielen die anderen für dich mit.`);
   if (s.hitsWithoutPuck) lines.push(`Checks gegen Spieler ohne Scheibe: ${s.hitsWithoutPuck}. Geh auf den Puckführenden, sonst fehlst du hinten.`);
   if (s.longShifts) lines.push(`Dein längster Wechsel ging ${s.longestShift} Sekunden. Fahr früher zur Bank.`);
   return lines;
@@ -87,6 +90,7 @@ export function coachFeedback(s: PlayerStats): string[] {
 export function periodTalk(events: MatchEvent[], id: string, period: number): string {
   const s = playerStats(events.filter((e) => e.period === period), id);
   if (s.goals) return 'Das Tor war gut. Jetzt nicht ausruhen.';
+  if (s.penalties) return 'Von der Strafbank aus hilfst du uns nicht.';
   if (s.hitsWithoutPuck) return 'Lass die Leute ohne Scheibe in Ruhe.';
   if (s.turnovers > s.takeaways + 1) return 'Du verlierst die Scheibe zu oft. Früher abgeben.';
   if (!s.passes) return 'In diesem Drittel kam kein Pass von dir. Ruf nach der Scheibe.';

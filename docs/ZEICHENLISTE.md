@@ -10,10 +10,10 @@ Alles Gezeichnete kommt zuerst hier rein. Aufteilung wie von James in Issue #1 v
 | 3 | Trikots und Nummern | Farben, Streifen | Team und Nummer setzen | Farbflächen |
 | 4 | Eis, Linien, Spuren | Materialien, Texturen | Geometrie, Maße | einfache Linien |
 | 5 | Banden, Glas, Tore | Materialien, Vorlage | Geometrie, Kollision | einfach |
-| 6 | Tribünen, Dach, Licht | Module | laden, Kamera frei halten | offen |
-| 7 | Zuschauer (ohne Gesicht) | Modell | instanzieren | offen |
+| 6 | Tribünen, Dach, Licht | Module | laden, Kamera frei halten | per Code gebaut, Module von James können es ersetzen |
+| 7 | Zuschauer (ohne Gesicht) | Modell | instanzieren | per Code gebaut (einfache Figuren) |
 | 8 | Tor-Effekt | Timing, Stil | aus Tor-Ereignis | wartet auf Vorgabe |
-| 9 | Körnung, Papier-Look | Textur | einbauen | offen |
+| 9 | Körnung, Papier-Look | Textur | einbauen | Körnung per Code |
 | 10 | Schriftzug, Typografie | Gestaltung | Text, Layout | Schrift steht |
 | 11 | Arena-Hintergrund | Bild | einbauen | **eingebaut** |
 | 12 | Außenansicht Garmisch | Bild | einbauen | offen |

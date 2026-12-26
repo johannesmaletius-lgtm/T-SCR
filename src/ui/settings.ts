@@ -1,8 +1,10 @@
 import { defaultBindings, loadBindings, type Bindings } from '../input/bindings';
 import type { PlayerChoice } from '../sim/types';
+import { DEFAULT_SKIN, skinId } from '../cosmetics/skins';
 
 export interface Settings {
   player: PlayerChoice;
+  skin: string; // cosmetic only, independent from a career save
   minutes: number; // per period
   highQuality: boolean;
   puckHalo: boolean;
@@ -16,6 +18,7 @@ const KEY = 't-scr.settings.v1';
 export function loadSettings(): Settings {
   const settings: Settings = {
     player: { position: 'W', number: 19, handedness: 'L' },
+    skin: DEFAULT_SKIN,
     minutes: 2,
     highQuality: true,
     puckHalo: true,
@@ -26,6 +29,7 @@ export function loadSettings(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (saved) {
+      settings.skin = skinId(saved.skin);
       const p = saved.player ?? {};
       if (['C', 'W', 'D'].includes(p.position)) settings.player.position = p.position;
       if (['L', 'R'].includes(p.handedness)) settings.player.handedness = p.handedness;

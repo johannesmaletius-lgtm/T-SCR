@@ -4,16 +4,18 @@ import { PLAYER_ID } from '../sim/state';
 import type { MatchState } from '../sim/types';
 import { button, choice, entry } from './html';
 import type { Settings } from './settings';
+import { skinName } from '../cosmetics/skins';
 
-export const title = () => `
+export const title = (s?: Settings) => `
 <div class="screen arena">
-  <p class="meta">Inoffizieller privater Prototyp · Platzhalter-Grafik</p>
+  <p class="meta">Inoffizieller Hockey-Prototyp</p>
   <div class="stack">
     <h1>T-SCR</h1>
     <div class="menu">
       ${entry('career', 'Mein Weg', 'Du bist Christopher.<br>Nur ihn steuerst du.')}
       ${entry('manager', 'Manager', 'Aufstellung, Training,<br>Transfers.')}
       ${entry('quick', 'Schnellspiel', 'Du steuerst<br>das ganze Team.')}
+      ${entry('skins', 'Ausrüstung', skinName(s?.skin ?? 'classic'))}
       ${entry('controls', 'Steuerung', 'Tasten ansehen<br>und ändern')}
     </div>
   </div>
@@ -32,7 +34,7 @@ export const setup = (s: Settings) => `
       <div class="field"><span class="meta">Schusshand</span>${choice('hand', s.player.handedness, [['L', 'Links'], ['R', 'Rechts']])}</div>
       <div class="field"><span class="meta">Minuten je Drittel</span>${choice('minutes', String(s.minutes), [['1', '1'], ['2', '2'], ['3', '3']])}</div>
     </div>
-    ${button('create', 'Weiter')}
+    <div class="row">${button('create', 'Weiter')}${button('skins', 'Ausrüstung: ' + skinName(s.skin), 'ghost')}</div>
   </div>
   <p class="fine">Gemessen wird reine Spielzeit. Erste Reihe: lange Wechsel. Zweite Reihe: kurze.</p>
 </div>`;

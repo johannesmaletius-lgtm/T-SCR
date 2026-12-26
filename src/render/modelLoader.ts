@@ -6,6 +6,8 @@ import type { Skater, TeamId } from '../sim/types';
 import { Animator, splitClips, type ClipParts } from './animator';
 import { checkModel } from './modelContract';
 import { KITS, numberTexture, type PlayerModel } from './playerMesh';
+import type { Skin } from '../cosmetics/skins';
+import { colorInt, dressSkin } from './skinMaterials';
 
 // Picked up at build time: drop skater.glb / goalie.glb into the folder and rebuild.
 const files = import.meta.glob('../../design/assets/models/*.glb', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -89,20 +91,21 @@ function clipsOf(gltf: GLTF) {
   return clips;
 }
 
-export function createModelPlayer(gltf: GLTF, team: TeamId, skater: Skater): PlayerModel {
+export function createModelPlayer(gltf: GLTF, team: TeamId, skater: Skater, skin?: Skin): PlayerModel {
   const group = new THREE.Group();
   group.userData.shared = true;
   const model = clone(gltf.scene);
   const mirrored = skater.handedness === 'R'; // models are authored as left shots
   if (mirrored) model.scale.x = -1;
   const kit = KITS[team];
-  const dress = (source: THREE.Material) => {
+  const dress = (source: THREE.Material, geo: THREE.BufferGeometry) => {
     const material = source.clone() as THREE.MeshStandardMaterial;
     if (material.name === 'number') {
-      material.map = numberTexture(skater.number, kit.trim, mirrored, true);
+      material.map = numberTexture(skater.number, skin ? colorInt(skin.number) : kit.trim, mirrored, true);
       material.transparent = true;
     } else if (material.name in kit) {
       material.color.set(kit[material.name as keyof typeof kit]);
+      if (skin) dressSkin(material, skin, geo);
     }
     return material;
   };
@@ -111,7 +114,7 @@ export function createModelPlayer(gltf: GLTF, team: TeamId, skater: Skater): Pla
     if (!mesh.isMesh) return;
     mesh.castShadow = true;
     mesh.frustumCulled = false; // bounds of a skinned mesh stay at the rest pose
-    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(dress) : dress(mesh.material);
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => dress(m, mesh.geometry)) : dress(mesh.material, mesh.geometry);
   });
   group.add(model);
 

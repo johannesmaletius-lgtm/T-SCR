@@ -8,6 +8,7 @@ import { createModelPlayer, setDetail, type Models } from './modelLoader';
 import { createPlayer, type PlayerModel } from './playerMesh';
 import type { MotionContext } from './motion';
 import { createRink } from './rinkMesh';
+import { skinForPlayer } from '../cosmetics/skins';
 
 export interface ViewOptions {
   puckHalo: boolean;
@@ -78,7 +79,7 @@ export class View {
     this.camera.updateProjectionMatrix();
   }
 
-  setMatch(state: MatchState) {
+  setMatch(state: MatchState, skinId = 'classic') {
     for (const model of this.players.values()) {
       this.scene.remove(model.group);
       model.group.traverse((o) => {
@@ -95,7 +96,8 @@ export class View {
     setDetail(this.models, this.high);
     for (const s of state.skaters) {
       const gltf = s.role === 'G' ? this.models.goalie : this.models.skater;
-      const model = gltf ? createModelPlayer(gltf, s.team, s) : createPlayer(s.team, s);
+      const skin = skinForPlayer(skinId, s);
+      const model = gltf ? createModelPlayer(gltf, s.team, s, skin) : createPlayer(s.team, s, skin);
       this.players.set(s.id, model);
       this.scene.add(model.group);
     }

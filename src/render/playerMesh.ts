@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { Skater, TeamId } from '../sim/types';
 import type { Animator } from './animator';
 import type { MotionContext } from './motion';
+import type { Skin } from '../cosmetics/skins';
+import { colorInt, dressSkin } from './skinMaterials';
 
 /**
  * Grey-box skater, used until a GLB is delivered (docs/MODEL-CONTRACT.md).
@@ -64,7 +66,7 @@ function numberPlate(value: number, color: number) {
   return new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.46), mat);
 }
 
-export function createPlayer(team: TeamId, skater: Skater): PlayerModel {
+export function createPlayer(team: TeamId, skater: Skater, skin?: Skin): PlayerModel {
   const kit = KITS[team];
   const jersey = material('jersey', kit.jersey);
   const trim = material('trim', kit.trim);
@@ -74,6 +76,7 @@ export function createPlayer(team: TeamId, skater: Skater): PlayerModel {
   const gloves = material('gloves', kit.gloves);
   const skates = material('skates', kit.skates);
   const stick = material('stick', kit.stick);
+  if (skin) for (const mat of [jersey, trim, pants, helmet, gloves, skates, stick]) dressSkin(mat, skin);
   const goalie = skater.role === 'G';
   const side = skater.handedness === 'R' ? 1 : -1; // model +x is the skater's left
 
@@ -102,7 +105,7 @@ export function createPlayer(team: TeamId, skater: Skater): PlayerModel {
   }
   torso.add(box(0.21, 0.2, 0.21, cage, 0, 0.77, 0.01));
   torso.add(box(0.29, 0.16, 0.29, helmet, 0, 0.9, 0));
-  const plate = numberPlate(skater.number, kit.trim);
+  const plate = numberPlate(skater.number, skin ? colorInt(skin.number) : kit.trim);
   plate.position.set(0, 0.4, -0.176);
   plate.rotation.y = Math.PI;
   torso.add(plate);

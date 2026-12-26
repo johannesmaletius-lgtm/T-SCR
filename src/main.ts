@@ -29,10 +29,12 @@ import * as screens from './ui/screens';
 import * as story from './ui/storyScreens';
 import { loadSettings, saveSettings } from './ui/settings';
 import { createTouchControls } from './ui/touch';
+import { skinId } from './cosmetics/skins';
+import { wardrobe } from './ui/wardrobe';
 
 type Screen =
   | 'title' | 'setup' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'chapter' | 'briefing' | 'dressingRoom' | 'finale' | 'game' | 'pause' | 'controls' | 'final'
-  | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken';
+  | 'skins' | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken';
 
 const settings = loadSettings();
 const input = new InputBuffer();
@@ -69,7 +71,8 @@ let benchToggled = false; // the player asked for the opposite of the setting, f
 function show(next: Screen) {
   screen = next;
   const html: Record<Screen, () => string> = {
-    title: () => screens.title(),
+    title: () => screens.title(settings),
+    skins: () => wardrobe(settings.skin),
     setup: () => screens.setup(settings),
     opening: hubs.opening,
     locker: hubs.locker,
@@ -106,7 +109,7 @@ function save(next: Career) {
 
 function enter(config: MatchConfig | null) {
   match = config ? createMatch(config) : practice!.match;
-  view.setMatch(match);
+  view.setMatch(match, settings.skin);
   heard = match.events.length;
   fastForward = benchToggled = false;
   show('game');
@@ -279,6 +282,18 @@ const actions: Record<string, (value: string) => void> = {
     career = null;
     live = false;
     open(careerMode);
+  },
+  skins: () => {
+    returnTo = screen;
+    show('skins');
+  },
+  'skin-select': (v) => {
+    settings.skin = skinId(v);
+    saveSettings(settings);
+    const offset = screenRoot.scrollTop;
+    show('skins');
+    screenRoot.scrollTop = offset;
+    screenRoot.querySelector<HTMLButtonElement>(`[data-action="skin-select"][data-value="${settings.skin}"]`)?.focus({ preventScroll: true });
   },
   controls: () => {
     returnTo = screen;
@@ -514,7 +529,7 @@ function frame(now: number) {
 view.setQuality(settings.highQuality);
 void loadModels().then(({ models, problems }) => {
   view.models = models;
-  if (match) view.setMatch(match);
+  if (match) view.setMatch(match, settings.skin);
   for (const problem of problems) console.warn(problem);
 });
 show('title');

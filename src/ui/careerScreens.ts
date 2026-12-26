@@ -32,7 +32,7 @@ export function hub(c: Career, notice: string): string {
   const over = c.matchday > SEASON_DAYS;
   const top = `<p class="meta">SC Riessersee · Saison 1 · ${over ? 'beendet' : `Spieltag ${c.matchday} von ${SEASON_DAYS}`}</p>`;
   const note = notice ? `<p class="fine notice">${notice}</p>` : '';
-  const links = `<div class="row">${player ? button('drills', 'Übung', 'link') : ''}${button('table', 'Tabelle', 'link')}${button('data', 'Speicherstand', 'link')}${button('home', 'Hauptmenü', 'link')}</div>`;
+  const links = `<div class="row">${player ? button('drills', 'Übung', 'link') + button('skins', 'Ausrüstung', 'link') : ''}${button('table', 'Tabelle', 'link')}${button('data', 'Speicherstand', 'link')}${button('home', 'Hauptmenü', 'link')}</div>`;
   const rank = standings(c).findIndex((r) => r.club === 'SCR') + 1;
 
   let main: string;

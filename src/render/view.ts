@@ -30,13 +30,13 @@ export class View {
   private sun = new THREE.DirectionalLight(0xffffff, 1.5);
   private focus = new THREE.Vector2();
   private pull = 1;
-  private high = true;
-  private lastEvent = 0;
-  private carry = new THREE.Vector2(); // puck riding on the blade while stickhandling
   private effects = new IceEffects();
   private cut: Cut = 'broadcast';
   private cutTick = 0;
   private cutAngle = 0;
+  private high = true;
+  private lastEvent = 0;
+  private carry = new THREE.Vector2(); // puck riding on the blade while stickhandling
   models: Models = {}; // delivered GLBs; empty means grey-box
 
   constructor(private container: HTMLElement) {
@@ -89,10 +89,10 @@ export class View {
       });
     }
     this.players.clear();
-    setDetail(this.models, this.high);
     this.effects.reset();
     this.cut = 'broadcast';
     this.cutTick = 0;
+    setDetail(this.models, this.high);
     for (const s of state.skaters) {
       const gltf = s.role === 'G' ? this.models.goalie : this.models.skater;
       const model = gltf ? createModelPlayer(gltf, s.team, s) : createPlayer(s.team, s);
@@ -181,24 +181,6 @@ export class View {
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** The simulation carries the puck at a fixed point; on screen it moves with the blade. */
-  private followBlade(state: MatchState, dt: number) {
-    const model = state.puck.owner ? this.players.get(state.puck.owner) : undefined;
-    let x = 0;
-    let z = 0;
-    if (model?.animator && model.group.visible && state.phase === 'play') {
-      const { blade, bladeDown } = model.animator;
-      const a = model.group.rotation.y;
-      const limit = bladeDown * Math.min(1, 0.3 / Math.max(1e-6, Math.hypot(blade.x, blade.z)));
-      x = (blade.x * Math.cos(a) + blade.z * Math.sin(a)) * limit;
-      z = (-blade.x * Math.sin(a) + blade.z * Math.cos(a)) * limit;
-    }
-    // Released pucks go back to the simulated line quickly, without a jump.
-    const k = 1 - Math.exp(-dt * (model ? 26 : 12));
-    this.carry.x += (x - this.carry.x) * k;
-    this.carry.y += (z - this.carry.y) * k;
-  }
-
   private setFov(fov: number) {
     if (this.camera.fov === fov) return;
     this.camera.fov = fov;
@@ -227,6 +209,24 @@ export class View {
   /** True while an ice-level shot is on screen. */
   get inCloseUp() {
     return this.cut !== 'broadcast';
+  }
+
+  /** The simulation carries the puck at a fixed point; on screen it moves with the blade. */
+  private followBlade(state: MatchState, dt: number) {
+    const model = state.puck.owner ? this.players.get(state.puck.owner) : undefined;
+    let x = 0;
+    let z = 0;
+    if (model?.animator && model.group.visible && state.phase === 'play') {
+      const { blade, bladeDown } = model.animator;
+      const a = model.group.rotation.y;
+      const limit = bladeDown * Math.min(1, 0.3 / Math.max(1e-6, Math.hypot(blade.x, blade.z)));
+      x = (blade.x * Math.cos(a) + blade.z * Math.sin(a)) * limit;
+      z = (-blade.x * Math.sin(a) + blade.z * Math.cos(a)) * limit;
+    }
+    // Released pucks go back to the simulated line quickly, without a jump.
+    const k = 1 - Math.exp(-dt * (model ? 26 : 12));
+    this.carry.x += (x - this.carry.x) * k;
+    this.carry.y += (z - this.carry.y) * k;
   }
 
   /** Screen position in CSS pixels of a point above the ice. */

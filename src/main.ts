@@ -331,8 +331,17 @@ window.addEventListener('blur', interrupt);
 window.addEventListener('gamepaddisconnected', interrupt);
 document.addEventListener('visibilitychange', () => document.hidden && interrupt());
 
+/** An embedded page can be refused the gamepad; that must not stop the game. */
+function connectedPad(): Gamepad | null {
+  try {
+    return [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function pollGamepad() {
-  const pad = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected);
+  const pad = connectedPad();
   if (!pad) return;
   const state = readGamepad(pad);
   input.set('pad', state.actions, state.stick);

@@ -22,6 +22,12 @@ See [MODEL-CONTRACT.md](MODEL-CONTRACT.md). `src/render/playerMesh.ts` is the gr
 
 Rink: 60 × 30 m, corner radius 8.5 m, goal lines 4 m from the end boards. Blue lines at ±7.14 m and the venue measurements are **not verified**.
 
+## Ice effects and close-ups
+
+`src/render/iceEffects.ts` (snow, skate marks, goal lamp) and `src/render/director.ts` (goal and centre-faceoff cameras) only read the match state.
+Close-ups switch on once `skater.glb` is loaded; reduced motion and practice keep the broadcast view.
+Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
+
 ## Career rules
 
 - SCR is always team 0 in the engine; home/away only affects the schedule and the income.

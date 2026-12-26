@@ -79,6 +79,25 @@ describe('goalie and teammates', () => {
     expect(eventsOf(m, 'save').length).toBeGreaterThan(0);
   });
 
+  it.each([
+    ['from the wing into the far corner', 19, 6, -1],
+    ['from point blank across the goalie', 22, 2, -1],
+    ['from the slot into a corner', 18, 0, 1],
+  ])('can be beaten %s, but not every time', (_label, x, z, aim) => {
+    let goals = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const m = newMatch({ seed });
+      scenario(m, ['h-christopher', 'a-g']);
+      place(m, 'h-christopher', x, z, Math.atan2(-z, 26 - x));
+      givePuck(m, 'h-christopher');
+      stepFor(m, 0.5, cmd({ shoot: true }));
+      stepFor(m, 1.2, cmd({ move: { x: 0, z: aim } }));
+      goals += m.score[0];
+    }
+    expect(goals / 60).toBeGreaterThan(0.02); // sharp angles stay hard
+    expect(goals / 60).toBeLessThan(0.7);
+  });
+
   it('passes to a teammate who calls for the puck', () => {
     const m = newMatch();
     const mate = m.skaters.find((s) => s.team === 0 && s.onIce && s.role !== 'G' && s.id !== 'h-christopher')!;

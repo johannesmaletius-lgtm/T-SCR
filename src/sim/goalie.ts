@@ -8,8 +8,10 @@ import { angleOf, clamp, dist, distToSegment, length, normalize, sub } from './v
 
 // Balance knobs.
 const REACTION = 0.2; // seconds before a goalie reads a shot
-const REACH = 0.38;
-const REACH_DOWN = 0.48; // butterfly
+const REACH = 0.42;
+const REACH_DOWN = 0.56; // butterfly
+const MISREAD = 0.7; // meters of error when guessing where a shot goes
+const DEPTH = 1.05; // how far the goalie comes out to cut the angle
 
 /** Returns true when a goalie stopped play. */
 export function updateGoalies(state: MatchState): boolean {
@@ -44,17 +46,23 @@ function position(state: MatchState, g: Skater) {
   const target = { x: goalX - end * 0.5, z: (Math.sign(seen.z) || 1) * 0.75 };
   if ((seen.x - goalX) * end < -0.3) {
     const n = normalize(sub(seen, { x: goalX, z: 0 }));
-    target.x = goalX - end * clamp(Math.abs(n.x) * 1.2, 0.5, 1.2);
-    target.z = clamp(n.z * 1.1, -0.95, 0.95);
+    target.x = goalX - end * clamp(Math.abs(n.x) * DEPTH, 0.45, DEPTH);
+    target.z = clamp(n.z * DEPTH, -0.95, 0.95);
   }
 
   if (shotAgainst(state, g) && puck.vel.x * end > 5) {
+    if (g.ai.held === 0) {
+      // Every shot is read a little differently: how fast, and how well.
+      g.ai.wait = REACTION * (0.6 + state.rng.next() * 0.9);
+      g.ai.guess = (state.rng.next() - 0.5) * MISREAD;
+      g.ai.seal = 0.62 + state.rng.next() * 0.5; // gaps under arms and pads
+    }
     g.ai.held += DT;
-    if (g.ai.held > REACTION) {
+    if (g.ai.held > g.ai.wait) {
       const t = (g.pos.x - puck.pos.x) / puck.vel.x;
       if (t > 0) {
         target.x = g.pos.x;
-        target.z = clamp(puck.pos.z + puck.vel.z * t, -0.95, 0.95);
+        target.z = clamp(puck.pos.z + puck.vel.z * t + g.ai.guess, -0.95, 0.95);
       }
       if (g.anim !== 'butterfly') {
         g.anim = 'butterfly';
@@ -84,7 +92,8 @@ function save(state: MatchState, g: Skater) {
     return;
   }
   if (g.pickupLock > 0) return;
-  const reach = (g.anim === 'butterfly' ? REACH_DOWN : REACH) + PUCK_RADIUS;
+  const seal = shotAgainst(state, g) ? g.ai.seal : 1;
+  const reach = (g.anim === 'butterfly' ? REACH_DOWN : REACH) * seal + PUCK_RADIUS;
   const next = { x: puck.pos.x + puck.vel.x * DT, z: puck.pos.z + puck.vel.z * DT };
   if (distToSegment(g.pos, puck.pos, next) > reach) return;
   const speed = length(puck.vel);

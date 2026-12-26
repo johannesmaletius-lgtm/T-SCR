@@ -33,7 +33,7 @@ export interface Skater {
   calling: number; // seconds left of a call for the puck
   anim: Anim;
   animTime: number;
-  ai: { wait: number; move: Vec; sprint: boolean; wantCharge: number; held: number };
+  ai: { wait: number; move: Vec; sprint: boolean; wantCharge: number; held: number; guess: number; seal: number };
 }
 
 export interface Puck {

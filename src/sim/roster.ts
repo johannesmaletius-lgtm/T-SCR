@@ -22,7 +22,7 @@ function skater(id: string, team: TeamId, role: Role, line: 0 | 1 | null, name: 
     calling: 0,
     anim: 'idle',
     animTime: 0,
-    ai: { wait: 0, move: { x: 0, z: 0 }, sprint: false, wantCharge: 0, held: 0 },
+    ai: { wait: 0, move: { x: 0, z: 0 }, sprint: false, wantCharge: 0, held: 0, guess: 0, seal: 1 },
   };
 }
 

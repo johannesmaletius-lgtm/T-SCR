@@ -105,7 +105,7 @@ export class View {
       puck: state.puck.pos,
       puckVel: state.puck.vel,
       carrying: state.puck.owner === s.id,
-      mood: winner === null ? null : winner === s.team ? 'celebrate' : 'dejected',
+      mood: winner === null ? null : winner !== s.team ? 'dejected' : last?.actor === s.id && s.role !== 'G' ? 'kneeSlide' : 'celebrate',
     };
   }
 

@@ -3,7 +3,7 @@ import type { Skater } from '../sim/types';
 import { clamp } from '../sim/vec';
 import { pickClip } from './modelContract';
 import {
-  LAYERS, SLAP_FROM, approach, goalieBase, mirrorClip, saveClip, sideways, skaterBase, strideRate,
+  LAYERS, SLAP_FROM, approach, checkClip, goalieBase, hitClip, mirrorClip, passClip, saveClip, sideways, skaterBase, strideRate,
   type Layer, type LayerName, type MotionContext, type Weights,
 } from './motion';
 
@@ -73,6 +73,7 @@ export class Animator {
   private turn = 0;
   private vel = new THREE.Vector2();
   private accel = new THREE.Vector2();
+  private jolt = 0;
   private look = 0;
   private lastAnim = '';
   private lastCharge = -1;
@@ -172,7 +173,10 @@ export class Animator {
       const d = this.facing === null ? 0 : Math.atan2(Math.sin(s.facing - this.facing), Math.cos(s.facing - this.facing));
       // A reset to a faceoff turns players on the spot; that is not a curve.
       this.turn = approach(this.turn, Math.abs(d) > 1 ? 0 : d / dt, 11, dt);
-      v1.set(s.vel.x - this.vel.x, s.vel.z - this.vel.y, 0).divideScalar(dt);
+      v1.set(s.vel.x - this.vel.x, s.vel.z - this.vel.y, 0);
+      // The pose can follow the impact a frame later, so the peak lingers briefly.
+      this.jolt = Math.max(v1.length(), this.jolt * Math.exp(-6 * dt));
+      v1.divideScalar(dt);
       if (v1.length() > 60) v1.setLength(60);
       this.accel.x = approach(this.accel.x, v1.x, 7, dt);
       this.accel.y = approach(this.accel.y, v1.y, 7, dt);
@@ -185,14 +189,16 @@ export class Animator {
     if (mood === this.mood) return;
     this.mood = mood;
     if (mood) this.play(mood);
-    else this.release('celebrate', 'dejected');
+    else this.release('celebrate', 'kneeSlide', 'dejected');
   }
 
   private skaterActions(s: Skater, c: MotionContext) {
     this.setMood(c.mood);
     const started = s.anim !== this.lastAnim || (s.animTime < 0.02 && ['pass', 'shoot', 'check'].includes(s.anim) && (this.active()?.time ?? 1) > 0.1);
     if (started) {
-      if (s.anim === 'pass' || s.anim === 'check' || s.anim === 'recovery') this.play(s.anim);
+      if (s.anim === 'pass') this.play(passClip(s, c.puckVel));
+      else if (s.anim === 'check') this.play(checkClip(Math.hypot(s.vel.x, s.vel.z)));
+      else if (s.anim === 'recovery') this.play(hitClip(this.jolt));
       else if (s.anim === 'shoot') this.play(this.lastCharge >= SLAP_FROM ? 'shoot' : 'wrist');
       if (s.anim === 'stop') this.restart('stop');
     }
@@ -321,7 +327,7 @@ export class Animator {
     const neck = this.bones.get('neck');
     if (!head || !neck) return;
     const busy = this.active()?.name;
-    const free = busy === 'celebrate' || busy === 'dejected' || busy === 'recovery' || busy === 'cover' ? 0 : 1;
+    const free = busy === 'celebrate' || busy === 'kneeSlide' || busy === 'dejected' || busy === 'recovery' || busy === 'knockdown' || busy === 'hipCheck' || busy === 'cover' ? 0 : 1;
     const dx = c.puck.x - s.pos.x;
     const dz = c.puck.z - s.pos.z;
     let angle = 0;

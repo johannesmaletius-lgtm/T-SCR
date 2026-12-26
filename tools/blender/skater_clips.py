@@ -260,6 +260,19 @@ def give():
     return c
 
 
+def backhand():
+    """Pass to the far side: the puck is swept across the body off the back of the blade."""
+    c = Clip('backhand', 0.62, py=-0.195, pitch=34)
+    c.key(0.00, bx=0.20, by=0, bz=0.76, az=58, el=54, bladeRoll=-4, sYaw=-10, sPitch=26, sRoll=4, px=0.0, pz=-0.10, hYaw=-6, atL=0.74)
+    c.key(0.08, bx=-0.08, by=0, bz=0.86, az=84, el=52, bladeRoll=-10, sYaw=-26, sRoll=-2, px=-0.03, hYaw=-14)
+    c.key(0.19, bx=-0.40, by=0.07, bz=0.92, az=108, el=45, bladeRoll=-26, sYaw=-46, sPitch=30, sRoll=-6, px=-0.06, hYaw=-10, atL=0.70)
+    c.key(0.29, bx=-0.42, by=0.08, bz=0.90, az=109, el=45, bladeRoll=-26, sYaw=-46, px=-0.06)
+    c.key(0.62, bx=0.28, by=0, bz=0.75, az=50, el=54, bladeRoll=0, sYaw=-12, sPitch=24, sRoll=4, px=0, pz=-0.10, hYaw=0, atL=0.76)
+    foot(c, 'L', [(0, 0.20, 0, 0.02, 6, 0, 0), (0.19, 0.19, 0, 0.12, 0, 0, 0), (0.62, 0.20, 0, -0.02, 9, 0, 0)])
+    foot(c, 'R', [(0, 0.20, 0, -0.08, 12, 0, 0), (0.19, 0.23, 0, -0.18, 20, 6, 8), (0.62, 0.20, 0, -0.02, 9, 0, 0)])
+    return c
+
+
 def receive():
     """Soft hands: reach out, then give with the puck."""
     c = Clip('receive', 0.46, py=-0.185, pitch=34)
@@ -370,6 +383,56 @@ def recovery():
     return c
 
 
+def hip_check():
+    """Hip check: turns side-on, folds over low and drives the right hip through the opponent."""
+    c = Clip('hipCheck', 0.80)
+    c.key(0.00, py=-0.165, pz=-0.10, px=0, pitch=30, yaw=0, roll=0, sPitch=24, sYaw=-12, sRoll=4, hPitch=8, hYaw=0, bx=0.28, by=0, bz=0.75, az=50, el=54, atL=0.76, atR=1.10)
+    c.key(0.12, py=-0.36, pz=-0.06, pitch=42, yaw=26, sPitch=30, sYaw=-4, hYaw=-14, bx=0.50, by=0.14, bz=0.66, az=30, el=38)
+    c.key(0.24, py=-0.27, pz=0.26, px=0.02, pitch=50, yaw=66, roll=-6, sPitch=32, sYaw=8, sRoll=-4, hPitch=6, hYaw=-28, bx=0.84, by=0.22, bz=0.50, az=2, el=26, atL=0.90)
+    c.key(0.38, py=-0.24, pz=0.28, px=0.03, pitch=46, yaw=70, roll=-9, sPitch=28, sYaw=10, hPitch=6, hYaw=-30, bx=0.85, by=0.26, bz=0.50, az=1, el=25, atL=0.90)
+    c.key(0.58, py=-0.24, pz=0.06, px=0.01, pitch=38, yaw=28, roll=-3, sPitch=26, sYaw=-2, hYaw=-16, bx=0.56, by=0.14, bz=0.62, az=26, el=38)
+    c.key(0.80, py=-0.165, pz=-0.10, px=0, pitch=30, yaw=0, roll=0, sPitch=24, sYaw=-12, sRoll=4, hPitch=8, hYaw=0, bx=0.28, by=0, bz=0.75, az=50, el=54, atL=0.76)
+    foot(c, 'L', [(0, 0.20, 0, -0.02, 9, 0, 0), (0.14, 0.24, 0, -0.14, 34, 4, 0), (0.26, 0.20, 0, -0.18, 64, 14, 0), (0.42, 0.20, 0, -0.16, 66, 12, 0), (0.60, 0.22, 0.02, -0.08, 34, 0, 0), (0.80, 0.20, 0, -0.02, 9, 0, 0)])
+    foot(c, 'R', [(0, 0.20, 0, -0.02, 9, 0, 0), (0.14, 0.20, 0.03, 0.10, -20, 0, 0), (0.26, 0.10, 0, 0.34, -56, -8, 0), (0.42, 0.10, 0, 0.36, -58, -8, 0), (0.60, 0.17, 0.02, 0.16, -22, 0, 0), (0.80, 0.20, 0, -0.02, 9, 0, 0)])
+    return c
+
+
+def knockdown():
+    """Big hit: feet fly out, the skater lands on the seat, slides, rolls onto a knee and gets up."""
+    c = Clip('knockdown', 1.24)
+    c.key(0.00, py=-0.15, pz=-0.10, px=0, pitch=26, yaw=0, roll=0, sPitch=14, sYaw=-12, sRoll=4, hPitch=6, hRoll=0, holdL=1, bx=0.30, by=0.02, bz=0.74, az=48, el=52)
+    c.key(0.09, py=-0.13, pz=-0.24, pitch=-10, roll=-8, sPitch=-18, sYaw=20, sRoll=-8, hPitch=-14, holdL=0, bx=0.58, by=0.52, bz=0.66, az=16, el=14,
+          handLX=0.50, handLY=0.16, handLZ=0.14, handLP=-80)
+    c.key(0.30, py=-0.70, pz=-0.42, pitch=-36, roll=-5, sPitch=20, sYaw=8, sRoll=2, hPitch=26, bx=0.50, by=0.52, bz=0.44, az=14, el=2,
+          handLX=0.42, handLY=-0.34, handLZ=-0.10, handLP=-10)
+    c.key(0.40, py=-0.725, pz=-0.42, pitch=-40, sPitch=24, sYaw=4, hPitch=30, bx=0.54, by=0.40, bz=0.46, az=14, el=6, handLX=0.42, handLY=-0.38, handLZ=-0.14)
+    c.key(0.58, py=-0.71, pz=-0.38, px=0, pitch=-24, roll=-8, yaw=0, sPitch=28, sYaw=6, hPitch=22, bx=0.52, by=0.26, bz=0.52, az=18, el=14, handLX=0.40, handLY=-0.40, handLZ=0.0)
+    c.key(0.84, py=-0.44, pz=-0.10, px=0.02, pitch=36, roll=-4, yaw=8, sPitch=26, sYaw=-2, sRoll=4, hPitch=6, holdL=0, bx=0.36, by=0.02, bz=0.86, az=42, el=44, handLX=0.30, handLY=-0.38, handLZ=0.30, handLP=-20)
+    c.key(1.02, py=-0.29, pz=-0.09, px=0.01, pitch=38, roll=-1, yaw=2, sPitch=26, sYaw=-8, holdL=0.7, bx=0.30, by=0, bz=0.80, az=48, el=52)
+    c.key(1.24, py=-0.165, pz=-0.10, px=0, pitch=30, roll=0, yaw=0, sPitch=24, sYaw=-12, sRoll=4, hPitch=8, holdL=1, bx=0.28, by=0, bz=0.75, az=50, el=54)
+    foot(c, 'L', [(0, 0.20, 0, 0, 9, 0, 0), (0.12, 0.26, 0.18, 0.26, 14, 0, -30), (0.27, 0.30, 0.40, 0.36, 16, 0, -52), (0.42, 0.28, 0.16, 0.42, 16, 0, -34), (0.60, 0.26, 0.02, 0.30, 14, 0, -6), (0.84, 0.25, 0, 0.18, 12, 0, 0), (1.24, 0.20, 0, -0.02, 9, 0, 0)])
+    foot(c, 'R', [(0, 0.20, 0, -0.02, 9, 0, 0), (0.12, 0.22, 0.12, 0.22, 12, 0, -22), (0.27, 0.22, 0.28, 0.40, 14, 0, -44), (0.42, 0.22, 0.08, 0.44, 14, 0, -26), (0.60, 0.24, 0.03, 0.10, 14, 0, 10),
+                  (0.80, 0.20, 0.05, -0.40, 10, 4, 54), (0.92, 0.20, 0.04, -0.36, 10, 2, 44), (1.08, 0.20, 0.02, -0.16, 9, 0, 14), (1.24, 0.20, 0, -0.02, 9, 0, 0)])
+    return c
+
+
+def knee_slide():
+    """Goal: drops to one knee, slides and saws the air with the free fist."""
+    c = Clip('kneeSlide', 3.0)
+    c.key(0.00, py=-0.165, pz=-0.10, pitch=30, sPitch=24, sYaw=-12, sRoll=4, hPitch=8, holdL=1, bx=0.28, by=0, bz=0.75, az=50, el=54, atR=1.10)
+    c.key(0.16, holdL=0)
+    c.key(0.42, py=-0.44, pz=-0.10, pitch=14, sPitch=4, sYaw=6, sRoll=0, hPitch=-6, bx=-0.62, by=0.30, bz=0.80, az=128, el=16, atR=1.02, handLX=0.34, handLY=0.40, handLZ=0.22, handLP=-150)
+    for i in range(4):
+        t = 0.62 + i * 0.40
+        c.key(t, py=-0.43, pitch=12, sPitch=0, sYaw=10, hPitch=-8, handLX=0.30, handLY=0.46, handLZ=0.22, handLP=-155)
+        c.key(t + 0.17, py=-0.465, pitch=18, sPitch=16, sYaw=-12, hPitch=4, handLX=0.20, handLY=-0.20, handLZ=0.30, handLP=-95)
+    c.key(2.30, py=-0.43, pz=-0.10, pitch=8, sPitch=-10, sYaw=2, hPitch=-14, bx=-0.62, by=2.00, bz=0.52, az=122, el=-58, atR=0.96, handLX=0.46, handLY=0.56, handLZ=0.10, handLP=-160)
+    c.key(3.00, py=-0.435, pitch=9, sPitch=-9, hPitch=-13, bx=-0.62, by=1.98, bz=0.53, handLX=0.48, handLY=0.55, handLZ=0.10, handLP=-160)
+    foot(c, 'L', [(0, 0.20, 0, 0, 9, 0, 0), (0.40, 0.22, 0, 0.32, 10, 0, 0), (3.0, 0.22, 0, 0.32, 10, 0, 0)])
+    foot(c, 'R', [(0, 0.20, 0, -0.02, 9, 0, 0), (0.20, 0.20, 0.05, -0.26, 8, 0, 24), (0.42, 0.19, 0.05, -0.50, 6, 0, 64), (3.0, 0.19, 0.05, -0.50, 6, 0, 64)])
+    return c
+
+
 # ------------------------------------------------------------ emotion and bench
 
 def celebrate():
@@ -421,4 +484,4 @@ def bench():
 
 
 CLIPS = [idle, faceoff, glide, push, sprint, lambda: turn('L'), lambda: turn('R'), lambda: cross('L'), lambda: cross('R'), stop,
-         dribble, give, receive, wind_up, slap, wrist, call, poke, check, recovery, celebrate, dejected, bench]
+         dribble, give, backhand, receive, wind_up, slap, wrist, call, poke, check, hip_check, recovery, knockdown, celebrate, knee_slide, dejected, bench]

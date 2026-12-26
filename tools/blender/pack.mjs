@@ -12,7 +12,7 @@ const root = doc.getRoot();
 
 await doc.transform(
   weld(),
-  resample({ tolerance: 4e-4 }),
+  resample({ tolerance: 1e-3 }),
   quantize({ quantizePosition: 14, quantizeNormal: 8, quantizeColor: 8, quantizeTexcoord: 10, quantizeWeight: 8 }),
 );
 

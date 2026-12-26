@@ -6,7 +6,7 @@ export const SKATER_CLIPS: Anim[] = ['idle', 'glide', 'push', 'turnLeft', 'turnR
 export const GOALIE_CLIPS: Anim[] = ['ready', 'butterfly', 'saveLeft', 'saveRight', 'recovery'];
 /** Nice to have: used when present, otherwise the related clip in FALLBACKS plays. */
 export const EXTRA_CLIPS = {
-  skater: ['faceoff', 'sprint', 'crossLeft', 'crossRight', 'dribble', 'receive', 'wrist', 'call', 'poke', 'celebrate', 'dejected'],
+  skater: ['faceoff', 'sprint', 'crossLeft', 'crossRight', 'dribble', 'receive', 'wrist', 'call', 'poke', 'backhand', 'hipCheck', 'knockdown', 'celebrate', 'kneeSlide', 'dejected'],
   goalie: ['shuffleLeft', 'shuffleRight', 'cover', 'celebrate', 'dejected'],
 };
 // Provisional: not yet measured on a real phone. Eight figures are on the ice at once.
@@ -48,6 +48,10 @@ const FALLBACKS: Record<string, string[]> = {
   receive: ['glide'],
   wrist: ['shoot'],
   poke: ['pass'],
+  backhand: ['pass'],
+  hipCheck: ['check'],
+  knockdown: ['recovery'],
+  kneeSlide: ['celebrate'],
   shuffleLeft: ['ready'],
   shuffleRight: ['ready'],
   cover: ['butterfly'],

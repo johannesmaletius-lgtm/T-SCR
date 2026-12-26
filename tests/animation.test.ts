@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Animator, splitClips } from '../src/render/animator';
 import { EXTRA_CLIPS, checkModel } from '../src/render/modelContract';
 import { describeModel } from '../src/render/modelLoader';
-import { goalieBase, mirrorClip, saveClip, skaterBase, type MotionContext } from '../src/render/motion';
+import { checkClip, goalieBase, hitClip, mirrorClip, passClip, saveClip, skaterBase, type MotionContext } from '../src/render/motion';
 import { createMatch, step } from '../src/sim/match';
 import { DT } from '../src/sim/state';
 import { idleCommand, type Skater } from '../src/sim/types';
@@ -83,6 +83,16 @@ describe('choice of clips', () => {
     expect(goalieBase(g).shuffleRight).toBe(1);
     const shot = (z: number) => saveClip(g, { x: 8, z: 0 }, { x: -20, z: (z / 8) * 20 });
     expect([shot(0.6), shot(-0.6), shot(0)]).toEqual(['saveRight', 'saveLeft', 'butterfly']);
+  });
+
+  it('passes off the backhand to the far side of the stick', () => {
+    const [left, right] = [at({ handedness: 'L' }), at({ handedness: 'R' })];
+    const toRight = { x: 10, z: 10 };
+    expect([passClip(left, toRight), passClip(right, toRight), passClip(left, { x: 15, z: 0 })]).toEqual(['backhand', 'pass', 'pass']);
+  });
+
+  it('grades checks and hits by force', () => {
+    expect([checkClip(5), checkClip(9.5), hitClip(2), hitClip(4)]).toEqual(['check', 'hipCheck', 'recovery', 'knockdown']);
   });
 
   it('swaps sides for mirrored models', () => {

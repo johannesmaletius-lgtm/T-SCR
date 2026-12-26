@@ -14,10 +14,10 @@ Answers to the Issue #1 review. The loader is in `src/render/modelLoader.ts`; th
 |-------|-------|----------|
 | skating | `idle`, `faceoff`, `glide`, `push`, `sprint`, `turnLeft/Right`, `crossLeft/Right`, `stop`, `bench` | loops (`stop` holds), blended by speed and curve; strides share one phase |
 | stick | `dribble` | upper body while carrying the puck |
-| actions | `pass`, `receive`, `wrist`, `shoot`, `call`, `poke`, `check`, `recovery` | once over the skating; `shoot` is the slap shot, `wrist` a barely charged one |
+| actions | `pass`, `backhand`, `receive`, `wrist`, `shoot`, `call`, `poke`, `check`, `hipCheck` (at speed), `recovery`, `knockdown` (hard hits) | once over the skating; `shoot` is the slap shot, `wrist` a barely charged one |
 | wind-up | `shotCharge` | position = charge |
 | goalie | `ready`, `shuffleLeft/Right`, `butterfly`, `saveLeft` (glove), `saveRight` (blocker), `cover`, `recovery` | the save side follows the path of the puck |
-| goals | `celebrate`, `dejected` | once and hold |
+| goals | `kneeSlide` (scorer), `celebrate`, `dejected` | once and hold |
 
 - Clips are split at the waist by bone name: spine, chest, neck, head, arms, hands, hem, stick and grip are the upper body.
 - Bones `gripL` and `gripR` are children of `stick` and mark the hands. After blending, both arms are solved onto them (`upperArm`, `foreArm`, `hand`).

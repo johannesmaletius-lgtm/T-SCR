@@ -11,7 +11,7 @@ export interface MotionContext {
   puck: Vec;
   puckVel: Vec;
   carrying: boolean;
-  mood: 'celebrate' | 'dejected' | null; // after a goal and after the final whistle
+  mood: 'celebrate' | 'kneeSlide' | 'dejected' | null; // after a goal and after the final whistle
 }
 
 export type Weights = Record<string, number>;
@@ -88,15 +88,19 @@ const layer = (clip: string, legs: number, fadeIn = 0.06, fadeOut = 0.2, hold = 
 
 export const LAYERS = {
   pass: layer('pass', 0.35, 0.04),
+  backhand: layer('backhand', 0.35, 0.04),
   receive: layer('receive', 0.1, 0.08),
   shotCharge: layer('shotCharge', 0.75, 0.1, 0.12, true),
   shoot: layer('shoot', 0.9, 0.035, 0.24),
   wrist: layer('wrist', 0.75, 0.035, 0.22),
   check: layer('check', 1, 0.05, 0.22),
+  hipCheck: layer('hipCheck', 1, 0.05, 0.22),
   recovery: layer('recovery', 1, 0.05, 0.25),
+  knockdown: layer('knockdown', 1, 0.05, 0.22),
   call: layer('call', 0, 0.12, 0.2),
   poke: layer('poke', 0.7, 0.05),
   celebrate: layer('celebrate', 1, 0.18, 0.35, true),
+  kneeSlide: layer('kneeSlide', 1, 0.15, 0.35, true),
   dejected: layer('dejected', 1, 0.35, 0.35, true),
   butterfly: layer('butterfly', 1, 0.04, 0.1, true),
   saveLeft: layer('saveLeft', 1, 0.04, 0.1, true),
@@ -106,6 +110,18 @@ export const LAYERS = {
 } satisfies Record<string, Layer>;
 
 export type LayerName = keyof typeof LAYERS;
+
+/** Passes to the far side of the stick leave from the back of the blade. */
+export function passClip(s: Skater, puckVel: Vec): 'pass' | 'backhand' {
+  const across = sideways(s.facing, puckVel) * (s.handedness === 'R' ? -1 : 1);
+  return across > 0.35 * Math.hypot(puckVel.x, puckVel.z) ? 'backhand' : 'pass';
+}
+
+/** Fast hits (about one in four) are thrown with the hip, the rest with the shoulder. */
+export const checkClip = (speed: number): 'check' | 'hipCheck' => (speed > 6.5 ? 'hipCheck' : 'check');
+
+/** `jolt`: how much a hit changed the speed of the one who took it, in m/s. */
+export const hitClip = (jolt: number): 'recovery' | 'knockdown' => (jolt > 2.9 ? 'knockdown' : 'recovery');
 
 /** A shot charged past this is a slap shot, below it a wrist shot. */
 export const SLAP_FROM = 0.4;

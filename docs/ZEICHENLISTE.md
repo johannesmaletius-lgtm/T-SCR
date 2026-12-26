@@ -5,8 +5,8 @@ Alles Gezeichnete kommt zuerst hier rein. Aufteilung wie von James in Issue #1 v
 
 | # | Was | James | Claude | Stand |
 |---|-----|-------|--------|-------|
-| 1 | Feldspieler-Modell mit Animationen | Blender, GLB | Lader, Animationen an Ereignisse | Lader fertig, Modell offen |
-| 2 | Torwart-Modell | Blender, GLB | wie 1 | offen |
+| 1 | Feldspieler-Modell mit Animationen | Blender, GLB | Lader, Animationen an Ereignisse | fertig |
+| 2 | Torwart-Modell | Blender, GLB | wie 1 | fertig |
 | 3 | Trikots und Nummern | Farben, Streifen | Team und Nummer setzen | Farbflächen |
 | 4 | Eis, Linien, Spuren | Materialien, Texturen | Geometrie, Maße | einfache Linien |
 | 5 | Banden, Glas, Tore | Materialien, Vorlage | Geometrie, Kollision | einfach |

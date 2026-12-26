@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import type { MatchState } from '../sim/types';
+import type { MatchState, Skater } from '../sim/types';
 import type { Vec } from '../sim/vec';
 import { frameShot } from './camera';
 import { chooseCut, faceoffShot, goalAngle, goalShot, type Cut } from './director';
 import { IceEffects } from './iceEffects';
-import { createModelPlayer, type Models } from './modelLoader';
+import { createModelPlayer, setDetail, type Models } from './modelLoader';
 import { createPlayer, type PlayerModel } from './playerMesh';
+import type { MotionContext } from './motion';
 import { createRink } from './rinkMesh';
 
 export interface ViewOptions {
@@ -33,6 +34,9 @@ export class View {
   private cut: Cut = 'broadcast';
   private cutTick = 0;
   private cutAngle = 0;
+  private high = true;
+  private lastEvent = 0;
+  private carry = new THREE.Vector2(); // puck riding on the blade while stickhandling
   models: Models = {}; // delivered GLBs; empty means grey-box
 
   constructor(private container: HTMLElement) {
@@ -54,6 +58,8 @@ export class View {
   }
 
   setQuality(high: boolean) {
+    this.high = high;
+    setDetail(this.models, high);
     this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : 1);
     this.renderer.shadowMap.enabled = high;
     this.sun.castShadow = high;
@@ -86,13 +92,30 @@ export class View {
     this.effects.reset();
     this.cut = 'broadcast';
     this.cutTick = 0;
+    setDetail(this.models, this.high);
     for (const s of state.skaters) {
       const gltf = s.role === 'G' ? this.models.goalie : this.models.skater;
       const model = gltf ? createModelPlayer(gltf, s.team, s) : createPlayer(s.team, s);
       this.players.set(s.id, model);
       this.scene.add(model.group);
     }
+    this.lastEvent = state.events.length;
+    this.carry.set(0, 0);
     this.snapshot(state);
+  }
+
+  private context(state: MatchState, s: Skater): MotionContext {
+    const last = state.phase === 'goal' ? [...state.events].reverse().find((e) => e.type === 'goal') : undefined;
+    const lead = state.score[0] - state.score[1];
+    const winner = last ? last.team : state.phase === 'final' && lead ? (lead > 0 ? 0 : 1) : null;
+    return {
+      phase: state.phase,
+      spot: state.spot,
+      puck: state.puck.pos,
+      puckVel: state.puck.vel,
+      carrying: state.puck.owner === s.id,
+      mood: winner === null ? null : winner !== s.team ? 'dejected' : last?.actor === s.id && s.role !== 'G' ? 'kneeSlide' : 'celebrate',
+    };
   }
 
   /** Call before every simulation tick so rendering can interpolate. */
@@ -113,13 +136,18 @@ export class View {
       const turn = Math.atan2(Math.sin(s.facing - p.facing), Math.cos(s.facing - p.facing));
       model.group.position.set(mix(p.x, s.pos.x), 0, mix(p.z, s.pos.z));
       model.group.rotation.y = Math.PI / 2 - (p.facing + turn * alpha);
-      model.pose(s, dt);
+      model.pose(s, dt, this.context(state, s));
     }
+    for (; this.lastEvent < state.events.length; this.lastEvent++) {
+      const e = state.events[this.lastEvent];
+      if (e.type === 'takeaway' && e.actor) this.players.get(e.actor)?.animator?.react('poke');
+    }
+    this.followBlade(state, dt);
 
     this.effects.update(state, options.calm);
 
-    const px = mix(this.puckPrevious.x, state.puck.pos.x);
-    const pz = mix(this.puckPrevious.z, state.puck.pos.z);
+    const px = mix(this.puckPrevious.x, state.puck.pos.x) + this.carry.x;
+    const pz = mix(this.puckPrevious.z, state.puck.pos.z) + this.carry.y;
     this.puck.position.set(px, 0.045, pz);
     this.halo.position.set(px, 0.012, pz);
     this.halo.visible = options.puckHalo;
@@ -177,6 +205,24 @@ export class View {
   /** True while an ice-level shot is on screen. */
   get inCloseUp() {
     return this.cut !== 'broadcast';
+  }
+
+  /** The simulation carries the puck at a fixed point; on screen it moves with the blade. */
+  private followBlade(state: MatchState, dt: number) {
+    const model = state.puck.owner ? this.players.get(state.puck.owner) : undefined;
+    let x = 0;
+    let z = 0;
+    if (model?.animator && model.group.visible && state.phase === 'play') {
+      const { blade, bladeDown } = model.animator;
+      const a = model.group.rotation.y;
+      const limit = bladeDown * Math.min(1, 0.3 / Math.max(1e-6, Math.hypot(blade.x, blade.z)));
+      x = (blade.x * Math.cos(a) + blade.z * Math.sin(a)) * limit;
+      z = (-blade.x * Math.sin(a) + blade.z * Math.cos(a)) * limit;
+    }
+    // Released pucks go back to the simulated line quickly, without a jump.
+    const k = 1 - Math.exp(-dt * (model ? 26 : 12));
+    this.carry.x += (x - this.carry.x) * k;
+    this.carry.y += (z - this.carry.y) * k;
   }
 
   /** Screen position in CSS pixels of a point above the ice. */

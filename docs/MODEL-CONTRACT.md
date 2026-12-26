@@ -8,18 +8,34 @@ Answers to the Issue #1 review. The loader is in `src/render/modelLoader.ts`; th
 
 ## Rig and animation
 
-**Embedded skeleton with named clips** (no node-driven poses). Three.js `AnimationMixer`, 0.12 s crossfade. A missing clip falls back to a related one, so a first sample with only `idle` already loads.
+**Embedded skeleton with named clips.** `src/render/motion.ts` picks clips from the simulation state, `src/render/animator.ts` blends them. Rendering only reads the simulation. Missing clips fall back to a related one.
 
-| Clip | Playback |
-|------|----------|
-| `idle`, `glide`, `push`, `turnLeft`, `turnRight`, `stop`, `recovery`, `bench` | loop, about 1 s |
-| `pass`, `shoot`, `check` | once, 0.35 s |
-| `shotCharge` | once and hold, 0.8 s |
-| goalie `ready` | loop |
-| goalie `butterfly`, `saveLeft`, `saveRight` | once and hold, 0.6 s |
-| goalie `recovery` | loop |
+| Layer | Clips | Playback |
+|-------|-------|----------|
+| skating | `idle`, `faceoff`, `glide`, `push`, `sprint`, `turnLeft/Right`, `crossLeft/Right`, `stop`, `bench` | loops (`stop` holds), blended by speed and curve; strides share one phase |
+| stick | `dribble` | upper body while carrying the puck |
+| actions | `pass`, `backhand`, `receive`, `wrist`, `shoot`, `call`, `poke`, `check`, `hipCheck` (at speed), `recovery`, `knockdown` (hard hits) | once over the skating; `shoot` is the slap shot, `wrist` a barely charged one |
+| wind-up | `shotCharge` | position = charge |
+| goalie | `ready`, `shuffleLeft/Right`, `butterfly`, `saveLeft` (glove), `saveRight` (blocker), `cover`, `recovery` | the save side follows the path of the puck |
+| goals | `kneeSlide` (scorer), `celebrate`, `dejected` | once and hold |
 
-The simulation does not trigger `saveLeft`, `saveRight` or goalie `recovery` yet.
+- Clips are split at the waist by bone name: spine, chest, neck, head, arms, hands, hem, stick and grip are the upper body.
+- Bones `gripL` and `gripR` are children of `stick` and mark the hands. After blending, both arms are solved onto them (`upperArm`, `foreArm`, `hand`).
+- The puck follows bone `stick` on screen while it is carried; the simulated puck is unchanged.
+- Low quality draws a coarser index made at load time.
+
+## Rebuilding the models
+
+Source body: `design/models/skater-cc0-v2` (CC0). Everything else is built by script with Blender's Python module.
+
+```
+pip install bpy
+python tools/blender/build_players.py            # add --only goalie or --clips push,shoot while working
+node tools/blender/pack.mjs tools/blender/build/skater.raw.glb design/assets/models/skater.glb
+node tools/blender/pack.mjs tools/blender/build/goalie.raw.glb design/assets/models/goalie.glb
+```
+
+Poses are keyframes in `skater_clips.py` and `goalie_clips.py`; `tests/animation.test.ts` checks the result.
 
 ## Shape
 
@@ -32,7 +48,7 @@ The simulation does not trigger `saveLeft`, `saveRight` or goalie `recovery` yet
 
 `jersey`, `trim`, `pants`, `helmet`, `cage`, `gloves`, `skates`, `stick`, `number`
 
-The loader recolours each per team, so jersey, trim and pants must be separate materials (a neutral texture is fine, it gets tinted). `number` is one quad on the back with UVs 0..1; the loader replaces its texture with the player's number.
+The loader recolours each per team, so jersey, trim and pants must be separate materials (a neutral texture is fine, it gets tinted). An extra material such as `steel` keeps its own colour. `number` is a patch on the back with glTF UVs 0..1 (origin top left); the loader replaces its texture with the player's number.
 
 ## Arena modules (loader not built yet)
 

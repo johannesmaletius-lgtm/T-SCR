@@ -30,6 +30,41 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   const text = () => page.textContent('#screen');
   const expect = (ok, what) => ok || errors.push(`smoke: ${what}`);
 
+  // A whole career match on a fake clock, to reach Carsten's report (tiny viewport: faster). Runs beside the rest.
+  const wholeMatch = (async () => {
+    const fast = await browser.newPage({ viewport: { width: 192, height: 108 } });
+    fast.on('pageerror', (e) => errors.push(e.message));
+    await fast.addInitScript(() => localStorage.setItem('t-scr.settings.v1', JSON.stringify({ minutes: 1, highQuality: false })));
+    // Software rendering is the slow part, so nothing is drawn while the match is wound forward.
+    await fast.addInitScript(() => {
+      window.skipDrawing = true;
+      for (const name of ['drawElements', 'drawArrays']) {
+        const draw = WebGL2RenderingContext.prototype[name];
+        WebGL2RenderingContext.prototype[name] = function (...args) {
+          if (!window.skipDrawing) draw.apply(this, args);
+        };
+      }
+    });
+    await fast.clock.install();
+    await fast.goto(game);
+    for (const action of ['career', 'create', 'hub', 'play', 'start']) await fast.click(`[data-action="${action}"]`);
+    let finished = false;
+    for (let i = 0; i < 60 && !finished; i++) {
+      await fast.clock.runFor(8000);
+      finished = (await fast.$('.grades')) !== null;
+    }
+    await fast.evaluate(() => (window.skipDrawing = false));
+    await fast.setViewportSize({ width: 1280, height: 720 });
+    await fast.clock.runFor(100);
+    await fast.screenshot({ path: path.join(out, '7-final.png') });
+    if (finished) {
+      await fast.click('[data-action="hub"]');
+      if (!(await fast.textContent('#screen')).includes('Spieltag 2 von 4')) errors.push('smoke: result not booked');
+      await fast.screenshot({ path: path.join(out, '8-hub-after.png') });
+    }
+    return finished;
+  })();
+
   await page.goto(game);
   await page.waitForTimeout(1500);
   await shot('1-title');
@@ -112,27 +147,7 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   await phone.screenshot({ path: path.join(out, '6-touch.png') });
   await phone.close();
 
-  // A whole career match on a fake clock, to reach Carsten's report (tiny viewport: faster).
-  const fast = await browser.newPage({ viewport: { width: 192, height: 108 } });
-  fast.on('pageerror', (e) => errors.push(e.message));
-  await fast.addInitScript(() => localStorage.setItem('t-scr.settings.v1', JSON.stringify({ minutes: 1, highQuality: false })));
-  await fast.clock.install();
-  await fast.goto(game);
-  for (const action of ['career', 'create', 'hub', 'play', 'start']) await fast.click(`[data-action="${action}"]`);
-  let finished = false;
-  for (let i = 0; i < 60 && !finished; i++) {
-    await fast.clock.runFor(8000);
-    finished = (await fast.$('.grades')) !== null;
-  }
-  await fast.setViewportSize({ width: 1280, height: 720 });
-  await fast.clock.runFor(100);
-  await fast.screenshot({ path: path.join(out, '7-final.png') });
-  if (finished) {
-    await fast.click('[data-action="hub"]');
-    if (!(await fast.textContent('#screen')).includes('Spieltag 2 von 4')) errors.push('smoke: result not booked');
-    await fast.screenshot({ path: path.join(out, '8-hub-after.png') });
-  }
-
+  const finished = await wholeMatch;
   console.log(JSON.stringify({ rebound, finished, errors }));
   await browser.close();
   if (errors.length || !finished || rebound !== 'M') process.exit(1);

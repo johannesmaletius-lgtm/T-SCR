@@ -1,0 +1,61 @@
+import type { Store } from './save';
+import { SKINS, skinOf } from './skins';
+
+/** Money and skins outlive a career, so they are kept apart from it. */
+export interface Profile {
+  version: 1;
+  money: number;
+  owned: string[];
+  worn: string;
+  best: number; // highest Overall of any career
+}
+
+const KEY = 't-scr.profile.v1';
+
+export const newProfile = (): Profile => ({ version: 1, money: 0, owned: [SKINS[0].id], worn: SKINS[0].id, best: 0 });
+
+export function parseProfile(text: string | null): Profile {
+  const profile = newProfile();
+  try {
+    const saved = JSON.parse(text ?? 'null');
+    if (saved?.version !== 1) return profile;
+    const amount = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+    profile.money = Math.floor(amount(saved.money));
+    profile.best = Math.min(99, amount(saved.best));
+    if (Array.isArray(saved.owned)) profile.owned = SKINS.filter((s) => !s.price || saved.owned.includes(s.id)).map((s) => s.id);
+    if (profile.owned.includes(saved.worn)) profile.worn = saved.worn;
+  } catch {
+    // unreadable: start with an empty wallet
+  }
+  return profile;
+}
+
+export function loadProfile(store: Store): Profile {
+  try {
+    return parseProfile(store.getItem(KEY));
+  } catch {
+    return newProfile();
+  }
+}
+
+export function storeProfile(store: Store, p: Profile): boolean {
+  try {
+    store.setItem(KEY, JSON.stringify(p));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const earn = (p: Profile, money: number, overall: number): Profile => ({
+  ...p, money: p.money + money, best: Math.max(p.best, overall),
+});
+
+/** Buying puts the skin on at once. Too expensive or already owned: nothing changes. */
+export function buy(p: Profile, id: string): Profile {
+  const skin = SKINS.find((s) => s.id === id);
+  if (!skin || p.owned.includes(id) || p.money < skin.price) return p;
+  return { ...p, money: p.money - skin.price, owned: [...p.owned, id], worn: id };
+}
+
+export const wear = (p: Profile, id: string): Profile => (p.owned.includes(id) ? { ...p, worn: skinOf(id).id } : p);

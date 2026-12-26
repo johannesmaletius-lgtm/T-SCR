@@ -7,8 +7,11 @@ import './ui/style.css';
 
 import { cueFor } from './audio/cues';
 import { Sound } from './audio/sound';
-import { SEASON_DAYS, assign, commit, matchConfig, newCareer, settle, sign, startMatch, train, type Career, type Focus } from './career/career';
+import { SEASON_DAYS, assign, christopherOf, commit, matchConfig, newCareer, settle, sign, startMatch, train, type Career, type Focus } from './career/career';
 import { club } from './career/data';
+import { develop, overallOf, pointsLog } from './career/overall';
+import { buy, earn, loadProfile, storeProfile, wear, type Profile } from './career/profile';
+import { skinOf } from './career/skins';
 import { choose, rivalOf, surname, tasksFor } from './career/story';
 import { checkTask } from './career/tasks';
 import { loadCareer, parseSave, serialize, storeCareer, type Store } from './career/save';
@@ -26,13 +29,14 @@ import { idleCommand, type MatchState, type Position, type Handedness, type Tact
 import * as hubs from './ui/careerScreens';
 import { Hud, type HudExtra } from './ui/hud';
 import * as screens from './ui/screens';
+import { shop } from './ui/shopScreen';
 import * as story from './ui/storyScreens';
 import { loadSettings, saveSettings } from './ui/settings';
 import { createTouchControls } from './ui/touch';
 
 type Screen =
   | 'title' | 'setup' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'chapter' | 'briefing' | 'dressingRoom' | 'finale' | 'game' | 'pause' | 'controls' | 'final'
-  | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken';
+  | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken' | 'shop';
 
 const settings = loadSettings();
 const input = new InputBuffer();
@@ -49,6 +53,13 @@ if (window.matchMedia('(pointer: coarse)').matches) createTouchControls(hudRoot,
 const newSeed = () => (Date.now() ^ (Math.random() * 1e9)) >>> 0;
 // Accessing localStorage itself can throw; the save functions catch that.
 const store: Store = { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) };
+
+let profile = loadProfile(store);
+let looking = profile.worn; // skin on show in the shop
+let beforeShop: Screen = 'title';
+let showcase: MatchState | null = null;
+let rating: HudExtra['rating'];
+let rated = -1; // match events already in the rating
 
 let screen: Screen = 'title';
 let returnTo: Screen = 'title';
@@ -69,7 +80,7 @@ let benchToggled = false; // the player asked for the opposite of the setting, f
 function show(next: Screen) {
   screen = next;
   const html: Record<Screen, () => string> = {
-    title: () => screens.title(),
+    title: () => screens.title(profile.money),
     setup: () => screens.setup(settings),
     opening: hubs.opening,
     locker: hubs.locker,
@@ -78,19 +89,20 @@ function show(next: Screen) {
     chapter: () => story.chapter(career!),
     briefing: () => story.briefing(career!, settings.minutes * 60),
     dressingRoom: () => story.dressingRoom(career!, settings.minutes * 60),
-    finale: () => story.finale(career!),
+    finale: () => story.finale(career!, profile.best),
     game: () => '',
     pause: () => screens.pause(settings, kind),
     controls: () => screens.controls(settings, waiting),
-    final: () => screens.final(match!, opponent, kind === 'career'),
-    hub: () => hubs.hub(career!, notice),
+    final: () => screens.final(match!, opponent, kind === 'career', kind === 'career' ? career!.reports[career!.reports.length - 1] : undefined),
+    hub: () => hubs.hub(career!, notice, profile.money),
     pick: () => hubs.pick(career!, slot),
     training: () => hubs.training(career!),
     market: () => hubs.market(career!, problem),
     table: () => hubs.table(career!),
     data: () => hubs.data(notice),
-    confirm: hubs.confirm,
+    confirm: () => hubs.confirm(careerMode),
     broken: () => hubs.broken(problem),
+    shop: () => shop(profile, looking),
   };
   screenRoot.innerHTML = html[next]();
   screenRoot.scrollTop = 0;
@@ -104,9 +116,39 @@ function save(next: Career) {
   if (!storeCareer(store, next)) notice = 'Dieser Browser speichert nicht. Die Karriere gilt nur, bis du die Seite schließt.';
 }
 
+/** Books a match and pays Christopher for it, once. */
+function book(next: Career) {
+  if (!career || next === career) return;
+  const { pay, overall } = next.reports[next.reports.length - 1];
+  save(next);
+  if (next.mode === 'player' && pay !== undefined) keep(earn(profile, pay, overall![1]));
+}
+
+function keep(next: Profile) {
+  profile = next;
+  view.skin = skinOf(profile.worn).kit;
+  if (!storeProfile(store, profile)) notice = 'Dieser Browser speichert nicht. Geld und Skins gelten nur, bis du die Seite schließt.';
+}
+
+/** One skater on empty ice, dressed in the skin on show. */
+function openShop() {
+  if (!showcase) {
+    showcase = createMatch({ seed: 1, mode: 'player', periodSeconds: 60, periods: 1, player: career?.choice ?? settings.player });
+    showcase.skaters = showcase.skaters.filter((s) => s.id === PLAYER_ID);
+    Object.assign(showcase.skaters[0], { anim: 'idle', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } });
+    showcase.phase = 'play';
+    showcase.puck.pos = { x: 0, z: 8 };
+  }
+  view.skin = skinOf(looking).kit;
+  view.setMatch(showcase);
+  show('shop');
+}
+
 function enter(config: MatchConfig | null) {
   match = config ? createMatch(config) : practice!.match;
   view.setMatch(match);
+  hud.reset();
+  rated = -1;
   heard = match.events.length;
   fastForward = benchToggled = false;
   show('game');
@@ -234,7 +276,7 @@ const actions: Record<string, (value: string) => void> = {
   settle: () => actions.simulate(''),
   simulate: () => {
     notice = '';
-    save(settle(career!, settings.minutes * 60));
+    book(settle(career!, settings.minutes * 60));
     actions.booked('');
   },
   tactic: (v) => {
@@ -266,6 +308,30 @@ const actions: Record<string, (value: string) => void> = {
     show('market');
   },
   table: () => show('table'),
+  shop: () => {
+    beforeShop = screen;
+    looking = profile.worn;
+    showcase = null; // number and shooting side can have changed
+    openShop();
+  },
+  look: (v) => {
+    looking = skinOf(v).id;
+    openShop();
+    screenRoot.querySelector<HTMLElement>(`[data-action="look"][data-value="${looking}"]`)?.focus({ preventScroll: true });
+  },
+  buy: (v) => {
+    keep(buy(profile, v));
+    openShop();
+  },
+  wear: (v) => {
+    keep(wear(profile, v));
+    openShop();
+  },
+  'leave-shop': () => {
+    view.skin = skinOf(profile.worn).kit;
+    if (match) view.setMatch(match);
+    show(beforeShop);
+  },
   data: () => show('data'),
   export: () => download(`t-scr-${career!.mode}.json`, serialize(career!)),
   'export-raw': () => download(`t-scr-${careerMode}-defekt.json`, localStorage.getItem(`t-scr.career.${careerMode}.v1`) ?? ''),
@@ -441,8 +507,14 @@ function hudExtra(): HudExtra {
   if (!practice) {
     if (kind !== 'career' || career?.mode !== 'player' || !match) return { opponent };
     const { events, period, phase } = match;
+    if (rated !== events.length) {
+      rated = events.length;
+      const log = pointsLog(events);
+      rating = { overall: overallOf(develop(christopherOf(career).skills, log)), log };
+    }
     return {
       opponent,
+      rating,
       rival: career.lineup.includes(rivalOf(career).id) ? surname(rivalOf(career)) : undefined,
       tasks: tasksFor(career).map((id) => {
         const { text, done } = checkTask(id, match!);
@@ -489,7 +561,7 @@ function frame(now: number) {
       fastForward = wind();
     }
     if (match.phase === 'final') {
-      if (kind === 'career' && career?.playing) save(commit(career, career.playing, match));
+      if (kind === 'career' && career?.playing) book(commit(career, career.playing, match));
       live = false;
       show('final');
     }
@@ -505,16 +577,19 @@ function frame(now: number) {
   }
 
   const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;
-  if (match) view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, closeUps: !practice && !fastForward, calm: calm.matches });
+  if (screen === 'shop' && showcase) view.renderShowcase(showcase, dt, calm.matches);
+  else if (match) view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, closeUps: !practice && !fastForward, calm: calm.matches });
   if (match && screen === 'game') hud.update(match, view, fastForward, hudExtra());
   else hudRoot.hidden = true;
   requestAnimationFrame(frame);
 }
 
 view.setQuality(settings.highQuality);
+view.skin = skinOf(profile.worn).kit;
 void loadModels().then(({ models, problems }) => {
   view.models = models;
-  if (match) view.setMatch(match);
+  if (screen === 'shop') openShop();
+  else if (match) view.setMatch(match);
   for (const problem of problems) console.warn(problem);
 });
 show('title');

@@ -1,9 +1,10 @@
-import { SEASON_DAYS, nextFixture, standings, type Career, type Focus } from '../career/career';
+import { SEASON_DAYS, christopherOf, nextFixture, standings, type Career, type Focus } from '../career/career';
 import { FREE_AGENTS, LINE_POSITIONS, club, type ClubId, type SquadPlayer } from '../career/data';
 import { chapterTitle } from '../career/story';
+import { overallOf } from '../career/overall';
 import { button, choice, screen } from './html';
+import { euro } from './shopScreen';
 
-const euro = (v: number) => `${v.toLocaleString('de-DE')} €`;
 const rating = (p: SquadPlayer) => Math.round((p.skills.skating + p.skills.shooting + p.skills.passing + p.skills.defence) / 4);
 const roles = { C: 'Center', W: 'Flügel', D: 'Verteidiger', G: 'Torwart' };
 const back = () => button('hub', 'Zurück', 'link');
@@ -27,12 +28,12 @@ function lastReport(c: Career): string {
     <ul class="feedback">${r.feedback.slice(0, 2).map((l) => `<li>${l}</li>`).join('')}</ul>`;
 }
 
-export function hub(c: Career, notice: string): string {
+export function hub(c: Career, notice: string, money: number): string {
   const player = c.mode === 'player';
   const over = c.matchday > SEASON_DAYS;
   const top = `<p class="meta">SC Riessersee · Saison 1 · ${over ? 'beendet' : `Spieltag ${c.matchday} von ${SEASON_DAYS}`}</p>`;
   const note = notice ? `<p class="fine notice">${notice}</p>` : '';
-  const links = `<div class="row">${player ? button('drills', 'Übung', 'link') : ''}${button('table', 'Tabelle', 'link')}${button('data', 'Speicherstand', 'link')}${button('home', 'Hauptmenü', 'link')}</div>`;
+  const links = `<div class="row">${player ? button('shop', 'Shop', 'link') + button('drills', 'Übung', 'link') : ''}${button('table', 'Tabelle', 'link')}${button('data', 'Speicherstand', 'link')}${button('home', 'Hauptmenü', 'link')}</div>`;
   const rank = standings(c).findIndex((r) => r.club === 'SCR') + 1;
 
   let main: string;
@@ -42,13 +43,13 @@ export function hub(c: Career, notice: string): string {
     main = `<h2>Platz ${rank}</h2><p class="fine">Die vier Spiele sind gespielt. Weitere Saisons folgen später.</p>${lastReport(c)}
       ${button('ask-reset', 'Neue Karriere')}`;
   } else if (c.playing) {
-    main = `<h2>Abgebrochen</h2><p class="fine">${fixtureText(c)} wurde verlassen. Das Spiel wird per Simulation gewertet, damit es sich nicht wiederholen lässt.</p>
+    main = `<h2>Abgebrochen</h2><p class="fine">${fixtureText(c)} wurde verlassen. Das Spiel wird per Simulation gewertet, damit es sich nicht wiederholen lässt.${player ? ' Punkte und Geld gibt es dafür nicht.' : ''}</p>
       ${button('settle', 'Spiel werten')}`;
   } else if (player) {
     main = `<p class="meta">Kapitel ${c.matchday}</p><h2>${chapterTitle(c.matchday)}</h2>
       <p class="meta">Nächstes Spiel: ${fixtureText(c)}</p>
       <div class="row">${button('next', 'Weiter')}${button('training', c.trained ? 'Trainiert' : 'Ins Training', 'ghost')}</div>
-      ${stats([['Form', c.form], ['Trainervertrauen', c.trust], ['Energie', 100 - c.fatigue], ['Reihe', c.lineup.indexOf('h-christopher') < 3 ? 1 : 2]])}
+      ${stats([['Overall', Math.floor(overallOf(christopherOf(c).skills))], ['Geld', euro(money)], ['Form', c.form], ['Trainervertrauen', c.trust], ['Energie', 100 - c.fatigue], ['Reihe', c.lineup.indexOf('h-christopher') < 3 ? 1 : 2]])}
       ${lastReport(c)}`;
   } else {
     const tile = (id: string, slot: number) => {
@@ -100,7 +101,7 @@ export const training = (c: Career) =>
     'solid',
     back(),
     `<h2>Training</h2><p class="fine">${c.trained ? 'Diese Woche ist schon trainiert.' : c.mode === 'player' ? 'Eine Einheit je Spieltag, nur für Christopher.' : 'Eine Einheit je Spieltag für die ganze Mannschaft.'}</p>
-    <div class="list">${DRILLS.map(([focus, name, text]) => button('train', `<b>${name}</b><span>${text}</span>`, '', focus, c.trained)).join('')}</div>
+    <div class="list">${DRILLS.map(([focus, name, text]) => button('train', `<b>${name}</b><span>${text}${c.mode === 'player' && focus !== 'recovery' ? ` · ${Math.floor(christopherOf(c).skills[focus])}` : ''}</span>`, '', focus, c.trained)).join('')}</div>
     <p class="meta">Energie ${100 - c.fatigue}</p>${c.mode === 'player' ? button('scene', c.trained ? 'Weiter' : 'Ohne Training weiter', c.trained ? 'cta' : 'link') : ''}`,
   );
 
@@ -137,8 +138,8 @@ export const data = (notice: string) =>
     ${button('ask-reset', 'Karriere löschen', 'link')}`,
   );
 
-export const confirm = () =>
-  screen('solid', '<p></p>', `<h2>Wirklich löschen?</h2><p class="fine">Die Karriere in diesem Browser ist danach weg. Exportiere sie vorher, wenn du sie behalten willst.</p>
+export const confirm = (mode: Career['mode']) =>
+  screen('solid', '<p></p>', `<h2>Wirklich löschen?</h2><p class="fine">Die Karriere in diesem Browser ist danach weg. Exportiere sie vorher, wenn du sie behalten willst.${mode === 'player' ? ' Geld und Skins bleiben dir.' : ''}</p>
     <div class="row">${button('reset', 'Löschen')}${button('home', 'Abbrechen', 'link')}</div>`);
 
 export const broken = (problem: string) =>

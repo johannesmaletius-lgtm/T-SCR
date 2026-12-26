@@ -68,6 +68,11 @@ const out = path.join(__dirname, '..', 'smoke-output');
         await fast.screenshot({ path: path.join(out, `${name}.png`) });
       };
       const go = (action, value) => fast.click(`[data-action="${action}"]${value ? `[data-value="${value}"]` : ''}`);
+      // The match counts for the Overall and pays; the booked values survive in storage.
+      await at('Overall', '7-final');
+      await at('Verdient', '7-final');
+      const paid = await fast.evaluate(() => JSON.parse(localStorage.getItem('t-scr.profile.v1')).money);
+      if (!(paid > 0)) errors.push('smoke: match paid nothing');
       await go('booked');
       await at('Nach dem Spiel', 's1-dressing-room');
       await go('next');
@@ -120,6 +125,22 @@ const out = path.join(__dirname, '..', 'smoke-output');
   await click('manager');
   expect((await text()).includes('Spieltag 2 von 4'), 'manager save after reload');
   await click('home');
+
+  // Shop: too expensive, buy, survives a reload.
+  await page.evaluate(() => localStorage.setItem('t-scr.profile.v1', JSON.stringify({ version: 1, money: 6000, owned: ['heim'], worn: 'heim', best: 60 })));
+  await page.reload();
+  await page.waitForTimeout(1500);
+  await click('shop');
+  await page.click('[data-action="look"][data-value="gold"]');
+  expect((await page.$('[data-action="buy"]')) === null, 'gold is too expensive');
+  await page.click('[data-action="look"][data-value="limette"]');
+  await click('buy');
+  await page.waitForTimeout(800);
+  await shot('k1-shop');
+  await page.reload();
+  await click('shop');
+  expect((await text()).includes('Trägst du gerade') && (await text()).includes('1.000 €'), 'skin kept after reload');
+  await click('leave-shop');
 
   // Player: creation, opening, practice.
   await click('career');

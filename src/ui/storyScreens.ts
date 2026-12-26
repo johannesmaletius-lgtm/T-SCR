@@ -1,5 +1,6 @@
-import { SEASON_DAYS, nextFixture, standings, type Career } from '../career/career';
+import { SEASON_DAYS, christopherOf, nextFixture, standings, type Career } from '../career/career';
 import { club } from '../career/data';
+import { overallOf, verdict } from '../career/overall';
 import { after, ending, reply, rivalOf, scene, surname, tasksFor, type Line } from '../career/story';
 import { taskText, type TaskId } from '../career/tasks';
 import { button, screen } from './html';
@@ -48,18 +49,19 @@ export function dressingRoom(c: Career, periodSeconds: number): string {
   );
 }
 
-export function finale(c: Career): string {
+export function finale(c: Career, best: number): string {
   const e = ending(c);
   const rank = standings(c).findIndex((r) => r.club === 'SCR') + 1;
   const tasks = c.reports.flatMap((r) => r.tasks ?? []);
   const duels = c.reports.filter((r) => r.duel);
   const won = duels.filter((r) => r.duel![0] > r.duel![1]).length;
-  const facts = [`Platz ${rank}`, `Aufgaben ${tasks.filter((t) => t.done).length} von ${tasks.length}`, `Duelle gewonnen ${won} von ${duels.length}`];
+  const overall = overallOf(christopherOf(c).skills);
+  const facts = [`Bester Overall bisher ${Math.floor(Math.max(best, overall))}`, `Platz ${rank}`, `Aufgaben ${tasks.filter((t) => t.done).length} von ${tasks.length}`, `Duelle gewonnen ${won} von ${duels.length}`];
   return screen(
     'arena film',
     '<p class="meta">Saisonende · Carstens Büro</p>',
-    `<h2>${e.title}</h2><p class="fine">${e.text}</p>${speech(e.lines)}<p class="fine">${facts.join(' · ')}</p>
-    <div class="row">${button('ask-reset', 'Neue Karriere')}${button('table', 'Tabelle', 'link')}</div>`,
+    `<div class="debrief finale"><div class="verdict"><p class="meta">Overall · ${verdict(overall)}</p><p class="leap"><b>${Math.floor(overall)}</b></p><p class="fine">${facts.join(' · ')}</p></div><div class="stack"><h2>${e.title}</h2><p class="fine">${e.text}</p>${speech(e.lines)}
+    <div class="row">${button('ask-reset', 'Neue Karriere')}${button('shop', 'Shop', 'ghost')}${button('table', 'Tabelle', 'link')}</div></div></div>`,
     overview(),
   );
 }

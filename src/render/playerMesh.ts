@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SKINS, type Kit } from '../career/skins';
 import type { Skater, TeamId } from '../sim/types';
 import type { Animator } from './animator';
 import type { MotionContext } from './motion';
@@ -7,8 +8,8 @@ import type { MotionContext } from './motion';
  * Grey-box skater, used until a GLB is delivered (docs/MODEL-CONTRACT.md).
  * No face: every head is a closed cage.
  */
-export const KITS = [
-  { jersey: 0x1d5cba, trim: 0xf5f8fc, pants: 0x092b58, helmet: 0x174d9c, cage: 0x0a0d14, gloves: 0x092b58, skates: 0x16181e, stick: 0x22262e },
+export const KITS: Kit[] = [
+  SKINS[0].kit,
   { jersey: 0x4a515e, trim: 0xf2efe8, pants: 0x1b1f27, helmet: 0xf2efe8, cage: 0x0a0d14, gloves: 0x1b1f27, skates: 0x16181e, stick: 0x22262e },
 ];
 
@@ -64,8 +65,7 @@ function numberPlate(value: number, color: number) {
   return new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.46), mat);
 }
 
-export function createPlayer(team: TeamId, skater: Skater): PlayerModel {
-  const kit = KITS[team];
+export function createPlayer(team: TeamId, skater: Skater, kit: Kit = KITS[team]): PlayerModel {
   const jersey = material('jersey', kit.jersey);
   const trim = material('trim', kit.trim);
   const pants = material('pants', kit.pants);

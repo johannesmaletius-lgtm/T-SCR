@@ -36,6 +36,13 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 - `commit` books a result once, together with the other matches of the matchday. The table is always derived.
 - **All names and balance values are invented and provisional** (`src/career/data.ts`), waiting for James's season data.
 
+## Overall, money and skins (player career)
+
+- `src/career/overall.ts` turns the event ledger into points; 50 points are one Overall (mean of the four skills). The HUD shows the same calculation live that `commit` books at the end.
+- A match that was left or simulated gives no points and no money.
+- Money and skins live in their own save (`src/career/profile.ts`, `t-scr.profile.v1`) and outlast a career.
+- Skins (`src/career/skins.ts`) are colours by material name, worn by Christopher only. Shop pictures: `design/assets/skins/README.md`.
+
 ## Story and flow (player career)
 
 - `src/career/story.ts` holds the four chapters, decisions, reactions and three endings; `src/career/tasks.ts` reads the match tasks from the ledger. All text and values are invented and provisional.

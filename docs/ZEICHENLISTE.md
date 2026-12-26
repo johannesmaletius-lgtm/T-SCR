@@ -28,6 +28,7 @@ Alles Gezeichnete kommt zuerst hier rein. Aufteilung wie von James in Issue #1 v
 | # | Was | Wofür | Vorläufig |
 |---|-----|-------|-----------|
 | 18 | Markierung für die Übungsgassen | Training auf dem Eis | blauer Ring per Code |
+| 20 | Bilder für 10 Skins | Shop (`design/assets/skins/README.md`) | Trikot aus Farben per Code |
 | 19 | Trikot-Symbole | Aufstellung im Manager (wie R03) | Nummern-Kacheln |
 
 Vorgaben: `design/ART-DIRECTION.md`, Modelle: `docs/MODEL-CONTRACT.md`.

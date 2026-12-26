@@ -28,7 +28,8 @@ function valid(c: any): c is Career {
     (r.grades === undefined || ['offence', 'defence', 'teamwork', 'discipline'].every((k) => isNumber(r.grades[k]))) &&
     (r.tasks === undefined || isList(r.tasks, (t) => TASK_IDS.includes(t?.id) && typeof t.done === 'boolean')) &&
     (r.duel === undefined || (isList(r.duel, isNumber) && r.duel.length === 2)) &&
-    (r.trust === undefined || isNumber(r.trust));
+    (r.overall === undefined || (isList(r.overall, isNumber) && r.overall.length === 2)) &&
+    [r.trust, r.points, r.pay].every((v) => v === undefined || isNumber(v));
 
   if (c?.version !== 1 || !['player', 'manager'].includes(c.mode)) return false;
   if (!['seed', 'matchday', 'trust', 'form', 'fatigue', 'budget'].every((k) => isNumber(c[k]))) return false;

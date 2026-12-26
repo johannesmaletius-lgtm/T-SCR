@@ -6,6 +6,7 @@ import { PLAYER_ID } from '../sim/state';
 import type { MatchState, Member, PlayerChoice, Skills, Squad, Tactic } from '../sim/types';
 import { clamp } from '../sim/vec';
 import { handicap, nextLineup, rivalOf, tasksFor, trustFrom } from './story';
+import { develop, matchPay, overallOf, pointsLog, totalPoints } from './overall';
 import { checkTask, type TaskId } from './tasks';
 import { CLUBS, ECONOMY, FREE_AGENTS, LINE_POSITIONS, SCR_PLAYERS, club, type ClubId, type SquadPlayer } from './data';
 
@@ -31,6 +32,10 @@ export interface Report {
   tasks?: { id: TaskId; done: boolean }[];
   duel?: [number, number]; // average grade: Christopher, rival
   trust?: number; // change through this match
+  // only when he played it himself
+  overall?: [number, number]; // before and after
+  points?: number;
+  pay?: number;
 }
 
 export interface Career {
@@ -97,6 +102,8 @@ export function newCareer(mode: Career['mode'], seed: number, choice: PlayerChoi
     budget: ECONOMY.budget, tactic: 'balanced', signed: null, choices: {},
   };
 }
+
+export const christopherOf = (c: Career): SquadPlayer => c.squad.find((p) => p.id === PLAYER_ID)!;
 
 export const nextFixture = (c: Career): Fixture | null =>
   c.fixtures.find((f) => f.matchday === c.matchday && !f.score && (f.home === 'SCR' || f.away === 'SCR')) ?? null;
@@ -197,11 +204,15 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
     report.trust = next.trust - c.trust;
     next.form = Math.round(clamp(c.form * 0.5 + average * 5, 0, 100));
     next.fatigue = Math.round(clamp(c.fatigue + 10 + Math.min(15, stats.iceTime / 20) - WEEK_REST, 0, 100));
-    const grown: (keyof Skills)[] = [];
-    if (g.offence >= 7) grown.push('shooting');
-    if (g.defence >= 7) grown.push('defence');
-    if (g.teamwork >= 7) grown.push('passing');
-    next.squad = improve(c.squad, (p) => p.id === PLAYER_ID, grown, 1);
+    if (!match.config.autoplay) {
+      const log = pointsLog(match.events);
+      const before = christopherOf(c).skills;
+      const skills = develop(before, log);
+      next.squad = c.squad.map((p) => (p.id === PLAYER_ID ? { ...p, skills } : p));
+      report.overall = [overallOf(before), overallOf(skills)];
+      report.points = totalPoints(log);
+      report.pay = matchPay(report.overall[1], report.points, won);
+    }
     next.lineup = nextLineup(next);
   } else {
     const wages = c.squad.reduce((sum, p) => sum + p.wage, 0);
@@ -223,7 +234,7 @@ const improve = (squad: SquadPlayer[], who: (p: SquadPlayer) => boolean, keys: (
   squad.map((p) => {
     if (!who(p) || !keys.length) return p;
     const skills = { ...p.skills };
-    for (const key of keys) skills[key] = Math.min(90, skills[key] + by);
+    for (const key of keys) skills[key] = Math.min(99, skills[key] + by);
     return { ...p, skills };
   });
 

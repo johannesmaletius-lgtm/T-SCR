@@ -2,6 +2,7 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { Kit } from '../career/skins';
 import type { Skater, TeamId } from '../sim/types';
 import { Animator, splitClips, type ClipParts } from './animator';
 import { checkModel } from './modelContract';
@@ -89,13 +90,12 @@ function clipsOf(gltf: GLTF) {
   return clips;
 }
 
-export function createModelPlayer(gltf: GLTF, team: TeamId, skater: Skater): PlayerModel {
+export function createModelPlayer(gltf: GLTF, team: TeamId, skater: Skater, kit: Kit = KITS[team]): PlayerModel {
   const group = new THREE.Group();
   group.userData.shared = true;
   const model = clone(gltf.scene);
   const mirrored = skater.handedness === 'R'; // models are authored as left shots
   if (mirrored) model.scale.x = -1;
-  const kit = KITS[team];
   const dress = (source: THREE.Material) => {
     const material = source.clone() as THREE.MeshStandardMaterial;
     if (material.name === 'number') {

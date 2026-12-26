@@ -1,3 +1,4 @@
+import type { PointEntry } from '../career/overall';
 import type { View } from '../render/view';
 import { nearlyOn } from '../sim/flow';
 import { PLAYER_ID, activeSkaters, skaterById } from '../sim/state';
@@ -8,16 +9,21 @@ export interface HudExtra {
   tasks?: [string, boolean][]; // Carsten's tasks for this match
   rival?: string; // plays Christopher's position in the other line
   talk?: string; // Carsten in the break
+  rating?: { overall: number; log: PointEntry[] }; // player career: live Overall and what it is made of
   drills?: { tasks: [string, boolean][]; tip: string }; // set during practice
 }
 
 export class Hud {
   private el: Record<string, HTMLElement> = {};
+  private counted = 0; // point entries already shown
+  private level = 0;
 
   constructor(private root: HTMLElement) {
     root.innerHTML = `
       <div class="score"><div><span>SCR</span><b data-h="home"></b> : <b data-h="away"></b><span data-h="opponent"></span></div><p class="meta" data-h="clock"></p></div>
       <button class="link pause" data-h="pause">Pause</button>
+      <div class="ovr" data-h="ovr" hidden><span class="meta">Overall</span><b data-h="level"></b><div class="bar"><i data-h="progress"></i></div></div>
+      <ul class="gains" data-h="gains" aria-live="polite"></ul>
       <ul class="task" data-h="task"></ul>
       <div class="energy"><span class="meta">Energie</span><div class="bar"><i data-h="energy"></i></div></div>
       <div class="banner" data-h="banner"></div>
@@ -28,6 +34,36 @@ export class Hud {
 
   onPause(handler: () => void) {
     this.el.pause.addEventListener('click', handler);
+  }
+
+  /** A new match starts with a clean slate. */
+  reset() {
+    this.counted = this.level = 0;
+    this.el.gains.replaceChildren();
+  }
+
+  private rate(rating: HudExtra['rating']) {
+    this.root.classList.toggle('has-ovr', !!rating);
+    this.el.ovr.hidden = this.el.gains.hidden = !rating;
+    if (!rating) return;
+    const level = Math.floor(rating.overall);
+    this.html('level', String(level));
+    this.el.progress.style.width = `${Math.round((rating.overall - level) * 100)}%`;
+    if (this.level && level > this.level) {
+      this.el.ovr.classList.remove('up');
+      void this.el.ovr.offsetWidth; // restarts the animation
+      this.el.ovr.classList.add('up');
+    }
+    this.level = level;
+    for (const { label, points } of rating.log.slice(this.counted)) {
+      const item = document.createElement('li');
+      item.className = points < 0 ? 'minus' : points >= 30 ? 'big' : '';
+      item.innerHTML = `<b>${points < 0 ? '−' : '+'}${Math.abs(points)}</b><span>${label}</span>`;
+      this.el.gains.prepend(item);
+      while (this.el.gains.children.length > 4) this.el.gains.lastChild!.remove();
+      setTimeout(() => item.remove(), 2800);
+    }
+    this.counted = rating.log.length;
   }
 
   private html(key: string, value: string) {
@@ -49,6 +85,7 @@ export class Hud {
 
     this.root.classList.toggle('is-player', player);
     this.root.classList.toggle('is-practice', !!extra.drills);
+    this.rate(extra.rating);
     this.html('opponent', extra.opponent.id);
     const tasks = extra.drills?.tasks ?? extra.tasks ?? [];
     this.el.task.hidden = !tasks.length;

@@ -19,7 +19,7 @@ button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--glow); outline-offset: 3px; }
 
 h1, h2, .huge { font-family: var(--head); font-weight: 800; text-transform: uppercase; line-height: 0.86; letter-spacing: -0.005em; }
-h1 { font-size: clamp(96px, 16vw, 200px); text-shadow: 0 0 60px rgba(91, 155, 255, 0.45); }
+h1 { font-size: clamp(96px, min(16vw, 22vh), 200px); text-shadow: 0 0 60px rgba(91, 155, 255, 0.45); }
 h2 { font-size: clamp(52px, 8vw, 104px); }
 .meta { font-size: 11px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: var(--steel); }
 .fine { font-size: 12px; color: var(--steel); max-width: 42ch; }
@@ -173,3 +173,77 @@ td + td { text-align: right; padding-left: 20px; }
 }
 /* during practice the task list needs the room */
 .has-touch.is-practice .energy { display: none; }
+
+/* live Overall: the one big number of the match, top right */
+.ovr { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 104px; padding: 10px 12px 12px; background: rgba(6, 16, 31, 0.86); }
+.ovr .meta { display: block; font-size: 9px; }
+.ovr b { display: block; font: 800 72px/0.88 var(--head); font-variant-numeric: tabular-nums; }
+.ovr .bar { height: 3px; margin-top: 8px; }
+.ovr .bar i { transition: width 0.5s ease-out; }
+.ovr.up b { animation: up 1.4s ease-out; }
+@keyframes up { 0% { transform: scale(1.35); color: var(--glow); text-shadow: 0 0 40px var(--glow); } 100% { transform: none; } }
+.gains { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 122px); right: 12px; list-style: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.gains li { display: flex; align-items: baseline; gap: 8px; padding: 4px 12px; background: rgba(6, 16, 31, 0.86); animation: gain 2.8s ease-out both; }
+.gains b { font: 800 24px/1 var(--head); color: var(--glow); }
+.gains span { font-size: 11px; color: var(--ice); }
+.gains .big b { font-size: 48px; }
+.gains .minus b { color: var(--steel); }
+@keyframes gain { 0% { opacity: 0; transform: translateX(14px); } 10%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
+.has-ovr .pause { right: 128px; }
+
+/* after the match */
+.debrief { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px 72px; width: 100%; align-items: start; }
+@media (min-width: 900px) { .debrief { grid-template-columns: 320px minmax(0, 1fr); } }
+.debrief h2 { font-size: clamp(40px, 5vw, 64px); }
+.debrief .grades b { font-size: 44px; line-height: 1.12; }
+.verdict { display: flex; flex-direction: column; gap: 12px; max-width: 360px; }
+.leap { display: flex; align-items: flex-end; gap: 16px; font-family: var(--head); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 0.8; }
+.leap b { font-size: clamp(130px, 15vw, 200px); text-shadow: 0 0 60px rgba(91, 155, 255, 0.45); }
+.leap span { font-size: 44px; color: var(--steel); }
+.points { list-style: none; font-size: 12px; }
+.points li { display: flex; justify-content: space-between; align-items: baseline; padding: 3px 0; border-bottom: 1px solid var(--rule); }
+.points b { font: 700 17px/1.1 var(--head); font-variant-numeric: tabular-nums; }
+.points .minus { color: var(--steel); }
+.payday { display: flex; justify-content: space-between; align-items: baseline; }
+.payday b { font: 800 34px/1 var(--head); }
+.finale .quote { font-size: 26px; }
+
+/* shop: the skater on the ice is the picture, everything else stays small */
+.screen.shop { background: linear-gradient(90deg, rgba(6, 16, 31, 0.92), rgba(6, 16, 31, 0.5) 46%, transparent 70%); }
+.shop .defs { position: absolute; width: 0; height: 0; }
+.shop-top { display: flex; justify-content: space-between; align-items: flex-start; width: 100%; }
+.wallet { display: flex; flex-direction: column; align-items: flex-end; padding: 8px 14px; background: rgba(6, 16, 31, 0.76); }
+.wallet b { font: 800 34px/1 var(--head); font-variant-numeric: tabular-nums; }
+.shop-floor { display: flex; flex-direction: column; gap: 32px; width: min(480px, 100%); }
+.shop-deal { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 18px; min-height: 176px; }
+.rack { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.rack button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px 8px; background: rgba(6, 16, 31, 0.72); border: 1px solid var(--rule); }
+.rack button:hover { border-color: var(--steel); }
+.rack button[aria-pressed='true'] { border-color: var(--ice); }
+.rack svg, .rack img { width: 48px; height: 42px; object-fit: contain; }
+.rack span { font-size: 10px; color: var(--steel); white-space: nowrap; }
+@media (max-aspect-ratio: 1/1) {
+  .screen.shop { background: linear-gradient(180deg, transparent 40%, rgba(6, 16, 31, 0.94) 62%); gap: 20px; }
+  .shop-deal { min-height: 128px; gap: 12px; }
+  .shop-floor { gap: 18px; width: 100%; }
+}
+@media (max-width: 640px) {
+  .ovr { width: 74px; padding: 8px 10px 10px; }
+  .ovr .meta { letter-spacing: 0.06em; }
+  .ovr b { font-size: 48px; }
+  .gains { top: 106px; }
+  .gains .big b { font-size: 36px; }
+  .has-ovr .pause { right: auto; left: 12px; top: 12px; }
+  .has-ovr .score { padding-inline: 8px; }
+  .has-ovr .score div { font-size: 26px; }
+  .has-ovr .score div span { font-size: 14px; margin: 0 6px; }
+}
+@media (max-height: 480px) {
+  .ovr { width: 84px; padding: 8px 10px; }
+  .ovr b { font-size: 46px; }
+  .gains { top: 96px; }
+  .has-ovr .pause { right: 106px; }
+  .shop-deal { min-height: 0; }
+  .shop-floor { gap: 14px; }
+  .leap b { font-size: 110px; }
+}

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { Kit } from '../career/skins';
+import { PLAYER_ID } from '../sim/state';
 import type { MatchState, Skater } from '../sim/types';
 import type { Vec } from '../sim/vec';
 import { frameShot } from './camera';
@@ -15,6 +17,8 @@ export interface ViewOptions {
   closeUps: boolean; // ice-level shots for goals and the centre faceoff
   calm: boolean; // reduced motion: no close-ups, no pulsing lamp
 }
+
+const STAGE: Vec = { x: 11, z: 0 }; // clean ice between the painted lines, for the shop
 
 export class View {
   private renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -36,7 +40,9 @@ export class View {
   private cutAngle = 0;
   private high = true;
   private lastEvent = 0;
+  private turn = 0.5; // of the skater in the shop
   private carry = new THREE.Vector2(); // puck riding on the blade while stickhandling
+  skin: Kit | undefined; // what Christopher wears; everybody else keeps the club kit
   models: Models = {}; // delivered GLBs; empty means grey-box
 
   constructor(private container: HTMLElement) {
@@ -95,7 +101,8 @@ export class View {
     setDetail(this.models, this.high);
     for (const s of state.skaters) {
       const gltf = s.role === 'G' ? this.models.goalie : this.models.skater;
-      const model = gltf ? createModelPlayer(gltf, s.team, s) : createPlayer(s.team, s);
+      const kit = s.id === PLAYER_ID ? this.skin : undefined;
+      const model = gltf ? createModelPlayer(gltf, s.team, s, kit) : createPlayer(s.team, s, kit);
       this.players.set(s.id, model);
       this.scene.add(model.group);
     }
@@ -179,6 +186,28 @@ export class View {
     }
     this.cut = cut;
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** The shop: one skater on the empty ice, turning slowly beside (or, held upright, above) the text. */
+  renderShowcase(state: MatchState, dt: number, calm: boolean) {
+    const s = state.skaters[0];
+    const model = this.players.get(s.id)!;
+    const { group } = model;
+    if (!calm) this.turn += dt * 0.5;
+    model.pose(s, dt, this.context(state, s));
+    group.visible = true;
+    group.position.set(STAGE.x, 0, STAGE.z);
+    group.rotation.y = this.turn;
+    this.puck.visible = this.halo.visible = this.marker.visible = this.gate.visible = false;
+    const upright = this.camera.aspect < 1;
+    const away = upright ? 7.4 : 5.6;
+    this.setFov(30);
+    this.camera.position.set(STAGE.x, 1.35, STAGE.z + away);
+    // The skater stands off centre, where the text leaves room.
+    const half = Math.tan((15 * Math.PI) / 180) * away;
+    this.camera.lookAt(STAGE.x - (upright ? 0 : half * this.camera.aspect * 0.42), upright ? 0.95 - half * 0.42 : 0.95, STAGE.z);
+    this.renderer.render(this.scene, this.camera);
+    this.puck.visible = true;
   }
 
   private setFov(fov: number) {

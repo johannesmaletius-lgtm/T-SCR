@@ -15,6 +15,7 @@ Status: Pilot A and B are playable on a development branch (grey-box players, no
 ## Play
 
 - **Mein Weg:** create Christopher, opening, practice, then four matchdays with training, grades and a table.
+- **Overall and shop:** every action on the ice moves Christopher's Overall live; matches pay money for skins.
 - **Manager:** lineup, tactic, training, one signing, lead the match or simulate it.
 - Saves stay in the browser (one per career) and can be exported and imported.
 - Synthesised match sounds (switch off in the pause menu).

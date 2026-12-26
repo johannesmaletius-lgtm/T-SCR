@@ -36,6 +36,14 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 - `commit` books a result once, together with the other matches of the matchday. The table is always derived.
 - **All names and balance values are invented and provisional** (`src/career/data.ts`), waiting for James's season data.
 
+## Story and flow (player career)
+
+- `src/career/story.ts` holds the four chapters, decisions, reactions and three endings; `src/career/tasks.ts` reads the match tasks from the ledger. All text and values are invented and provisional.
+- The rival is the best team mate in Christopher's position and always plays in the other line. Trust decides who starts (chapter 2: always the rival).
+- `next()` in `src/main.ts` is the one main button: report → dressing room → training → chapter → briefing → match → ending.
+- `src/sim/flow.ts` decides when bench time is wound forward; goals, the break and the own change are never skipped.
+- In the player career the first line gets longer shifts (`config.shifts`).
+
 ## Not built yet
 
 Further seasons, goalie control, penalties, offside, icing, 5 v 5, injuries, goalie left/right save clips, arena modules.

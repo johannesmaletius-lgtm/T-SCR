@@ -5,6 +5,8 @@ import { simulateMatch } from '../sim/simulate';
 import { PLAYER_ID } from '../sim/state';
 import type { MatchState, Member, PlayerChoice, Skills, Squad, Tactic } from '../sim/types';
 import { clamp } from '../sim/vec';
+import { handicap, nextLineup, rivalOf, tasksFor, trustFrom } from './story';
+import { checkTask, type TaskId } from './tasks';
 import { CLUBS, ECONOMY, FREE_AGENTS, LINE_POSITIONS, SCR_PLAYERS, club, type ClubId, type SquadPlayer } from './data';
 
 export interface Fixture {
@@ -25,6 +27,10 @@ export interface Report {
   overtime: boolean;
   grades?: Grades;
   feedback: string[];
+  // player career only
+  tasks?: { id: TaskId; done: boolean }[];
+  duel?: [number, number]; // average grade: Christopher, rival
+  trust?: number; // change through this match
 }
 
 export interface Career {
@@ -46,10 +52,15 @@ export interface Career {
   budget: number;
   tactic: Tactic;
   signed: string | null;
+  choices: Record<string, string>; // story decision per matchday
 }
 
 export const SEASON_DAYS = 4;
 const MATCH_MINUTES_DEFAULT = 120;
+const WEEK_REST = 12; // tiredness that goes away between two matchdays
+
+const mean = (g: Grades) => (g.offence + g.defence + g.teamwork + g.discipline) / 4;
+const round1 = (v: number) => Math.round(v * 10) / 10;
 
 /** Single round robin of five clubs; SCR's free round is played along with matchday 3. */
 function schedule(): Fixture[] {
@@ -83,7 +94,7 @@ export function newCareer(mode: Career['mode'], seed: number, choice: PlayerChoi
     version: 1, mode, seed: seed >>> 0, matchday: 1,
     fixtures: schedule(), squad, lineup, goalie: 'h-g', choice,
     trust: 50, form: 50, fatigue: 10, trained: false, playing: null, reports: [],
-    budget: ECONOMY.budget, tactic: 'balanced', signed: null,
+    budget: ECONOMY.budget, tactic: 'balanced', signed: null, choices: {},
   };
 }
 
@@ -106,7 +117,9 @@ function clubSquad(id: ClubId): Squad {
 /** Form and tired legs change how the skills come across on the ice. */
 function onTheDay(c: Career, p: SquadPlayer): Member {
   const affected = c.mode === 'manager' || p.id === PLAYER_ID;
-  const bonus = affected ? (c.form - 50) / 10 - c.fatigue / 8 : 0;
+  // A rookie shrugs off some tiredness, so that training pays; the manager's squad does not.
+  const tired = c.mode === 'player' ? Math.max(0, c.fatigue - 30) : c.fatigue;
+  const bonus = (affected ? (c.form - 50) / 10 - tired / 8 : 0) - handicap(c, p.id);
   const shift = (v: number) => Math.round(clamp(v + bonus, 20, 99));
   const { skating, shooting, passing, defence } = p.skills;
   return {
@@ -136,6 +149,8 @@ export function matchConfig(c: Career, periodSeconds = MATCH_MINUTES_DEFAULT): M
     squads: [ownSquad(c), clubSquad(opponent)],
     tactics: [c.tactic, 'balanced'],
     player: c.choice,
+    // The first line gets the longer shifts, so the place in it is worth fighting for.
+    ...(c.mode === 'player' && { shifts: [46, 32] as [number, number], intermission: 5 }),
   };
 }
 
@@ -172,18 +187,22 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
   if (c.mode === 'player') {
     const stats = playerStats(match.events, PLAYER_ID);
     const g = grades(stats);
-    const average = (g.offence + g.defence + g.teamwork + g.discipline) / 4;
+    const average = mean(g);
+    const rival = rivalOf(c).id;
+    if (c.lineup.includes(rival)) report.duel = [round1(average), round1(mean(grades(playerStats(match.events, rival))))];
+    report.tasks = tasksFor(c).map((id) => ({ id, done: checkTask(id, match).done }));
     report.grades = g;
     report.feedback = coachFeedback(stats);
-    next.trust = Math.round(clamp(c.trust + (average - 5.5) * 6, 0, 100));
+    next.trust = Math.round(clamp(c.trust + (average - 6.5) * 4 + trustFrom(report.tasks, report.duel), 0, 100));
+    report.trust = next.trust - c.trust;
     next.form = Math.round(clamp(c.form * 0.5 + average * 5, 0, 100));
-    next.fatigue = Math.round(clamp(c.fatigue + 10 + Math.min(15, stats.iceTime / 20), 0, 100));
+    next.fatigue = Math.round(clamp(c.fatigue + 10 + Math.min(15, stats.iceTime / 20) - WEEK_REST, 0, 100));
     const grown: (keyof Skills)[] = [];
     if (g.offence >= 7) grown.push('shooting');
     if (g.defence >= 7) grown.push('defence');
     if (g.teamwork >= 7) grown.push('passing');
     next.squad = improve(c.squad, (p) => p.id === PLAYER_ID, grown, 1);
-    next.lineup = lineForTrust(next);
+    next.lineup = nextLineup(next);
   } else {
     const wages = c.squad.reduce((sum, p) => sum + p.wage, 0);
     const income = (atHome ? ECONOMY.homeGate : ECONOMY.awayShare) + (won ? ECONOMY.winBonus : 0);
@@ -208,15 +227,6 @@ const improve = (squad: SquadPlayer[], who: (p: SquadPlayer) => boolean, keys: (
     return { ...p, skills };
   });
 
-/** Carsten moves a rookie he does not trust yet to the second line, and back. */
-function lineForTrust(c: Career): string[] {
-  const lineup = [...c.lineup];
-  const from = lineup.indexOf(PLAYER_ID);
-  const to = (c.trust < 40 ? 3 : 0) + (from % 3);
-  if (from >= 0 && from !== to) [lineup[from], lineup[to]] = [lineup[to], lineup[from]];
-  return lineup;
-}
-
 /** One training or recovery choice per matchday. */
 export function train(c: Career, focus: Focus): Career {
   if (c.trained || c.matchday > SEASON_DAYS) return c;
@@ -227,8 +237,8 @@ export function train(c: Career, focus: Focus): Career {
   return {
     ...c,
     trained: true,
-    fatigue: Math.min(100, c.fatigue + (mine ? 15 : 12)),
-    squad: improve(c.squad, (p) => !mine || p.id === PLAYER_ID, [focus], mine ? 3 : 1),
+    fatigue: Math.min(100, c.fatigue + (mine ? 10 : 12)),
+    squad: improve(c.squad, (p) => !mine || p.id === PLAYER_ID, [focus], mine ? 4 : 1),
   };
 }
 

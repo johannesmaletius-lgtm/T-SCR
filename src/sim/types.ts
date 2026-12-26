@@ -132,6 +132,8 @@ export interface MatchState {
     tactics?: [Tactic, Tactic];
     autoplay?: boolean; // CPU controls everyone
     decisive?: boolean; // overtime until someone scores
+    shifts?: [number, number]; // seconds per shift for our first and second line
+    intermission?: number; // seconds
   };
   rng: Rng;
   tick: number;

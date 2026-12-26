@@ -1,5 +1,6 @@
 import { SEASON_DAYS, nextFixture, standings, type Career, type Focus } from '../career/career';
 import { FREE_AGENTS, LINE_POSITIONS, club, type ClubId, type SquadPlayer } from '../career/data';
+import { chapterTitle } from '../career/story';
 import { button, choice, screen } from './html';
 
 const euro = (v: number) => `${v.toLocaleString('de-DE')} €`;
@@ -35,16 +36,18 @@ export function hub(c: Career, notice: string): string {
   const rank = standings(c).findIndex((r) => r.club === 'SCR') + 1;
 
   let main: string;
-  if (over) {
+  if (over && player) {
+    main = `<h2>Saison<br>vorbei</h2><p class="fine">Platz ${rank}. Carsten hat entschieden.</p>${button('next', 'Zum Ende')}`;
+  } else if (over) {
     main = `<h2>Platz ${rank}</h2><p class="fine">Die vier Spiele sind gespielt. Weitere Saisons folgen später.</p>${lastReport(c)}
       ${button('ask-reset', 'Neue Karriere')}`;
   } else if (c.playing) {
     main = `<h2>Abgebrochen</h2><p class="fine">${fixtureText(c)} wurde verlassen. Das Spiel wird per Simulation gewertet, damit es sich nicht wiederholen lässt.</p>
       ${button('settle', 'Spiel werten')}`;
   } else if (player) {
-    main = `<h2>Meine<br>Karriere</h2>
+    main = `<p class="meta">Kapitel ${c.matchday}</p><h2>${chapterTitle(c.matchday)}</h2>
       <p class="meta">Nächstes Spiel: ${fixtureText(c)}</p>
-      <div class="row">${button('play', 'Nächster Einsatz')}${button('training', c.trained ? 'Trainiert' : 'Ins Training', 'ghost')}</div>
+      <div class="row">${button('next', 'Weiter')}${button('training', c.trained ? 'Trainiert' : 'Ins Training', 'ghost')}</div>
       ${stats([['Form', c.form], ['Trainervertrauen', c.trust], ['Energie', 100 - c.fatigue], ['Reihe', c.lineup.indexOf('h-christopher') < 3 ? 1 : 2]])}
       ${lastReport(c)}`;
   } else {
@@ -98,7 +101,7 @@ export const training = (c: Career) =>
     back(),
     `<h2>Training</h2><p class="fine">${c.trained ? 'Diese Woche ist schon trainiert.' : c.mode === 'player' ? 'Eine Einheit je Spieltag, nur für Christopher.' : 'Eine Einheit je Spieltag für die ganze Mannschaft.'}</p>
     <div class="list">${DRILLS.map(([focus, name, text]) => button('train', `<b>${name}</b><span>${text}</span>`, '', focus, c.trained)).join('')}</div>
-    <p class="meta">Energie ${100 - c.fatigue}</p>`,
+    <p class="meta">Energie ${100 - c.fatigue}</p>${c.mode === 'player' ? button('scene', c.trained ? 'Weiter' : 'Ohne Training weiter', c.trained ? 'cta' : 'link') : ''}`,
   );
 
 export const market = (c: Career, problem: string) =>
@@ -146,17 +149,17 @@ export const broken = (problem: string) =>
 
 export const opening = () =>
   screen('arena film', '<p class="meta">August · Vorbereitung</p>', `<h2>Garmisch.</h2><p class="quote">Olympia-Eissportzentrum. Das Eis ist frisch, die Ränge sind noch leer.</p>
-    <div class="row">${button('locker', 'In die Kabine')}${button('hub', 'Überspringen', 'link')}</div>`);
+    <div class="row">${button('locker', 'In die Kabine')}${button('scene', 'Überspringen', 'link')}</div>`);
 
 export const locker = () =>
   screen('locker', '<p class="meta">Carsten · Trainer</p>', `<p class="quote">„Du bist also der Neue. Hier zählt nicht, was du erzählst. Zeig mir, dass du zuhören kannst.“</p>
     <p class="fine">Erst ein paar Übungen, dann dein erster Wechsel.</p>
-    <div class="row">${button('drills', 'Weiter')}${button('hub', 'Überspringen', 'link')}</div>`);
+    <div class="row">${button('drills', 'Weiter')}${button('scene', 'Überspringen', 'link')}</div>`);
 
 export const drills = () =>
   screen('locker', '<p class="meta">Carsten · Trainer</p>', `<p class="quote">„Fünf Dinge. Durch die Gassen laufen, einen Pass annehmen, schießen, eine freie Scheibe holen, nach der Scheibe rufen.“</p>
     <p class="fine">Laufen WASD · Pass und Rufen J · Schuss K halten · Sprint Shift. Mit Gamepad: Stick, A, X, RB.</p>
-    <div class="row">${button('practice', 'Aufs Eis')}${button('hub', 'Überspringen', 'link')}</div>`);
+    <div class="row">${button('practice', 'Aufs Eis')}${button('scene', 'Überspringen', 'link')}</div>`);
 
 export const drillsDone = () =>
-  screen('locker', '<p class="meta">Carsten · Trainer</p>', `<p class="quote">„Gut. Jetzt dasselbe, wenn einer dagegenhält.“</p>${button('hub', 'Weiter')}`);
+  screen('locker', '<p class="meta">Carsten · Trainer</p>', `<p class="quote">„Gut. Jetzt dasselbe, wenn einer dagegenhält.“</p>${button('next', 'Weiter')}`);

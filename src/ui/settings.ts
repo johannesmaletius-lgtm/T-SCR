@@ -7,6 +7,7 @@ export interface Settings {
   highQuality: boolean;
   puckHalo: boolean;
   sound: boolean;
+  skipBench: boolean; // wind time on the bench forward
   bindings: Bindings;
 }
 
@@ -19,6 +20,7 @@ export function loadSettings(): Settings {
     highQuality: true,
     puckHalo: true,
     sound: true,
+    skipBench: true,
     bindings: defaultBindings(),
   };
   try {
@@ -32,6 +34,7 @@ export function loadSettings(): Settings {
       settings.highQuality = saved.highQuality !== false;
       settings.puckHalo = saved.puckHalo !== false;
       settings.sound = saved.sound !== false;
+      settings.skipBench = saved.skipBench !== false;
       settings.bindings = loadBindings(JSON.stringify(saved.bindings ?? null));
     }
   } catch {

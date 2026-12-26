@@ -47,7 +47,7 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     });
     await fast.clock.install();
     await fast.goto(game);
-    for (const action of ['career', 'create', 'hub', 'play', 'start']) await fast.click(`[data-action="${action}"]`);
+    for (const action of ['career', 'create', 'locker', 'scene', 'choose', 'start']) await fast.click(`[data-action="${action}"]`);
     let finished = false;
     for (let i = 0; i < 60 && !finished; i++) {
       await fast.clock.runFor(8000);
@@ -58,9 +58,34 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     await fast.clock.runFor(100);
     await fast.screenshot({ path: path.join(out, '7-final.png') });
     if (finished) {
-      await fast.click('[data-action="hub"]');
-      if (!(await fast.textContent('#screen')).includes('Spieltag 2 von 4')) errors.push('smoke: result not booked');
-      await fast.screenshot({ path: path.join(out, '8-hub-after.png') });
+      const at = async (what, name) => {
+        if (!(await fast.textContent('#screen')).includes(what)) errors.push(`smoke: story, expected ${what}`);
+        await fast.screenshot({ path: path.join(out, `${name}.png`) });
+      };
+      const go = (action, value) => fast.click(`[data-action="${action}"]${value ? `[data-value="${value}"]` : ''}`);
+      await go('booked');
+      await at('Nach dem Spiel', 's1-dressing-room');
+      await go('next');
+      await at('Training', 's2-training');
+      await go('train', 'passing');
+      await at('Auswärts', 's3-chapter');
+      await go('choose', 'team');
+      await at('Deine Aufgaben', 's4-briefing');
+      // The rest of the season: leave each match at once, have it settled, follow the main button.
+      for (const [day, choice] of [[2, null], [3, 'tell'], [4, 'win']]) {
+        if (choice) {
+          await go('scene');
+          await at('Kapitel ' + day, `s5-chapter-${day}`);
+          await go('choose', choice);
+        }
+        await go('start');
+        await fast.reload();
+        await go('career');
+        await go('settle');
+        await at('Nach dem Spiel', `s6-after-${day}`);
+        await go('next');
+      }
+      await at('Saisonende', 's7-ending');
     }
     return finished;
   })();
@@ -126,7 +151,14 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   await click('hub');
 
   // First career match, left in the middle: it can only be settled, not replayed.
-  await click('play');
+  await click('next');
+  await shot('p6-chapter');
+  await click('choose');
+  await page.reload();
+  await click('career');
+  await click('next');
+  expect((await text()).includes('Deine Aufgaben'), 'decision kept after reload');
+  await shot('p7-briefing');
   await click('start');
   await page.waitForTimeout(3000);
   await shot('3-match');
@@ -136,7 +168,9 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   expect((await text()).includes('Abgebrochen'), 'abandoned match');
   await shot('p5-abandoned');
   await click('settle');
-  expect((await text()).includes('Spieltag 2 von 4'), 'settled matchday');
+  expect((await text()).includes('Nach dem Spiel'), 'settled matchday');
+  await click('hub');
+  expect((await text()).includes('Spieltag 2 von 4'), 'matchday counted');
 
   // Phone-sized touch layout
   const phone = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });

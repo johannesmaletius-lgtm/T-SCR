@@ -189,7 +189,7 @@ function endPeriod(state: MatchState) {
   if (!tied && state.period >= state.config.periods) return finish(state);
   if (overtime && !state.config.decisive) return finish(state);
   state.phase = 'intermission';
-  state.timer = 2.5;
+  state.timer = state.config.intermission ?? 2.5;
 }
 
 function finish(state: MatchState) {

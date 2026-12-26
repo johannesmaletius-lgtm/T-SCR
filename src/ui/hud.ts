@@ -1,10 +1,13 @@
 import type { View } from '../render/view';
-import { firstShiftTask } from '../sim/report';
+import { nearlyOn } from '../sim/flow';
 import { PLAYER_ID, activeSkaters, skaterById } from '../sim/state';
 import type { MatchState } from '../sim/types';
 
 export interface HudExtra {
   opponent: { id: string; name: string };
+  tasks?: [string, boolean][]; // Carsten's tasks for this match
+  rival?: string; // plays Christopher's position in the other line
+  talk?: string; // Carsten in the break
   drills?: { tasks: [string, boolean][]; tip: string }; // set during practice
 }
 
@@ -47,11 +50,7 @@ export class Hud {
     this.root.classList.toggle('is-player', player);
     this.root.classList.toggle('is-practice', !!extra.drills);
     this.html('opponent', extra.opponent.id);
-    let tasks = extra.drills?.tasks ?? [];
-    if (player && !extra.drills) {
-      const done = firstShiftTask(state.events, PLAYER_ID);
-      tasks = [['Pass zum Mitspieler', done.pass], ['Zurück zur Bank', done.bench], ['Sauber bleiben', done.clean && done.bench]];
-    }
+    const tasks = extra.drills?.tasks ?? extra.tasks ?? [];
     this.el.task.hidden = !tasks.length;
     this.html('task', tasks.map(([label, ok]) => `<li class="${ok ? 'done' : ''}">${label}</li>`).join(''));
 
@@ -65,14 +64,18 @@ export class Hud {
       const scorer = last.actor ? skaterById(state, last.actor) : null;
       banner = note('Tor', `${last.team === 0 ? 'SCR' : extra.opponent.name}${scorer ? ` · ${scorer.number} ${scorer.name}` : ''}`);
     } else if (state.phase === 'intermission') {
-      banner = note(state.period >= state.config.periods ? 'Verlängerung' : 'Drittelpause');
+      banner = note(state.period >= state.config.periods ? 'Verlängerung' : 'Drittelpause') + (extra.talk ? `<span class="tip talk">Carsten: „${extra.talk}“</span>` : '');
+    } else if (player && !me.onIce && nearlyOn(state)) {
+      banner = note('Gleich bist du dran');
     } else if (player && !me.onIce) {
-      banner = note(fastForward ? 'Vorspulen …' : 'Auf der Bank', 'F oder Antippen: bis zum nächsten Wechsel vorspulen');
+      const other = extra.rival ? `${extra.rival} spielt für dich · ` : '';
+      banner = note(fastForward ? 'Bank · 8×' : 'Auf der Bank', `${other}${this.root.classList.contains('has-touch') ? 'Antippen' : 'F oder Antippen'}: ${fastForward ? 'normal zusehen' : 'vorspulen'}`);
     } else if (player && me.leaving >= 0) {
       banner = note('Wechsel', 'Zur Bank: oben, links der Mitte');
     } else if ((state.phase === 'faceoff' || state.phase === 'drop') && myCenter) {
       banner = note('Bully', 'Pass oder Schuss, sobald der Puck fällt');
     }
+    this.el.banner.classList.toggle('tap', player && !me.onIce && !extra.drills);
     this.el.banner.classList.toggle('goal', state.phase === 'goal');
     this.el.banner.classList.toggle('aside', view.inCloseUp);
     this.html('banner', banner);

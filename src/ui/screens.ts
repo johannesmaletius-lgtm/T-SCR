@@ -34,18 +34,7 @@ export const setup = (s: Settings) => `
     </div>
     ${button('create', 'Weiter')}
   </div>
-  <p class="fine">Gemessen wird reine Spielzeit. Ein Wechsel dauert rund 40 Sekunden.</p>
-</div>`;
-
-export const intro = () => `
-<div class="screen locker">
-  <p class="meta">Carsten · Trainer</p>
-  <div class="stack">
-    <p class="quote">„Christopher. Heute zählt nur eins: ein sauberer Wechsel. Finde einen Mitspieler. Und komm zurück zur Bank.“</p>
-    <p class="fine">Pass an einen Mitspieler, zur markierten Bank zurückfahren, keinen Spieler ohne Scheibe checken.</p>
-    ${button('start', 'Aufs Eis')}
-  </div>
-  ${button('home', 'Zurück', 'link')}
+  <p class="fine">Gemessen wird reine Spielzeit. Erste Reihe: lange Wechsel. Zweite Reihe: kurze.</p>
 </div>`;
 
 export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice') => `
@@ -59,6 +48,7 @@ export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice') => `
       ${entry('quality', 'Grafik', s.highQuality ? 'Hoch' : 'Sparsam')}
       ${entry('halo', 'Puck-Markierung', s.puckHalo ? 'An' : 'Aus')}
       ${entry('sound', 'Ton', s.sound ? 'An' : 'Aus')}
+      ${kind === 'career' ? entry('bench', 'Bankzeit vorspulen', s.skipBench ? 'An' : 'Aus') : ''}
       ${kind === 'quick' ? entry('restart', 'Neu starten', '') : ''}
       ${kind === 'practice' ? entry('hub', 'Training beenden', '') : ''}
       ${entry('home', 'Hauptmenü', '')}
@@ -98,7 +88,7 @@ export function final(state: MatchState, opponent: { id: string; name: string },
     body = `
     <p class="meta">Carsten nach dem Spiel</p>
     <ul class="feedback">${coachFeedback(stats).map((l) => `<li>${l}</li>`).join('')}</ul>
-    <div class="grades">${columns.map(([name, v]) => `<div><span class="meta">${name}</span><b>${v.toFixed(1)}</b><div class="bar"><i style="width:${v * 10}%"></i></div></div>`).join('')}</div>
+    <div class="grades">${columns.map(([name, v]) => `<div><span class="meta">${name}</span><b>${v.toFixed(1).replace('.', ',')}</b><div class="bar"><i style="width:${v * 10}%"></i></div></div>`).join('')}</div>
     <p class="fine">Tore ${stats.goals} · Vorlagen ${stats.assists} · Plus/Minus ${stats.plusMinus} · Eiszeit ${clockText(stats.iceTime)} in ${stats.shifts} Wechseln · Checks ${stats.checks}</p>`;
   } else {
     const rows: [string, number, number][] = [
@@ -115,7 +105,7 @@ export function final(state: MatchState, opponent: { id: string; name: string },
   <div class="stack">
     <h2>${result}</h2>
     ${body}
-    <div class="row">${career ? button('hub', 'Weiter') : button('restart', 'Nochmal') + button('home', 'Hauptmenü', 'link')}</div>
+    <div class="row">${career ? button('booked', 'Weiter') : button('restart', 'Nochmal') + button('home', 'Hauptmenü', 'link')}</div>
   </div>
   <p></p>
 </div>`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coachFeedback, firstShiftTask, grades, playerStats } from '../src/sim/report';
+import { coachFeedback, grades, periodTalk, playerStats } from '../src/sim/report';
 import type { EventType, MatchEvent } from '../src/sim/types';
 
 const ME = 'h-christopher';
@@ -65,9 +65,12 @@ describe('post-match report', () => {
   });
 });
 
-describe("Carsten's first task", () => {
-  it('ticks off a completed pass, the way back to the bench and a clean shift', () => {
-    expect(firstShiftTask([], ME)).toEqual({ pass: false, bench: false, clean: true });
-    expect(firstShiftTask(events, ME)).toEqual({ pass: true, bench: true, clean: false });
+describe('the break', () => {
+  it('talks about the period that just ended', () => {
+    const at = (type: EventType, period: number, over: Partial<MatchEvent> = {}) => ev(type, { period, actor: ME, ...over });
+    expect(periodTalk([at('goal', 1), at('pass', 2), at('passComplete', 2)], ME, 1)).toMatch(/Tor/);
+    expect(periodTalk([at('goal', 1), at('pass', 2), at('passComplete', 2)], ME, 2)).toMatch(/schießen/);
+    expect(periodTalk([at('check', 1, { onCarrier: false })], ME, 1)).toMatch(/ohne Scheibe/);
+    expect(periodTalk([], ME, 1)).toMatch(/kein Pass/);
   });
 });

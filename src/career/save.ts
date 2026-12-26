@@ -1,5 +1,6 @@
 import { SEASON_DAYS, type Career } from './career';
 import { CLUBS } from './data';
+import { TASK_IDS } from './tasks';
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export type Loaded = { career: Career | null; problem?: string };
@@ -24,7 +25,10 @@ function valid(c: any): c is Career {
     (f.score === undefined || (isList(f.score, isNumber) && f.score.length === 2));
   const report = (r: any) =>
     isText(r?.fixtureId) && isNumber(r.us) && isNumber(r.them) && isList(r.feedback, isText) &&
-    (r.grades === undefined || ['offence', 'defence', 'teamwork', 'discipline'].every((k) => isNumber(r.grades[k])));
+    (r.grades === undefined || ['offence', 'defence', 'teamwork', 'discipline'].every((k) => isNumber(r.grades[k]))) &&
+    (r.tasks === undefined || isList(r.tasks, (t) => TASK_IDS.includes(t?.id) && typeof t.done === 'boolean')) &&
+    (r.duel === undefined || (isList(r.duel, isNumber) && r.duel.length === 2)) &&
+    (r.trust === undefined || isNumber(r.trust));
 
   if (c?.version !== 1 || !['player', 'manager'].includes(c.mode)) return false;
   if (!['seed', 'matchday', 'trust', 'form', 'fatigue', 'budget'].every((k) => isNumber(c[k]))) return false;
@@ -32,6 +36,7 @@ function valid(c: any): c is Career {
   if (!['C', 'W', 'D'].includes(c.choice?.position) || !['L', 'R'].includes(c.choice.handedness) || !isNumber(c.choice.number)) return false;
   if (!isList(c.squad, person) || !isList(c.fixtures, fixture) || !isList(c.reports, report)) return false;
   if (typeof c.trained !== 'boolean') return false;
+  if (!c.choices || typeof c.choices !== 'object' || !isList(Object.values(c.choices), isText)) return false;
   if (!(c.playing === null || isText(c.playing)) || !(c.signed === null || isText(c.signed))) return false;
 
   // While the season runs there has to be a match to play.
@@ -48,6 +53,8 @@ function valid(c: any): c is Career {
 export function parseSave(text: string): Loaded {
   try {
     const data = JSON.parse(text);
+    // Saves from before the story have made no decisions yet.
+    if (data && typeof data === 'object' && data.choices === undefined) data.choices = {};
     if (valid(data)) return { career: data };
   } catch {
     return { career: null, problem: 'Das ist keine lesbare Speicherdatei.' };

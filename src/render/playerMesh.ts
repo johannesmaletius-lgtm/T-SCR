@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SKINS, type Kit } from '../career/skins';
+import { dressSkin } from './skinMaterials';
 import type { Skater } from '../sim/types';
 import type { Animator } from './animator';
 import type { MotionContext } from './motion';
@@ -79,6 +80,7 @@ export function createPlayer(kit: Kit, skater: Skater): PlayerModel {
   const gloves = material('gloves', kit.gloves);
   const skates = material('skates', kit.skates);
   const stick = material('stick', kit.stick);
+  if (kit.pattern) for (const mat of [jersey, helmet]) dressSkin(mat, kit.pattern);
   const goalie = skater.role === 'G';
   const side = skater.handedness === 'R' ? 1 : -1; // model +x is the skater's left
 
@@ -107,7 +109,7 @@ export function createPlayer(kit: Kit, skater: Skater): PlayerModel {
   }
   torso.add(box(0.21, 0.2, 0.21, cage, 0, 0.77, 0.01));
   torso.add(box(0.29, 0.16, 0.29, helmet, 0, 0.9, 0));
-  const plate = numberPlate(skater.number, kit.trim);
+  const plate = numberPlate(skater.number, kit.number ?? kit.trim);
   plate.position.set(0, 0.4, -0.176);
   plate.rotation.y = Math.PI;
   torso.add(plate);

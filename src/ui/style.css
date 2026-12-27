@@ -328,3 +328,18 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 .away { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; pointer-events: none; }
 .away::before { content: ''; position: absolute; inset: 0; background: var(--glow); clip-path: polygon(30% 0, 100% 50%, 30% 100%, 48% 50%); }
 .is-staged .away { display: none; }
+
+/* Original textures lead the shop; older purchased colours are still accessible. */
+.rack-section { display: grid; gap: 8px; width: 100%; }
+.rack-section summary { cursor: pointer; color: var(--steel); min-height: 36px; }
+.original-rack { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+.original-rack img { width: 100%; height: 66px; object-fit: cover; object-position: center; }
+.rack strong { font-size: 11px; line-height: 1.15; text-align: center; color: var(--ice); overflow-wrap: anywhere; min-height: 24px; }
+.rack button { min-width: 0; }
+.shop-floor { gap: 18px; }
+.shop-deal { min-height: 100px; gap: 8px; }
+@media (max-aspect-ratio: 1/1) {
+  .screen.shop { padding-top: max(28vh, 126px); background: linear-gradient(180deg, transparent 12%, rgba(6,16,31,.94) 36%); }
+  .shop-top { order: -1; }
+  .original-rack img { height: 62px; }
+}

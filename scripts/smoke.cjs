@@ -130,6 +130,7 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     await page.reload();
     await page.waitForTimeout(1500);
     await click('shop');
+    await page.click('.legacy-rack summary'); // the colours for sale are folded away
     await page.click('[data-action="look"][data-value="gold"]');
     expect((await page.$('[data-action="buy"]')) === null, 'gold is too expensive');
     await page.click('[data-action="look"][data-value="limette"]');

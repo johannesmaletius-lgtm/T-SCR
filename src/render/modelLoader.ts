@@ -2,6 +2,7 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { dressSkin } from './skinMaterials';
 import type { Kit } from '../career/skins';
 import type { Skater } from '../sim/types';
 import { Animator, splitClips, type ClipParts } from './animator';
@@ -96,13 +97,14 @@ export function createModelPlayer(gltf: GLTF, kit: Kit, skater: Skater): PlayerM
   const model = clone(gltf.scene);
   const mirrored = skater.handedness === 'R'; // models are authored as left shots
   if (mirrored) model.scale.x = -1;
-  const dress = (source: THREE.Material) => {
+  const dress = (source: THREE.Material, geo: THREE.BufferGeometry) => {
     const material = source.clone() as THREE.MeshStandardMaterial;
     if (material.name === 'number') {
-      material.map = numberTexture(skater.number, kit.trim, mirrored, true);
+      material.map = numberTexture(skater.number, kit.number ?? kit.trim, mirrored, true);
       material.transparent = true;
-    } else if (material.name in kit) {
-      material.color.set(kit[material.name as keyof typeof kit]);
+    } else if (typeof kit[material.name as keyof Kit] === 'number') {
+      material.color.set(kit[material.name as keyof Kit] as number);
+      if (kit.pattern) dressSkin(material, kit.pattern, geo);
     }
     return material;
   };
@@ -111,7 +113,7 @@ export function createModelPlayer(gltf: GLTF, kit: Kit, skater: Skater): PlayerM
     if (!mesh.isMesh) return;
     mesh.castShadow = true;
     mesh.frustumCulled = false; // bounds of a skinned mesh stay at the rest pose
-    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(dress) : dress(mesh.material);
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => dress(m, mesh.geometry)) : dress(mesh.material, mesh.geometry);
   });
   group.add(model);
 

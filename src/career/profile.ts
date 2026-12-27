@@ -14,7 +14,7 @@ export interface Profile {
 
 const KEY = 't-scr.profile.v1';
 
-export const newProfile = (): Profile => ({ version: 1, money: 0, owned: [SKINS[0].id], worn: SKINS[0].id, best: 0, awards: [] });
+export const newProfile = (): Profile => ({ version: 1, money: 0, owned: SKINS.filter((s) => !s.price).map((s) => s.id), worn: SKINS[0].id, best: 0, awards: [] });
 
 export function parseProfile(text: string | null): Profile {
   const profile = newProfile();

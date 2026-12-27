@@ -1,5 +1,6 @@
 import { createMatch, skaterById, step, type MatchConfig } from '../src/sim/match';
 import { idleCommand, type Command, type MatchState } from '../src/sim/types';
+import { simulateMatch } from '../src/sim/simulate';
 
 export const newMatch = (over: Partial<MatchConfig> = {}) =>
   createMatch({ seed: 7, mode: 'player', periodSeconds: 120, periods: 3, ...over });
@@ -31,3 +32,10 @@ export function givePuck(state: MatchState, id: string) {
 }
 
 export const eventsOf = (state: MatchState, type: string) => state.events.filter((e) => e.type === type);
+
+/** A match by the CPU that counts as played by hand. */
+export function playedMatch(config: MatchConfig): MatchState {
+  const match = simulateMatch(config);
+  match.config.autoplay = false;
+  return match;
+}

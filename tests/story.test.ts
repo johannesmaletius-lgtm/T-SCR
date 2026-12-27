@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { commit, matchConfig, newCareer, nextFixture, settle, startMatch, train, type Career, type Stage } from '../src/career/career';
+import { commit, matchConfig, newCareer, nextFixture, startMatch, train, type Career, type Stage } from '../src/career/career';
 import { parseSave, serialize } from '../src/career/save';
 import { contractOf, decide, ending, reactions, review, rivalOf, sceneFor, tasksFor, trustFrom } from '../src/career/story';
 import { checkTask, taskText } from '../src/career/tasks';
 import { PLAYER_ID } from '../src/sim/state';
-import { simulateMatch } from '../src/sim/simulate';
 import type { Position } from '../src/sim/types';
-import { newMatch } from './helpers';
+import { newMatch, playedMatch } from './helpers';
 
 const SHORT = 20;
 const POSITIONS = ['C', 'W', 'D'] as const;
 const fresh = (position: Position = 'W', mode: 'player' | 'manager' = 'player') => newCareer(mode, 11, { position, number: 19, handedness: 'L' });
-const playNext = (c: Career) => commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, SHORT)));
+const playNext = (c: Career) => commit(c, nextFixture(c)!.id, playedMatch(matchConfig(c, SHORT)));
 const choose = (c: Career, id: string) => decide(c, id)!.career;
 const to = (day: number, c = fresh(), pick: 0 | 1 = 0) => {
   while (c.matchday < day) c = playNext(choose(c, sceneFor(c)!.options[pick].id));
@@ -161,7 +160,7 @@ describe('ending', () => {
 
   it('adds the season up from the reports', () => {
     let c = to(6, fresh(), 1);
-    c = settle(choose(c, 'self'), SHORT);
+    c = playNext(choose(c, 'self'));
     const r = review(c);
     expect(r.goals).toBe(c.reports.reduce((n, x) => n + x.stats!.goals, 0));
     expect(r.tasks[1]).toBe(17);

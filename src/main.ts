@@ -8,7 +8,7 @@ import './ui/style.css';
 import { cueFor, impactOf } from './audio/cues';
 import { Sound } from './audio/sound';
 import {
-  STAGE_NAMES, SEASON_DAYS, assign, attendance, christopherOf, commit, matchConfig, newCareer, nextFixture, opponentOf, placement, quickMatch as quickSetup, settle, sign, startMatch, train,
+  STAGE_NAMES, SEASON_DAYS, assign, attendance, christopherOf, commit, matchConfig, newCareer, nextFixture, opponentOf, placement, playedFinal, quickMatch as quickSetup, settle, sign, startMatch, train,
   type Career, type Focus,
 } from './career/career';
 import { club } from './career/data';
@@ -303,7 +303,7 @@ function home() {
   if (career && career.mode === 'player' && career.matchday > SEASON_DAYS && ending(career)) {
     if (screen !== 'final' && screen !== 'dressingRoom') match = null; // the hall stays behind the text only right after the match
     seconds = 0;
-    reward(seasonAwards(0, ending(career)!.id === 'champion'));
+    reward(seasonAwards(0, playedFinal(career)));
     return show('ending');
   }
   match = null;

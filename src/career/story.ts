@@ -1,7 +1,7 @@
 import type { Skills } from '../sim/types';
 import { PLAYER_ID } from '../sim/state';
 import { clamp } from '../sim/vec';
-import { SEASON_DAYS, nextFixture, opponentOf, placement, standings, type Career, type Report } from './career';
+import { SEASON_DAYS, lastReportOf, nextFixture, opponentOf, placement, standings, type Career, type Report } from './career';
 import { SCR_PLAYERS, club, type SquadPlayer } from './data';
 import type { TaskId } from './tasks';
 
@@ -276,6 +276,13 @@ export function reactions(c: Career, r: Report, day: number): Line[] {
   const ahead = !!r.duel && r.duel[0] > r.duel[1];
   const won = r.us > r.them;
   const pick = c.decisions[`day${day}`];
+  // Left in the middle: nobody talks about how he played. The third match is about the knee either way.
+  if (r.auto && day !== 3) {
+    return [
+      coach(won ? 'Du warst nicht mehr auf dem Eis. Die anderen haben es zu Ende gebracht.' : 'Du warst nicht mehr auf dem Eis. Am Ende hat uns einer gefehlt.'),
+      other(c, 'Einer muss ja fertig spielen.'),
+    ];
+  }
   switch (day) {
     case 1:
       return [
@@ -352,7 +359,7 @@ export function ending(c: Career): Ending | null {
     coda: `${stick}Carsten legt die Pfeife auf die Bank und macht das Licht aus.`,
   });
   if (end.place === 1) {
-    return make('champion', 'Meister', deal === 'starter' ? 'Im August hast du mir zugehört. Heute habe ich dir zugeschaut. Mehr kann ein Trainer nicht wollen.' : 'Leicht haben wir es uns nicht gemacht, wir zwei. Der Pokal steht trotzdem hier.');
+    return make('champion', 'Meister', lastReportOf(c)?.auto ? 'Der Pokal steht hier, und die Mannschaft hat ihn geholt. Nächstes Jahr will ich dich im Finale bis zum Schluss auf dem Eis sehen.' : deal === 'starter' ? 'Im August hast du mir zugehört. Heute habe ich dir zugeschaut. Mehr kann ein Trainer nicht wollen.' : 'Leicht haben wir es uns nicht gemacht, wir zwei. Der Pokal steht trotzdem hier.');
   }
   if (!end.relegated && (deal === 'starter' || (deal === 'contract' && end.place <= 3))) {
     return make('arrived', 'Angekommen', deal === 'starter' ? 'Du bist nicht mehr der Neue. Wer nach mir kommt, dem sage ich: Um diesen musst du dich nicht sorgen.' : 'Du bleibst. Was dir noch fehlt, weißt du selbst.');
@@ -374,6 +381,7 @@ export interface Review {
   tasks: [number, number];
   duels: [number, number];
   best: Report | null;
+  played: number; // matches he finished himself
 }
 
 export function review(c: Career): Review {
@@ -391,5 +399,6 @@ export function review(c: Career): Review {
     tasks: [tasks.filter((t) => t.done).length, tasks.length],
     duels: [duels.filter(([me, them]) => me > them).length, duels.length],
     best: c.reports.reduce<Report | null>((a, b) => (b.grades && (!a || average(b) > average(a)) ? b : a), null),
+    played: c.reports.filter((r) => !r.auto).length,
   };
 }

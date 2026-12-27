@@ -31,6 +31,7 @@ function valid(c: any): c is Career {
     (r.tasks === undefined || isList(r.tasks, (t) => TASK_IDS.includes(t?.id) && typeof t.done === 'boolean')) &&
     (r.duel === undefined || (isList(r.duel, isNumber) && r.duel.length === 2)) &&
     (r.overall === undefined || (isList(r.overall, isNumber) && r.overall.length === 2)) &&
+    (r.auto === undefined || typeof r.auto === 'boolean') &&
     [r.trust, r.points, r.pay].every((v) => v === undefined || isNumber(v));
 
   if (c?.version !== 3 || !['player', 'manager'].includes(c.mode)) return false;

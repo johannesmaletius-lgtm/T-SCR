@@ -30,13 +30,13 @@ export interface Report {
   us: number;
   them: number;
   overtime: boolean;
+  auto?: boolean; // Christopher left; the CPU finished it for the team, so nothing below is set
   grades?: Grades;
   feedback: string[];
   stats?: PlayerStats; // player career
   tasks?: { id: TaskId; done: boolean }[];
   duel?: [number, number]; // average grade: Christopher, rival
   trust?: number; // change through this match
-  // only when he played it himself
   overall?: [number, number]; // before and after
   points?: number;
   pay?: number;
@@ -221,7 +221,13 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
   const report: Report = { fixtureId, us, them, overtime, feedback: [] };
   const won = us > them;
 
-  if (c.mode === 'player') {
+  if (c.mode === 'player' && match.config.autoplay) {
+    // The result stands for the team. What the CPU did with Christopher is not his: no statistics,
+    // tasks, duel or pay, and his trust, form, energy and skills stay as they were.
+    report.auto = true;
+    report.feedback = ['Das Ergebnis zählt für die Mannschaft. Deine eigenen Werte bleiben, wie sie waren.'];
+    next.lineup = nextLineup(next);
+  } else if (c.mode === 'player') {
     const stats = playerStats(match.events, PLAYER_ID);
     const g = grades(stats);
     const average = mean(g);
@@ -235,15 +241,13 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
     report.trust = next.trust - c.trust;
     next.form = Math.round(clamp(c.form * 0.5 + average * 5, 0, 100));
     next.fatigue = Math.round(clamp(c.fatigue + 10 + Math.min(15, stats.iceTime / 20) - WEEK_REST, 0, 100));
-    if (!match.config.autoplay) {
-      const log = pointsLog(match.events);
-      const before = christopherOf(c).skills;
-      const skills = develop(before, log);
-      next.squad = c.squad.map((p) => (p.id === PLAYER_ID ? { ...p, skills } : p));
-      report.overall = [overallOf(before), overallOf(skills)];
-      report.points = totalPoints(log);
-      report.pay = matchPay(report.overall[1], report.points, won, match.config.pay);
-    }
+    const log = pointsLog(match.events);
+    const before = christopherOf(c).skills;
+    const skills = develop(before, log);
+    next.squad = c.squad.map((p) => (p.id === PLAYER_ID ? { ...p, skills } : p));
+    report.overall = [overallOf(before), overallOf(skills)];
+    report.points = totalPoints(log);
+    report.pay = matchPay(report.overall[1], report.points, won, match.config.pay);
     next.lineup = nextLineup(next);
   } else {
     const wages = c.squad.reduce((sum, p) => sum + p.wage, 0);
@@ -292,9 +296,17 @@ export function advance(c: Career): Career {
   return { ...c, fixtures: [...c.fixtures, ...fixtures] };
 }
 
+const lastMatch = (c: Career) => c.fixtures.find((f) => f.matchday === SEASON_DAYS && f.score && (f.home === 'SCR' || f.away === 'SCR'));
+
+/** Report of the match that decided the season. */
+export const lastReportOf = (c: Career): Report | undefined => c.reports.find((r) => r.fixtureId === lastMatch(c)?.id);
+
+/** Christopher won the final on the ice. Saves from before `auto` carry an Overall only for matches he played. */
+export const playedFinal = (c: Career): boolean => placement(c)?.place === 1 && !!lastReportOf(c)?.overall;
+
 /** Where SCR ended up, once the season is over. */
 export function placement(c: Career): { place: number; relegated: boolean } | null {
-  const last = c.fixtures.find((f) => f.matchday === SEASON_DAYS && f.score && (f.home === 'SCR' || f.away === 'SCR'));
+  const last = lastMatch(c);
   if (!last) return null;
   const won = winner(last) === 'SCR';
   if (last.stage === 'final') return { place: won ? 1 : 2, relegated: false };

@@ -22,7 +22,7 @@ const fixtureText = (c: Career) => {
 function lastReport(c: Career): string {
   const r = c.reports[c.reports.length - 1];
   if (!r) return '';
-  return `<p class="meta">Zuletzt ${r.us} : ${r.them}${r.overtime ? ' n. V.' : ''}</p>
+  return `<p class="meta">Zuletzt ${r.us} : ${r.them}${r.overtime ? ' n. V.' : ''}${r.auto ? ' · automatisch gewertet' : ''}</p>
     <ul class="feedback">${r.feedback.slice(0, 2).map((l) => `<li>${l}</li>`).join('')}</ul>`;
 }
 
@@ -49,7 +49,7 @@ export function hub(c: Career, notice: string, money: number): string {
     main = `<h2>${end?.relegated ? 'Abgestiegen' : end?.place === 1 ? 'Meister' : `Platz ${end?.place}`}</h2><p class="fine">Die Saison ist gespielt.</p>${lastReport(c)}
       ${button('ask-reset', 'Neue Karriere')}`;
   } else if (c.playing) {
-    main = `<h2>Abgebrochen</h2><p class="fine">${fixtureText(c)} wurde verlassen. Das Spiel wird per Simulation gewertet, damit es sich nicht wiederholen lässt.${player ? ' Punkte und Geld gibt es dafür nicht.' : ''}</p>
+    main = `<h2>Abgebrochen</h2><p class="fine">${fixtureText(c)} wurde verlassen. Das Spiel wird per Simulation gewertet, damit es sich nicht wiederholen lässt.${player ? ' Es zählt für die Mannschaft. Aufgaben, Noten, Duell, Erfolge und Geld gibt es nur für Spiele, die du selbst zu Ende spielst.' : ''}</p>
       ${button('settle', 'Spiel werten')}`;
   } else if (player) {
     main = `<h2>${chapterTitle(c.matchday)}</h2>

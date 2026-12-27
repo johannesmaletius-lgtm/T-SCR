@@ -47,7 +47,7 @@ export function dressingRoom(c: Career): string {
   const r = c.reports[day - 1];
   const duel = r.duel
     ? `<div class="duel"><div class="${r.duel[0] < r.duel[1] ? 'behind' : ''}"><b>${grade(r.duel[0])}</b><span class="meta">Christopher</span></div><div class="${r.duel[1] < r.duel[0] ? 'behind' : ''}"><b>${grade(r.duel[1])}</b><span class="meta">${surname(rivalOf(c))}</span></div></div>`
-    : '';
+    : r.auto ? '<p class="fine notice">Automatisch gewertet. Das Ergebnis zählt für die Mannschaft, Aufgaben, Noten und Geld gibt es dafür nicht.</p>' : '';
   return screen('locker scene', `<p class="meta">Kabine · Nach dem Spiel · ${r.us} : ${r.them}</p>`, `${duel}
     ${speech(reactions(c, r, day))}
     ${r.trust === undefined ? '' : `<p class="meta">Vertrauen ${signed(r.trust)} · jetzt ${c.trust}</p>`}
@@ -64,13 +64,14 @@ export const ending = (e: Ending, hall: boolean, earned: Award[]) =>
 
 export function review(c: Career, r: Review, best: number): string {
   const overall = overallOf(christopherOf(c).skills);
+  const of = ([n, all]: [number, number]) => (all ? `${n}/${all}` : '–');
   const rows = c.reports.map((x) => {
     const f = c.fixtures.find((y) => y.id === x.fixtureId)!;
     const foe = club(f.home === 'SCR' ? f.away : f.home).name;
-    return `<tr class="${x === r.best ? 'own' : ''}"><td>${f.stage ? STAGE_NAMES[f.stage] : `Spieltag ${f.matchday}`} · ${foe}</td><td>${x.us} : ${x.them}${x.overtime ? ' n. V.' : ''}</td></tr>`;
+    return `<tr class="${x === r.best ? 'own' : ''}"><td>${f.stage ? STAGE_NAMES[f.stage] : `Spieltag ${f.matchday}`} · ${foe}</td><td>${x.us} : ${x.them}${x.overtime ? ' n. V.' : ''}${x.auto ? '<br><span class="meta">automatisch gewertet</span>' : ''}</td></tr>`;
   }).join('');
   return screen('solid', button('ending', 'Zurück', 'link'), `<div class="debrief"><div class="verdict"><p class="meta">Overall · ${verdict(overall)}</p><p class="leap"><b>${Math.floor(overall)}</b></p><p class="fine">Dein bester bisher: ${Math.floor(Math.max(best, overall))}</p></div><div class="stack"><h2>Deine Saison</h2>
-    ${stats([['Tore', r.goals], ['Vorlagen', r.assists], ['Passquote', `${r.passing} %`], ['Scheiben erobert', r.takeaways], ['Strafen', r.penalties], ['Aufgaben', `${r.tasks[0]}/${r.tasks[1]}`], [`Duelle gegen ${surname(rivalOf(c))}`, `${r.duels[0]}/${r.duels[1]}`]])}
+    ${stats([['Selbst gespielt', `${r.played} von ${c.reports.length}`], ['Tore', r.goals], ['Vorlagen', r.assists], ['Passquote', r.played ? `${r.passing} %` : '–'], ['Scheiben erobert', r.takeaways], ['Strafen', r.penalties], ['Aufgaben', of(r.tasks)], [`Duelle gegen ${surname(rivalOf(c))}`, of(r.duels)]])}
     <table>${rows}</table>
     ${r.best ? '<p class="fine">Blau: dein bestes Spiel nach Noten.</p>' : ''}
     <div class="row">${button('ask-reset', 'Neue Karriere')}${button('shop', 'Shop', 'ghost')}${button('home', 'Hauptmenü', 'link')}</div></div></div>`,

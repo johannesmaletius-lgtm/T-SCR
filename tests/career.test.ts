@@ -3,11 +3,11 @@ import { LEAGUE } from '../src/career/data';
 import {
   advance, assign, commit, matchConfig, newCareer, nextFixture, placement, settle, sign, standings, startMatch, train, type Career,
 } from '../src/career/career';
-import { simulateMatch } from '../src/sim/simulate';
+import { playedMatch } from './helpers';
 
 const SHORT = 20;
 const fresh = (mode: 'player' | 'manager' = 'player') => newCareer(mode, 11, { position: 'W', number: 19, handedness: 'L' });
-const playNext = (c: Career) => commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, SHORT)));
+const playNext = (c: Career) => commit(c, nextFixture(c)!.id, playedMatch(matchConfig(c, SHORT)));
 const me = (c: Career) => c.squad.find((p) => p.id === 'h-christopher')!;
 
 describe('season', () => {
@@ -34,7 +34,7 @@ describe('season', () => {
   it('counts a result only once', () => {
     const c = fresh('manager');
     const id = nextFixture(c)!.id;
-    const match = simulateMatch(matchConfig(c, SHORT));
+    const match = playedMatch(matchConfig(c, SHORT));
     const once = commit(c, id, match);
     expect(commit(once, id, match)).toBe(once);
     expect(once.matchday).toBe(2);
@@ -43,7 +43,7 @@ describe('season', () => {
 
   it('refuses an unfinished match', () => {
     const c = fresh();
-    const match = simulateMatch(matchConfig(c, SHORT));
+    const match = playedMatch(matchConfig(c, SHORT));
     match.phase = 'play';
     expect(commit(c, nextFixture(c)!.id, match)).toBe(c);
   });
@@ -66,7 +66,7 @@ function finished(order: string[]): Career {
 }
 /** Books an SCR match with the given winner. */
 function result(c: Career, win: boolean): Career {
-  const m = simulateMatch(matchConfig(c, SHORT));
+  const m = playedMatch(matchConfig(c, SHORT));
   m.score = win ? [3, 1] : [1, 3];
   return commit(c, nextFixture(c)!.id, m);
 }
@@ -110,7 +110,7 @@ describe('playoffs', () => {
 describe('player career', () => {
   it('turns the ledger into grades, trust, form and fatigue', () => {
     const c = fresh();
-    const after = commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, 120))); // long enough to tire him
+    const after = commit(c, nextFixture(c)!.id, playedMatch(matchConfig(c, 120))); // long enough to tire him
     expect(after.reports[0].grades).toBeDefined();
     expect(after.reports[0].feedback.length).toBeGreaterThan(0);
     expect(after.fatigue).toBeGreaterThan(c.fatigue);

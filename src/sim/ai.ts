@@ -1,4 +1,5 @@
 import { fromBehind } from './penalties';
+import { emptyNet, isExtra } from './pulled';
 import { GOAL, RINK } from './rink';
 import { benchSpot } from './shifts';
 import { DT, activeSkaters, attackDir, skaterById } from './state';
@@ -166,6 +167,12 @@ function attack(state: MatchState, s: Skater): Command {
     }
   }
 
+  if (inFront && emptyNet(state, foeOf(s.team)) && laneOpen(s.pos, goal, foes, 0.9) && state.rng.next() < 0.4) {
+    s.ai.wantCharge = 0.15; // nobody in the net: from anywhere
+    cmd.shoot = true;
+    return cmd;
+  }
+
   if (pressure < 2.4 || s.ai.held > 2.2 / styleOf(state, s.team).pass) {
     const out = outlet(state, s);
     if (out && state.rng.next() < 0.8) {
@@ -201,7 +208,8 @@ function support(state: MatchState, s: Skater, carrier: Skater) {
   const cx = carrier.pos.x * end; // distance up-ice in attack coordinates
   const side = carrier.pos.z > 0 ? 1 : -1;
   const push = { defensive: -3, balanced: 0, offensive: 3 }[tacticOf(state, s.team)];
-  if (s.role === 'C') moveToward(s, { x: clamp(cx + 6 + push, -4, 21) * end, z: -side * 2 });
+  if (isExtra(state, s)) moveToward(s, { x: cx > 0 ? 22.5 * end : (cx + 8) * end, z: side * 1.6 }); // the fourth man screens the goalie
+  else if (s.role === 'C') moveToward(s, { x: clamp(cx + 6 + push, -4, 21) * end, z: -side * 2 });
   else if (s.role === 'W') moveToward(s, { x: clamp(cx + 3 + push, -8, 20) * end, z: -side * 9 });
   else moveToward(s, { x: clamp(cx - 9 + push, -22, 9) * end, z: -side * 3.5 });
 }
@@ -250,6 +258,8 @@ function chase(state: MatchState, s: Skater) {
     const t = clamp(dist(s.pos, puck.pos) / 14, 0, 0.8);
     moveToward(s, { x: puck.pos.x + puck.vel.x * t, z: puck.pos.z + puck.vel.z * t });
     s.ai.sprint = s.energy > 0.3 && dist(s.pos, puck.pos) > 2.5;
+  } else if (isExtra(state, s)) {
+    moveToward(s, { x: puck.pos.x + end * 4, z: -puck.pos.z * 0.4 });
   } else if (s.role === 'D') {
     moveToward(s, lerp(puck.pos, { x: -end * GOAL.line, z: 0 }, 0.45));
   } else if (s.role === 'W') {

@@ -49,6 +49,7 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 - Then two playoff rounds (`advance`): 1 v 4 and 2 v 3, final and match for third. If SCR is last it plays the fourth instead; losing that means a relegation match against Wintersberg. SCR always plays six matches.
 - One decision per match, booked once in `Career.decisions`. Club profiles and styles: `data.ts`.
 - Penalties (`src/sim/penalties.ts`): one player per side in the box at most; a second foul makes it longer; a goal against ends it.
+- Pulled goalie (`src/sim/pulled.ts`): one or two behind late in the last period, a fourth skater comes on (Christopher if he is on the bench). The goalie returns at the next faceoff once the risk is over.
 - Save version 3; versions 1 (four matches, with or without the first story) and 2 are upgraded on loading and go on with the playoffs.
 - `tests/pacing.test.ts` measures the length of a season with the CPU at the controls plus assumed reading times: 50 to 70 minutes at "Normal".
 - A fixture's seed comes from the career seed. A started match that is left can only be settled by simulation.

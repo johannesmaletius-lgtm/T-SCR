@@ -4,6 +4,7 @@ import { updateGoalies } from './goalie';
 import { moveSkater, separateSkaters } from './movement';
 import { contestPuck, movePuck } from './possession';
 import { endPenalty, penalise, updatePenalties } from './penalties';
+import { pullGoalies } from './pulled';
 import { createRng } from './rng';
 import { createRoster, defaultSquads } from './roster';
 import { callChange, updateShifts } from './shifts';
@@ -171,6 +172,7 @@ function play(state: MatchState, command: Command) {
 
   updateShifts(state);
   updatePenalties(state);
+  pullGoalies(state);
   state.time += DT;
   state.clock -= DT;
   if (state.clock <= 0) return endPeriod(state);

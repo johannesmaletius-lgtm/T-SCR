@@ -106,8 +106,11 @@ export class Hud {
     this.html('caption', extra.caption ? `<p class="meta">${extra.caption.small}</p><p class="huge">${extra.caption.big}</p><p class="meta skip">Taste oder Tippen: überspringen</p>` : '');
     const [ours, theirs] = [state.teams[0].box, state.teams[1].box];
     const box = ours && theirs ? null : ours ?? theirs;
-    this.el.power.hidden = !box;
-    if (box) this.html('power', `${ours ? 'Unterzahl' : 'Überzahl'} 0:${String(Math.ceil(box.left)).padStart(2, '0')}`);
+    const open = [0, 1].map((team) => !state.skaters.find((x) => x.team === team && x.role === 'G')!.onIce);
+    const risk = duel || extra.drills ? '' : open[0] ? 'Ohne Torwart' : open[1] ? 'Ihr Tor ist leer' : '';
+    this.el.power.hidden = !box && !risk;
+    if (risk) this.html('power', risk);
+    else if (box) this.html('power', `${ours ? 'Unterzahl' : 'Überzahl'} 0:${String(Math.ceil(box.left)).padStart(2, '0')}`);
     this.root.classList.toggle('is-player', player);
     this.root.classList.toggle('is-practice', !!extra.drills);
     this.rate(extra.rating);

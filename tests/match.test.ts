@@ -102,7 +102,7 @@ describe('skating and puck control', () => {
   it('passes to the teammate in the aim direction without teleporting the puck', () => {
     const m = newMatch();
     const mate = m.skaters.find((s) => s.team === 0 && s.onIce && s.role !== 'G' && s.id !== ME)!;
-    scenario(m, [ME, mate.id]);
+    scenario(m, [ME, mate.id, 'a-g']); // with an empty net the mate would shoot at once
     place(m, ME, 0, 0);
     place(m, mate.id, 2, 9, -Math.PI / 2);
     givePuck(m, ME);

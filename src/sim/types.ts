@@ -84,7 +84,7 @@ export interface Puck {
 
 export type EventType =
   | 'faceoff' | 'pass' | 'passComplete' | 'interception' | 'takeaway' | 'shot' | 'save' | 'goal'
-  | 'check' | 'evade' | 'call' | 'shiftStart' | 'shiftEnd' | 'whistle' | 'periodEnd' | 'matchEnd' | 'penalty' | 'penaltyEnd';
+  | 'check' | 'evade' | 'call' | 'shiftStart' | 'shiftEnd' | 'whistle' | 'periodEnd' | 'matchEnd' | 'penalty' | 'penaltyEnd' | 'goalieOut';
 
 export type FoulReason = 'interference' | 'behind';
 

@@ -53,6 +53,8 @@ export function endPenalty(state: MatchState, team: TeamId) {
   const { id, role } = info.box;
   info.box = null;
   const next = state.skaters.find((s) => s.team === team && s.role === role && s.line === info.line)!;
+  emit(state, 'penaltyEnd', team, { actor: id });
+  if (next.onIce) return; // came on for the goalie in the meantime
   const own = next.id === id;
   const door = own ? boxSpot(team) : benchSpot(team);
   next.onIce = true;
@@ -62,7 +64,6 @@ export function endPenalty(state: MatchState, team: TeamId) {
   next.vel = { x: 0, z: door.z > 0 ? -2 : 2 };
   next.facing = door.z > 0 ? -Math.PI / 2 : Math.PI / 2;
   next.anim = 'idle';
-  emit(state, 'penaltyEnd', team, { actor: id });
   emit(state, 'shiftStart', team, { actor: next.id });
 }
 

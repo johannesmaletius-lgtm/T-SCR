@@ -11,6 +11,9 @@ const REACTION = 0.2; // seconds before a goalie reads a shot
 const REACH = 0.42;
 const REACH_DOWN = 0.56; // butterfly
 const MISREAD = 0.7; // meters of error when guessing where a shot goes
+const CLOSE = 7; // meters from the net
+const SET = 0.55; // share of the reaction time that is left when he is set
+const READ = 0.35; // a wind-up this long gives the shot away: he stays with the puck instead of trailing it
 const DEPTH = 1.05; // how far the goalie comes out to cut the angle
 const RUSH_DEPTH = 2; // and against somebody who comes in alone: less net to see, more room for a deke
 
@@ -50,7 +53,10 @@ function position(state: MatchState, g: Skater) {
   const goalX = end * GOAL.line;
   const puck = state.puck;
   const seen = g.ai.move; // where the goalie believes the puck is (lags behind)
-  const k = Math.min(1, 9 * DT);
+  const carrier = puck.owner ? skaterById(state, puck.owner) : null;
+  const read = state.keeper === undefined && !!carrier && carrier.team !== g.team && carrier.charge > READ && dist(puck.pos, { x: goalX, z: 0 }) < CLOSE;
+  if (puck.owner) g.ai.sprint = read; // still knows it when the puck is on its way
+  const k = Math.min(1, (read ? 24 : 9) * DT);
   seen.x += (puck.pos.x - seen.x) * k;
   seen.z += (puck.pos.z - seen.z) * k;
 
@@ -68,7 +74,7 @@ function position(state: MatchState, g: Skater) {
   if (shotAgainst(state, g) && puck.vel.x * end > 5) {
     if (g.ai.held === 0) {
       // Every shot is read a little differently: how fast, and how well.
-      g.ai.wait = REACTION * (0.6 + state.rng.next() * 0.9) * (1 - (g.skills.defence - 60) / 150) * (puck.oneTimer ? 1.35 : rush ? 0.5 : 1);
+      g.ai.wait = REACTION * (0.6 + state.rng.next() * 0.9) * (1 - (g.skills.defence - 60) / 150) * (puck.oneTimer ? 1.35 : rush || g.ai.sprint ? SET : 1);
       g.ai.guess = (state.rng.next() - 0.5) * MISREAD * (rush ? 0.75 : 1);
       g.ai.seal = (rush ? 0.74 : 0.62) + state.rng.next() * 0.5; // gaps under arms and pads
     }
@@ -88,7 +94,7 @@ function position(state: MatchState, g: Skater) {
     g.ai.held = 0;
   }
 
-  const move = { x: (target.x - g.pos.x) * 2.5, z: (target.z - g.pos.z) * 2.5 };
+  const move = { x: (target.x - g.pos.x) * 2.5, z: (target.z - g.pos.z) * (read ? 8 : 2.5) };
   moveSkater(state, g, { ...idleCommand(), move });
   g.facing = angleOf(sub(puck.pos, g.pos));
 }

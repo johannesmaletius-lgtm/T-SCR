@@ -98,6 +98,22 @@ describe('goalie and teammates', () => {
     expect(goals / 60).toBeLessThan(0.7);
   });
 
+  it('is not beaten every time by a skater who comes in and drifts to one side', () => {
+    let goals = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const m = newMatch({ seed });
+      scenario(m, ['h-christopher', 'a-g']);
+      const me = place(m, 'h-christopher', 11, 0);
+      givePuck(m, 'h-christopher');
+      while (me.pos.x < 19) step(m, cmd({ move: { x: 1, z: 0 } }));
+      stepFor(m, 0.5, cmd({ shoot: true, move: { x: 0.3, z: 1 } }));
+      stepFor(m, 1.2, cmd({ move: { x: 0, z: 1 } }));
+      goals += m.score[0];
+    }
+    expect(goals / 60).toBeGreaterThan(0.25); // a good chance stays a good chance
+    expect(goals / 60).toBeLessThan(0.85);
+  });
+
   it('passes to a teammate who calls for the puck', () => {
     const m = newMatch();
     const mate = m.skaters.find((s) => s.team === 0 && s.onIce && s.role !== 'G' && s.id !== 'h-christopher')!;

@@ -386,3 +386,30 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 
 /* looking back: the seasons on the left, what is remembered on the right */
 .looking { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 24px 56px; align-items: start; width: min(1040px, 100%); }
+
+/* James's original, location-specific career key art; keep text readable and the focal subject on the right. */
+.career-summer { --career-art: url('../../design/assets/career/summer-road.webp'); }
+.career-new-locker { --career-art: url('../../design/assets/career/new-locker.webp'); }
+.career-promotion { --career-art: url('../../design/assets/career/promotion-ice.webp'); }
+.career-relegation { --career-art: url('../../design/assets/career/relegation-hall.webp'); }
+.career-video { --career-art: url('../../design/assets/career/video-room.webp'); }
+.career-bus { --career-art: url('../../design/assets/career/bus-night.webp'); }
+.screen.career-photo {
+  background-image: linear-gradient(90deg, rgba(6,16,31,.94), rgba(6,16,31,.72) 42%, rgba(6,16,31,.12) 100%), var(--career-art);
+  background-size: cover;
+  background-position: right center;
+  background-repeat: no-repeat;
+  background-color: #06101f;
+}
+@media (max-aspect-ratio: 1/1) {
+  .screen.career-photo {
+    background-image: linear-gradient(180deg, transparent 40%, #06101f 100%), var(--career-art);
+    background-size: 100% 26vh, max(100%, 46vh) 26vh;
+    background-position: right top;
+    padding-top: 28vh;
+    gap: 20px;
+  }
+}
+
+.club-mark { width: 1.65em; height: 1.65em; max-width: 28px; max-height: 28px; display: inline-block; vertical-align: middle; object-fit: contain; margin-right: .38em; flex: 0 0 auto; }
+.offers .club-mark { width: 1.15em; height: 1.15em; max-width: 36px; max-height: 36px; }

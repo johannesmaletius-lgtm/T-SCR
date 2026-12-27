@@ -4,6 +4,7 @@ import { LEAGUE_NAMES, club, type ClubId } from '../career/data';
 import { aims, goalMoney, moves, offersOf, totals, type Aim, type Offer } from '../career/seasons';
 import { button, choice, screen } from './html';
 import { euro } from './shopScreen';
+import { clubMark } from './clubMark';
 
 const ROLE: Record<RoleId, [string, string]> = {
   starter: ['Erste Reihe', 'Der Platz gehört dir, solange du ihn nicht verspielst'],
@@ -19,7 +20,7 @@ export const aimList = (list: Aim[]) =>
 
 /** What the season meant for the leagues and for his goals; part of the look back. */
 export function closing(c: Career, moments: string[]): string {
-  const rows = standings(c).map((r, i) => `<tr class="${r.club === c.club ? 'own' : ''}"><td>${i + 1}. ${club(r.club).name}</td><td>${r.scored}:${r.conceded}</td><td>${r.points}</td></tr>`).join('');
+  const rows = standings(c).map((r, i) => `<tr class="${r.club === c.club ? 'own' : ''}"><td>${i + 1}. ${clubMark(r.club)}${club(r.club).name}</td><td>${r.scored}:${r.conceded}</td><td>${r.points}</td></tr>`).join('');
   const change = moves(c).map((m) => `${club(m.up).name} steigt auf, ${club(m.down).name} steigt ab.`);
   const money = goalMoney(c);
   return `${moments.length ? `<ul class="feedback">${moments.map((m) => `<li>${m}</li>`).join('')}</ul>` : ''}
@@ -33,7 +34,7 @@ const offerCard = (c: Career, o: Offer, chosen: ClubId) => {
   const league = `${LEAGUE_NAMES[o.tier]}${o.tier < from ? ' ▲' : o.tier > from ? ' ▼' : ''}`;
   return `<button data-action="offer" data-value="${o.club}" aria-pressed="${o.club === chosen}">
     <span class="meta">${o.kind === 'own' ? 'Bleiben' : o.kind === 'loan' ? 'Leihe' : o.kind === 'home' ? 'Zurück' : 'Wechseln'} · ${league}</span>
-    <b>${club(o.club).name}</b>
+    <b>${clubMark(o.club)}${club(o.club).name}</b>
     <span>${ROLE[o.contract.role][0]} · ${years(o.contract.years)} · Lohn ${Math.round(o.contract.pay * 100)} %</span>
   </button>`;
 };
@@ -42,7 +43,7 @@ const offerCard = (c: Career, o: Offer, chosen: ClubId) => {
 export function summer(c: Career, chosen: ClubId, long: boolean): string {
   const offers = offersOf(c);
   const o = offers.find((x) => x.club === chosen) ?? offers[0];
-  return screen('arena summer', button('review', 'Zurück', 'link'), `<h2>Sommer</h2>
+  return screen('arena summer career-photo career-summer', button('review', 'Zurück', 'link'), `<h2>Sommer</h2>
     <div class="offers">${offers.map((x) => offerCard(c, x, o.club)).join('')}</div>
     <p class="quote">„${o.says}“</p>
     <p class="fine">${ROLE[o.contract.role][1]}. ${o.club === c.club ? 'Dein Vertrauen nimmst du zur Hälfte mit.' : 'Neuer Trainer, neue Kabine. Overall, Geld und Skins bleiben dir.'}</p>
@@ -56,7 +57,7 @@ export function summer(c: Career, chosen: ClubId, long: boolean): string {
 export function outlook(c: Career): string {
   const foes = leagueOf(c).filter((id) => id !== c.club);
   const back = c.history[c.history.length - 1];
-  return screen('arena scene', `<p class="meta">Saison ${c.season} · ${club(c.club).name}</p>`, `<h2>${LEAGUE_NAMES[c.tiers[c.club]]}</h2>
+  return screen(back && back.club !== c.club ? 'arena scene career-photo career-new-locker' : 'arena scene', `<p class="meta">Saison ${c.season} · ${club(c.club).name}</p>`, `<h2>${LEAGUE_NAMES[c.tiers[c.club]]}</h2>
     <p class="told">Trainer ${coachName(c)}. ${foes.map((id) => club(id).name).join(', ')}. ${seasonDays(c)} Spiele.</p>
     <div class="field"><span class="meta">Deine Saisonziele</span>${aimList(aims(c))}</div>
     <p class="fine">Erreichte Ziele zahlen sich am Saisonende aus. ${c.season === 2 ? 'Dein Overall wächst ab jetzt langsamer: Je besser du bist, desto mehr zählt Erfahrung.' : `Letzte Saison: Platz ${back.place}.`}</p>
@@ -66,7 +67,7 @@ export function outlook(c: Career): string {
 /** All seasons so far. */
 export function history(list: SeasonRecord[], best: number): string {
   const t = totals(list);
-  const rows = [...list].reverse().map((h) => `<tr class="${h.place === 1 ? 'own' : ''}"><td>${h.season}. ${club(h.club).name}<br><span class="meta">${LEAGUE_NAMES[h.tier]}</span></td><td>${place(h)}</td><td>${h.goals}+${h.assists}</td><td>${Math.floor(h.overall[0])}–${Math.floor(h.overall[1])}</td></tr>`).join('');
+  const rows = [...list].reverse().map((h) => `<tr class="${h.place === 1 ? 'own' : ''}"><td>${h.season}. ${clubMark(h.club)}${club(h.club).name}<br><span class="meta">${LEAGUE_NAMES[h.tier]}</span></td><td>${place(h)}</td><td>${h.goals}+${h.assists}</td><td>${Math.floor(h.overall[0])}–${Math.floor(h.overall[1])}</td></tr>`).join('');
   const kept = [...list].reverse().flatMap((h) => h.moments.map((m) => `<li><span class="meta">Saison ${h.season}</span><br>${m}</li>`)).slice(0, 12);
   return screen('solid', button('hub', 'Zurück', 'link'), `<h2>Dein Weg</h2>
     ${list.length ? `${stats([['Saisons', t.seasons], ['Spiele', t.matches], ['Tore', t.goals], ['Vorlagen', t.assists], ['Titel', t.titles], ['Vereine', t.clubs]])}

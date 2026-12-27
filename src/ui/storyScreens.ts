@@ -23,7 +23,7 @@ const grade = (v: number) => v.toFixed(1).replace('.', ',');
 const signed = (v: number) => (v < 0 ? `−${-v}` : `+${v}`);
 
 export const scene = (s: Scene) =>
-  screen(s.arena ? 'arena scene' : 'locker scene', `<p class="meta">${s.place}</p>`, `<h2>${s.title}</h2>
+  screen(s.place.startsWith('Videoraum') ? 'locker scene career-photo career-video' : s.place.startsWith('Mannschaftsbus') ? 'arena scene career-photo career-bus' : s.arena ? 'arena scene' : 'locker scene', `<p class="meta">${s.place}</p>`, `<h2>${s.title}</h2>
     ${s.told ? `<p class="told">${s.told}</p>` : ''}
     ${speech(s.lines)}
     <div class="paths">${s.options.map((o) => button('decide', `<b>${o.label}</b><span>${o.hint}</span>`, '', o.id)).join('')}</div>`, button('hub', 'Übersicht', 'link'));
@@ -58,7 +58,7 @@ export function dressingRoom(c: Career): string {
 }
 
 export const ending = (e: Ending, hall: boolean, earned: Award[]) =>
-  screen(hall ? 'scene' : 'arena scene', `<p class="meta">Saisonende · ${e.place}</p>`, `<h1 class="end">${e.title}</h1>
+  screen(e.id === 'champion' ? 'arena scene career-photo career-promotion' : /Abstieg|Abgestiegen/.test(e.place) ? 'arena scene career-photo career-relegation' : hall ? 'scene' : 'arena scene', `<p class="meta">Saisonende · ${e.place}</p>`, `<h1 class="end">${e.title}</h1>
     <p class="meta">${e.contract}</p>
     ${speech(e.lines)}
     <p class="told">${e.coda}</p>
@@ -74,7 +74,8 @@ export function review(c: Career, r: Review, best: number, moments: string[] = [
     return `<tr class="${x === r.best ? 'own' : ''}"><td>${f.stage ? STAGE_NAMES[f.stage] : `Spieltag ${f.matchday}`} · ${foe}</td><td>${x.us} : ${x.them}${x.overtime ? ' n. V.' : ''}${x.auto ? '<br><span class="meta">automatisch gewertet</span>' : ''}</td></tr>`;
   }).join('');
   return screen('solid', button('ending', 'Zurück', 'link'), `<div class="debrief"><div class="verdict"><p class="meta">Overall · ${verdict(overall)}</p><p class="leap"><b>${Math.floor(overall)}</b></p><p class="fine">Dein bester bisher: ${Math.floor(Math.max(best, overall))}</p></div><div class="stack"><h2>Deine Saison</h2>
-    ${stats([['Selbst gespielt', `${r.played} von ${c.reports.length}`], ['Tore', r.goals], ['Vorlagen', r.assists], ['Passquote', r.played ? `${r.passing} %` : '–'], ['Scheiben erobert', r.takeaways], ['Strafen', r.penalties], ['Aufgaben', of(r.tasks)], [`Duelle gegen ${surname(rivalOf(c))}`, of(r.duels)]])}
+    ${stats([[c.reports.some(x => !x.auto && x.overall === undefined) ? 'Nachweisbar selbst gespielt' : 'Selbst gespielt', `${r.played} von ${c.reports.length}`], ['Tore', r.goals], ['Vorlagen', r.assists], ['Passquote', r.played ? `${r.passing} %` : '–'], ['Scheiben erobert', r.takeaways], ['Strafen', r.penalties], ['Aufgaben', of(r.tasks)], [`Duelle gegen ${surname(rivalOf(c))}`, of(r.duels)]])}
+    ${c.reports.some(x => !x.auto && x.overall === undefined) ? '<p class="fine">Alte Berichte enthalten nicht immer einen Nachweis, ob du selbst gespielt hast. Die alten Statistiken bleiben erhalten, zählen aber nicht für die Anzahl selbst gespielter Partien.</p>' : ''}
     ${seasonOver(c) ? closing(c, moments) : ''}
     <table>${rows}</table>
     ${r.best ? '<p class="fine">Blau: dein bestes Spiel nach Noten.</p>' : ''}

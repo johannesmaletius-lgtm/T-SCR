@@ -6,15 +6,16 @@ Unofficial fan project, beta: original 3D browser hockey inspired by SC Riessers
 
 ## Status
 
-Beta. "Mein Weg" is playable from the locker room to the ending, about an hour at the default length. Current work and acceptance: [release candidate, issue #2](https://github.com/johannesmaletius-lgtm/T-SCR/issues/2).
+Beta. "Mein Weg" goes on over as many seasons as you like; one season takes about an hour at the default length. Accepted base: [release candidate, issue #2](https://github.com/johannesmaletius-lgtm/T-SCR/issues/2). Current work: [issue #4](https://github.com/johannesmaletius-lgtm/T-SCR/issues/4).
 
 Still open: a check on a physical iPhone with Safari ([list](docs/RELEASE-CANDIDATE.md)), and the rights to name, mark and depiction of the club, which the owner has to clear before a wider release.
 
 ## Play
 
 - **Mein Weg:** create Christopher, opening, practice, then a season of six matches: four league games, semi-final and final (or the match for third, or relegation). A rival fights Christopher for the starting place. A scene with a decision before every match, tasks from Carsten, the duel in the dressing room, three endings and a season review.
+- **Further seasons:** in summer clubs make offers with different roles, one of them always from the own club. Three invented leagues with promotion and relegation, 6 or 10 matches, goals for the season, new coaches and scenes, decisions that come back later, and a career page with every season. The leagues, clubs and contracts exist only in this game.
 - **Penaltys:** a shootout, five each. You shoot as Christopher and stand in goal yourself for the other half.
-- **Difficulty:** easy, normal, hard; hard pays more. **Awards:** sixteen things worth doing once, each pays money.
+- **Difficulty:** easy, normal, hard; hard pays more. **Awards:** eighteen things worth doing once, each pays money.
 - **Overall and shop:** every action on the ice moves Christopher's Overall live; matches pay play money for skins. There is no real money anywhere in the game.
 - **Manager:** lineup, tactic, training, one signing, lead the match or simulate it; same league and playoffs.
 - **A match you leave** is finished by the CPU and counts for the team only: no tasks, grades, duel, awards, Overall or money, and trust, form and energy stay as they were.
@@ -31,7 +32,7 @@ npm test
 
 Keys: WASD/arrows skate, J pass or call, K/Space shot (hold; held before the pass arrives it is a one-timer), L check, with the puck a deke, Shift sprint, Q switch (team mode), C line change, F bench speed, V camera (stands or ice; upright: from above or ice), Esc pause. At the faceoff press pass or shot when the puck touches the ice, not before.
 
-`npm run smoke` plays the built game in a browser; `npm run smoke -- season phones wardrobe` runs single parts, `npm run smoke -- playedSeason` plays all six matches to the end (about two minutes).
+`npm run smoke` plays the built game in a browser; `npm run smoke -- season phones wardrobe` runs single parts, `npm run smoke -- playedSeason` plays all six matches to the end and `npm run smoke -- threeSeasons` plays three seasons in a row (about two minutes each).
 
 ## Saves and privacy
 
@@ -46,7 +47,7 @@ The build writes `THIRD-PARTY-NOTICES.txt` next to the game, linked there under 
 ## Documents
 
 - [Architecture](docs/ARCHITECTURE.md) · [Model contract for James](docs/MODEL-CONTRACT.md)
-- [Zeichenliste (what still has to be drawn)](docs/ZEICHENLISTE.md)
+- [Zeichenliste (what still has to be drawn)](docs/ZEICHENLISTE.md) · [Grafikaufträge for issue #4](docs/GRAFIK-AUFTRAEGE.md)
 - [Release candidate: checks and open points](docs/RELEASE-CANDIDATE.md)
 - [Art direction and integration contract (James)](design/ART-DIRECTION.md) · [Club and arena research](docs/SCR-CAREER-RESEARCH.md)
 - History: [kickoff](docs/CLAUDE-KICKOFF.md), [first brief](docs/CLAUDE-BRIEF.md)

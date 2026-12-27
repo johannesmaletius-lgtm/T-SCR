@@ -132,7 +132,7 @@ export class Crowd {
   }
 
   /** Scarves: ours everywhere, the visitors stand together behind the east goal. */
-  dress(visitors: number) {
+  dress(visitors: number, home?: number) {
     const color = new THREE.Color();
     const at = new THREE.Matrix4();
     for (const { mesh, side, all } of this.stands) {
@@ -141,7 +141,7 @@ export class Crowd {
       for (let i = 0; i < all; i++) {
         mesh.getMatrixAt(i, at);
         const guest = side === 'east' && at.elements[14] < -2;
-        color.set(guest ? visitors : hash(i + 23) < 0.6 ? HOME[Math.floor(hash(i + 29) * HOME.length)] : COATS[Math.floor(hash(i + 31) * COATS.length)]);
+        color.set(guest ? visitors : hash(i + 23) < 0.6 ? home ?? HOME[Math.floor(hash(i + 29) * HOME.length)] : COATS[Math.floor(hash(i + 31) * COATS.length)]);
         trim.setXYZ(i, color.r, color.g, color.b);
         color.set(SKIN[Math.floor(hash(i + 37) * SKIN.length)]).multiplyScalar(0.8);
         skin.setXYZ(i, color.r, color.g, color.b);

@@ -162,7 +162,7 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 .tasks { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 .tasks li::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 12px; border: 1px solid var(--steel); }
 .tasks li.done::before { background: var(--glow); border-color: var(--glow); }
-.season { list-style: none; display: flex; gap: 8px; }
+.season { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
 .season li { width: 46px; padding-top: 7px; border-top: 3px solid var(--rule); font: 700 15px/1 var(--head); color: var(--steel); font-variant-numeric: tabular-nums; }
 .season li.won { border-color: var(--glow); color: var(--ice); }
 .season li.lost { border-color: var(--steel); }
@@ -371,3 +371,18 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 
 /* a phone held sideways: nothing hides behind the camera island */
 .screen { padding-inline: max(clamp(22px, 5vw, 64px), env(safe-area-inset-left)) max(clamp(22px, 5vw, 64px), env(safe-area-inset-right)); }
+
+/* summer: the offers side by side, one of them chosen */
+.offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 12px; width: min(1040px, 100%); }
+.offers button { min-height: 132px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 16px 20px; text-align: left; border: 1px solid var(--rule); background: rgba(6, 16, 31, 0.72); backdrop-filter: blur(12px); transition: border-color 0.2s, box-shadow 0.2s; }
+.offers button:hover { border-color: var(--steel); }
+.offers button[aria-pressed='true'] { border-color: var(--glow); box-shadow: 0 0 34px rgba(91, 155, 255, 0.28); }
+.offers b { font: 800 clamp(26px, 2.6vw, 34px)/1 var(--head); text-transform: uppercase; }
+.offers span:not(.meta) { font-size: 12px; color: var(--steel); }
+.offers .meta { font-size: 10px; letter-spacing: 0.16em; }
+.summer .row { align-items: flex-end; }
+.years .meta { font-size: 9px; }
+@media (max-width: 640px) { .offers button { min-height: 0; gap: 8px; padding: 12px 16px; } }
+
+/* looking back: the seasons on the left, what is remembered on the right */
+.looking { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 24px 56px; align-items: start; width: min(1040px, 100%); }

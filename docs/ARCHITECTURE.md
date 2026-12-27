@@ -46,14 +46,14 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 
 ## Career rules
 
-- SCR is always team 0 in the engine; home/away only affects the schedule and the income.
+- The own club (`Career.club`, SCR in the first season and for the manager) is always team 0 in the engine; home/away only affects the schedule and the income.
 - Five clubs, single round robin: four SCR matches. Points 3/2/1/0; overtime until a goal.
 - Then two playoff rounds (`advance`): 1 v 4 and 2 v 3, final and match for third. If SCR is last it plays the fourth instead; losing that means a relegation match against Wintersberg. SCR always plays six matches.
 - One decision per match, booked once in `Career.decisions`. Club profiles and styles: `data.ts`.
 - Penalties (`src/sim/penalties.ts`): one player per side in the box at most; a second foul makes it longer; a goal against ends it.
 - A long wind-up close to the net gives the shot away: the goalie moves along and reacts faster (`READ`, `SET` in `goalie.ts`). A quick shot is weaker but surprises him.
 - Pulled goalie (`src/sim/pulled.ts`): one or two behind late in the last period, a fourth skater comes on (Christopher if he is on the bench). The goalie returns at the next faceoff once the risk is over.
-- Save version 3; versions 1 (four matches, with or without the first story) and 2 are upgraded on loading and go on with the playoffs.
+- Save version 4; versions 1 (four matches, with or without the first story), 2 and 3 are upgraded on loading and go on where they were, a started match included. A season that had ended goes on into the summer.
 - `tests/pacing.test.ts` measures the length of a season with the CPU at the controls plus assumed reading times: 50 to 70 minutes at "Normal".
 - A fixture's seed comes from the career seed. A started match that is left can only be settled by simulation.
 - `commit` books a result once, together with the other matches of the matchday. The table is always derived.
@@ -67,6 +67,19 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 - Awards (`src/career/awards.ts`) and the three stars are read from the ledger of matches the player really played; `grant` pays each award once.
 - Skins (`src/career/skins.ts`) are colours by material name, worn by Christopher only. Shop pictures: `design/assets/skins/README.md`.
 
+## Further seasons (player career)
+
+- `src/career/seasons.ts` holds everything between two seasons. `nextSeason` is one pure step and one save: the file has the old season or the new one, never something in between. Anything but a valid offer returns the career unchanged.
+- Three leagues with five clubs each (`Career.tiers`). The champion swaps with the last club above; the last club of a league defends its place against the champion from below. Exactly one swap per border, so every league keeps five clubs. Nobody drops out of the lowest league: there the last match is a friendly. Leagues without the own club are drawn from the career seed, so opening the summer twice shows the same summer.
+- A league up or down moves the strength of a club by five (`TIER_STEP`).
+- `offersOf`: the own club always offers, so a career cannot end against his will. Roles decide how much trust a starting place needs (`needsFor`), contracts change the pay per match.
+- A long season is a double round robin (`leagueDays` 8 instead of 4) plus the two playoff rounds.
+- `src/career/chapters.ts` holds the scenes after season 1. A scene fits the situation, is drawn from the seed and never comes twice in a season; words in `Career.memory` let a decision come back later. More ice time states its risk; the number shown is the number rolled.
+- From season 2 on the Overall grows more slowly the higher it is (`develop`).
+- Goals of a season pay once at its end, and only if he played at least half of the matches himself. `payOnce` in `profile.ts` remembers how far every career was paid, so an older save file played again earns nothing twice.
+- `Career.history` keeps one `SeasonRecord` per season; totals and records are derived.
+- The manager career still has one season.
+
 ## Story and flow (player career)
 
 - `src/career/story.ts` holds six scenes, decisions, reactions and endings; `src/career/tasks.ts` reads the match tasks from the ledger. The decision picks the tasks. All text and values are invented and provisional.
@@ -77,4 +90,4 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 
 ## Not built yet
 
-Further seasons, goalie control in matches, offside, icing, 5 v 5, injuries, goalie left/right save clips.
+Further seasons for the manager, goalie control in matches, offside, icing, 5 v 5, injuries, goalie left/right save clips.

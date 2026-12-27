@@ -2,12 +2,23 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 
 const out = path.join(__dirname, '..', 'smoke-output');
-const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
+const dist = path.join(__dirname, '..', 'dist');
+let game = ''; // set once the server below is up
 
 (async () => {
   fs.mkdirSync(out, { recursive: true });
+  // Served like on GitHub Pages: on file:// Chromium now and then drops the whole localStorage when a page is reloaded right after a write.
+  const server = http.createServer((q, r) => {
+    const file = path.join(dist, path.basename(q.url) || 'index.html');
+    if (!fs.existsSync(file)) return r.writeHead(404).end();
+    r.setHeader('content-type', file.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream');
+    r.end(fs.readFileSync(file));
+  });
+  await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+  game = `http://127.0.0.1:${server.address().port}/`;
   const browsers = [];
   const errors = [];
   const expect = (ok, what) => ok || errors.push(`smoke: ${what}`);
@@ -21,7 +32,7 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     // The game is one file and talks to nobody.
-    page.on('request', (r) => /^(https?|wss?):/.test(r.url()) && errors.push(`smoke: request to ${r.url()}`));
+    page.on('request', (r) => /^(https?|wss?):/.test(r.url()) && !r.url().startsWith(game) && errors.push(`smoke: request to ${r.url()}`));
     // Count the synthesised sounds that were actually started.
     await page.addInitScript(() => {
       window.sounds = 0;
@@ -409,6 +420,104 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     expect((await text()).includes('Trägst du gerade'), 'worn after reload');
   }
 
+  // Three seasons in a row: one match each on the ice, the others left; another club, reloads at every turn, export and import.
+  async function threeSeasons() {
+    const { page, shot, click, text } = await visit({ viewport: { width: 192, height: 108 }, acceptDownloads: true });
+    await page.addInitScript(() => localStorage.getItem('t-scr.settings.v1') ?? localStorage.setItem('t-scr.settings.v1', JSON.stringify({ pace: 1, highQuality: false })));
+    await fakeClock(page);
+    const read = () => page.evaluate(() => ({ career: JSON.parse(localStorage.getItem('t-scr.career.player.v1')), profile: JSON.parse(localStorage.getItem('t-scr.profile.v1')) }));
+    const again = async () => {
+      await page.reload();
+      await click('career');
+    };
+    /** Drawn in full size, on a screen and on a phone. */
+    const see = async (name, phone = true) => {
+      await page.evaluate(() => (window.skipDrawing = false));
+      for (const [suffix, width, height] of [['', 1280, 720], ...(phone ? [['-phone', 390, 844], ['-flat', 844, 390]] : [])]) {
+        await page.setViewportSize({ width, height });
+        await page.clock.runFor(200);
+        expect(await page.evaluate(() => document.querySelector('#screen').scrollWidth <= innerWidth), `${name}${suffix} fits the width`);
+        await shot(`${name}${suffix}`);
+      }
+      await page.setViewportSize({ width: 192, height: 108 });
+      await page.evaluate(() => (window.skipDrawing = true));
+    };
+    await page.goto(game);
+    for (const action of ['career', 'create', 'scene']) await click(action);
+    for (let season = 1; season <= 3; season++) {
+      const days = (await read()).career.long ? 10 : 6;
+      for (let day = 1; day <= days; day++) {
+        if (day > 1) await click('next');
+        if (day > 1) await page.click('[data-action="train"][data-value="recovery"]');
+        if (season === 2 && day === 2) await see('y3-scene');
+        await page.click(`.paths button:nth-child(${1 + ((day + season) % 2)})`);
+        await click('brief');
+        await click('start');
+        if (day === 1) {
+          if (season === 2) {
+            await page.keyboard.press('Enter');
+            await page.clock.runFor(4000);
+            await see('y4-match', false);
+          }
+          expect((await playOut(page)) !== null, `season ${season}: the match ends`);
+          await click('booked');
+        } else {
+          await again();
+          if (!(await page.$('[data-action="settle"]'))) throw new Error(`season ${season}, match ${day} left, but: ${(await text()).replace(/\s+/g, ' ').slice(0, 300)} ${await page.evaluate(() => localStorage.getItem('t-scr.career.player.v1'))}`);
+          await click('settle');
+        }
+        const { career } = await read();
+        expect(career.season === season && career.reports.length === day && !career.reports[day - 1].auto === (day === 1), `season ${season}, match ${day} booked`);
+        if (season === 2 && day === 3) {
+          await click('hub');
+          await see('y5-hub');
+        } else if (day < days) await click('hub');
+      }
+      await click('next');
+      expect((await text()).includes('Saisonende'), `ending of season ${season}`);
+      if (season === 2) await see('y6-ending');
+      await click('review');
+      if (season === 2) await see('y7-review');
+      const over = await read();
+      await again();
+      expect(JSON.stringify(await read()) === JSON.stringify(over), `reload after season ${season} changes nothing`);
+      await click('review');
+      await click('summer');
+      const offers = await page.$$eval('.offers button', (list) => list.map((b) => b.dataset.value));
+      expect(offers.length > 1 && offers[0] === over.career.club, `offers after season ${season}`);
+      if (season === 1) {
+        await page.click('[data-action="length"][data-value="long"]');
+        await page.click(`.offers button:nth-child(${offers.length})`);
+        await see('y1-summer');
+      } else await page.click('[data-action="length"][data-value="short"]');
+      const chosen = season === 1 ? offers.at(-1) : offers[0];
+      await click('sign-offer');
+      if (season === 1) await see('y2-outlook');
+      await again();
+      const { career, profile } = await read();
+      expect(career.season === season + 1 && career.club === chosen && career.history.length === season && career.long === (season === 1), `season ${season + 1} signed`);
+      expect(profile.money === over.profile.money, 'signing pays nothing');
+      if (season < 3) await click('next');
+    }
+    await click('history');
+    await see('y8-history');
+    // Out of the browser and back in: the same career.
+    await click('hub');
+    await click('data');
+    const [file] = await Promise.all([page.waitForEvent('download'), click('export')]);
+    const kept = await read();
+    await click('ask-reset');
+    await click('reset');
+    await click('create');
+    await click('locker');
+    await again();
+    await click('data');
+    await page.setInputFiles('[data-input="import"]', await file.path());
+    await page.waitForFunction(() => document.querySelector('#screen').textContent.includes('Spielstand geladen'));
+    expect(JSON.stringify((await read()).career) === JSON.stringify(kept.career), 'export and import');
+    console.log('threeSeasons', kept.career.history.map((h) => `${h.club} ${h.tier} ${h.place}. ${h.move}`).join(', '), 'money', kept.profile.money);
+  }
+
   // Every match of a season played to the end. Takes minutes, so only when asked for: npm run smoke -- playedSeason
   async function playedSeason() {
     const { page, shot, click, text } = await visit({ viewport: { width: 192, height: 108 } });
@@ -476,8 +585,8 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     expect((await text()).includes('Verdient'), 'shootout ends');
   }
 
-  const parts = { penalties, wholeMatch, managerAndShop, player, season, touch, phones, wardrobe, playedSeason };
-  const onRequest = ['playedSeason'];
+  const parts = { penalties, wholeMatch, managerAndShop, player, season, touch, phones, wardrobe, playedSeason, threeSeasons };
+  const onRequest = ['playedSeason', 'threeSeasons'];
   const chosen = process.argv.slice(2);
   await Promise.all(Object.entries(parts).filter(([name]) => (chosen.length ? chosen.includes(name) : !onRequest.includes(name))).map(async ([name, run]) => {
     const start = Date.now();
@@ -487,5 +596,6 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
   if (rebound && rebound !== 'M') errors.push('smoke: rebinding');
   console.log(JSON.stringify({ errors }));
   await Promise.all(browsers.map((b) => b.close()));
+  server.close();
   if (errors.length) process.exit(1);
 })();

@@ -11,6 +11,7 @@ import type { MatchState } from '../sim/types';
 const COVERED = { top: 196, bottom: 210 }; // on a phone held upright: plates above, controls below
 
 export interface HudExtra {
+  own: string; // three letters
   opponent: { id: string; name: string };
   tasks: TaskLine[];
   rival?: string; // plays Christopher's position in the other line
@@ -29,7 +30,7 @@ export class Hud {
 
   constructor(private root: HTMLElement) {
     root.innerHTML = `
-      <div class="score"><div><span>SCR</span><b data-h="home"></b> : <b data-h="away"></b><span data-h="opponent"></span></div><p class="meta" data-h="clock"></p><p class="pips" data-h="pips"></p><p class="power" data-h="power"></p></div>
+      <div class="score"><div><span data-h="own"></span><b data-h="home"></b> : <b data-h="away"></b><span data-h="opponent"></span></div><p class="meta" data-h="clock"></p><p class="pips" data-h="pips"></p><p class="power" data-h="power"></p></div>
       <div class="caption" data-h="caption"></div>
       <button class="link pause" data-h="pause">Pause</button>
       <div class="ovr" data-h="ovr" hidden><span class="meta">Overall</span><b data-h="level"></b><div class="bar"><i data-h="progress"></i></div></div>
@@ -116,6 +117,7 @@ export class Hud {
     this.root.classList.toggle('is-player', player);
     this.root.classList.toggle('is-practice', !!extra.drills);
     this.rate(extra.rating);
+    this.html('own', extra.own);
     this.html('opponent', extra.opponent.id);
     const tasks = extra.drills?.tasks ?? extra.tasks.map((t): [string, boolean] => [t.text, !!t.done]);
     this.el.task.hidden = !tasks.length;
@@ -134,7 +136,7 @@ export class Hud {
     } else if (state.phase === 'goal') {
       const last = [...state.events].reverse().find((e) => e.type === 'goal')!;
       const scorer = last.actor ? skaterById(state, last.actor) : null;
-      banner = note('Tor', `${last.team === 0 ? 'SCR' : extra.opponent.name}${scorer ? ` · ${scorer.number} ${scorer.name}` : ''}`);
+      banner = note('Tor', `${last.team === 0 ? extra.own : extra.opponent.name}${scorer ? ` · ${scorer.number} ${scorer.name}` : ''}`);
     } else if (state.phase === 'intermission') {
       banner = note(state.period >= state.config.periods ? 'Verlängerung' : 'Drittelpause');
     } else if (foul && state.phase === 'faceoff' && state.time - foul.time < 0.1) {

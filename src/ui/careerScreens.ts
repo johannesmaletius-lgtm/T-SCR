@@ -1,10 +1,12 @@
-import { LEAGUE_DAYS, SEASON_DAYS, STAGE_NAMES, christopherOf, nextFixture, opponentOf, placement, standings, type Career, type Fixture, type Focus } from '../career/career';
-import { FREE_AGENTS, LINE_POSITIONS, club, type SquadPlayer } from '../career/data';
+import { STAGE_NAMES, christopherOf, isOwn, leagueDays, nextFixture, opponentOf, placement, seasonDays, standings, type Career, type Fixture, type Focus } from '../career/career';
+import { FREE_AGENTS, LEAGUE_NAMES, LINE_POSITIONS, club, type SquadPlayer } from '../career/data';
+import { aims } from '../career/seasons';
 import { chapterTitle, lineOf } from '../career/story';
 import { overallOf } from '../career/overall';
 import { hintText, type Bindings } from '../input/bindings';
 import { button, choice, screen } from './html';
 import { euro } from './shopScreen';
+import { aimList } from './seasonScreens';
 
 const rating = (p: SquadPlayer) => Math.round((p.skills.skating + p.skills.shooting + p.skills.passing + p.skills.defence) / 4);
 const roles = { C: 'Center', W: 'Flügel', D: 'Verteidiger', G: 'Torwart' };
@@ -12,7 +14,7 @@ const back = () => button('hub', 'Zurück', 'link');
 export const stats = (items: [string, string | number][]) =>
   `<dl class="stats">${items.map(([name, v]) => `<div><dt class="meta">${name}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 
-export const dayName = (f: Fixture) => (f.stage ? STAGE_NAMES[f.stage] : `Spieltag ${f.matchday} von ${LEAGUE_DAYS}`);
+export const dayName = (c: Career, f: Fixture) => (f.stage ? STAGE_NAMES[f.stage] : `Spieltag ${f.matchday} von ${leagueDays(c)}`);
 
 const fixtureText = (c: Career) => {
   const f = nextFixture(c)!;
@@ -26,22 +28,22 @@ function lastReport(c: Career): string {
     <ul class="feedback">${r.feedback.slice(0, 2).map((l) => `<li>${l}</li>`).join('')}</ul>`;
 }
 
-/** Six marks for six matches: won, lost, still to come. */
+/** One mark for every match: won, lost, still to come. */
 function progress(c: Career): string {
-  const marks = Array.from({ length: SEASON_DAYS }, (_, i) => {
+  const marks = Array.from({ length: seasonDays(c) }, (_, i) => {
     const r = c.reports[i];
     const state = r ? (r.us > r.them ? 'won' : 'lost') : i === c.reports.length ? 'next' : '';
-    return `<li class="${state}"><span>${r ? `${r.us}:${r.them}` : i < LEAGUE_DAYS ? i + 1 : i === LEAGUE_DAYS ? 'HF' : 'F'}</span></li>`;
+    return `<li class="${state}"><span>${r ? `${r.us}:${r.them}` : i < leagueDays(c) ? i + 1 : i === leagueDays(c) ? 'HF' : 'F'}</span></li>`;
   });
   return `<ol class="season" aria-label="Saisonverlauf">${marks.join('')}</ol>`;
 }
 
 export function hub(c: Career, notice: string, money: number): string {
   const player = c.mode === 'player';
-  const over = c.matchday > SEASON_DAYS;
-  const top = `<p class="meta">SC Riessersee · ${over ? 'Saison beendet' : dayName(nextFixture(c)!)}</p>`;
+  const over = c.matchday > seasonDays(c);
+  const top = `<p class="meta">${club(c.club).name}${c.season > 1 ? ` · Saison ${c.season}` : ''} · ${over ? 'Saison beendet' : dayName(c, nextFixture(c)!)}</p>`;
   const note = notice ? `<p class="fine notice">${notice}</p>` : '';
-  const links = `<div class="row">${player ? button('shop', 'Shop', 'link') + button('drills', 'Übung', 'link') : ''}${button('table', 'Tabelle', 'link')}${button('data', 'Speicherstand', 'link')}${button('home', 'Hauptmenü', 'link')}</div>`;
+  const links = `<div class="row">${player ? button('shop', 'Shop', 'link') + button('drills', 'Übung', 'link') : ''}${button('table', 'Tabelle', 'link')}${player ? button('history', 'Karriere', 'link') : ''}${button('data', 'Speicherstand', 'link')}${button('home', 'Hauptmenü', 'link')}</div>`;
 
   let main: string;
   if (over) {
@@ -52,11 +54,13 @@ export function hub(c: Career, notice: string, money: number): string {
     main = `<h2>Abgebrochen</h2><p class="fine">${fixtureText(c)} wurde verlassen. Das Spiel wird per Simulation gewertet, damit es sich nicht wiederholen lässt.${player ? ' Es zählt für die Mannschaft. Aufgaben, Noten, Duell, Erfolge und Geld gibt es nur für Spiele, die du selbst zu Ende spielst.' : ''}</p>
       ${button('settle', 'Spiel werten')}`;
   } else if (player) {
-    main = `<h2>${chapterTitle(c.matchday)}</h2>
+    main = `<h2>${chapterTitle(c)}</h2>
       <p class="meta">${fixtureText(c)}</p>
       ${progress(c)}
       <div class="row">${button('next', 'Weiter')}${button('training', c.trained ? 'Trainiert' : 'Ins Training', 'ghost')}</div>
       ${stats([['Overall', Math.floor(overallOf(christopherOf(c).skills))], ['Geld', euro(money)], ['Form', c.form], ['Trainervertrauen', c.trust], ['Energie', 100 - c.fatigue], ['Reihe', lineOf(c)]])}
+      ${c.sore ? '<p class="fine notice">Du spürst noch einen Schlag. Erholung hilft.</p>' : ''}
+      ${c.goals.length ? `<div class="field"><span class="meta">Saisonziele</span>${aimList(aims(c))}</div>` : ''}
       ${lastReport(c)}`;
   } else {
     const tile = (id: string, slot: number) => {
@@ -126,13 +130,13 @@ export const market = (c: Career, problem: string) =>
 
 export function table(c: Career): string {
   const rows = standings(c)
-    .map((r, i) => `<tr class="${r.club === 'SCR' ? 'own' : ''}"><td>${i + 1}. ${club(r.club).name}</td><td>${r.played}</td><td>${r.scored}:${r.conceded}</td><td>${r.points}</td></tr>`)
+    .map((r, i) => `<tr class="${r.club === c.club ? 'own' : ''}"><td>${i + 1}. ${club(r.club).name}</td><td>${r.played}</td><td>${r.scored}:${r.conceded}</td><td>${r.points}</td></tr>`)
     .join('');
   const own = c.fixtures
-    .filter((f) => f.home === 'SCR' || f.away === 'SCR')
+    .filter((f) => isOwn(c, f))
     .map((f) => `<tr><td>${f.stage ? `${STAGE_NAMES[f.stage]}: ` : ''}${club(f.home).name} – ${club(f.away).name}</td><td>${f.score ? `${f.score[0]} : ${f.score[1]}${f.overtime ? ' n. V.' : ''}` : '–'}</td></tr>`)
     .join('');
-  return screen('solid', back(), `<h2>Tabelle</h2><table><tr><th>Verein</th><th>Sp</th><th>Tore</th><th>Pkt</th></tr>${rows}</table><p class="meta">Unsere Spiele</p><table>${own}</table>`);
+  return screen('solid', back(), `<h2>Tabelle</h2>${c.season > 1 ? `<p class="meta">${LEAGUE_NAMES[c.tiers[c.club]]}</p>` : ''}<table><tr><th>Verein</th><th>Sp</th><th>Tore</th><th>Pkt</th></tr>${rows}</table><p class="meta">Unsere Spiele</p><table>${own}</table>`);
 }
 
 export const data = (notice: string) =>
@@ -164,10 +168,10 @@ export const locker = () =>
     <p class="fine">Erst ein paar Übungen, dann dein erster Wechsel.</p>
     <div class="row">${button('drills', 'Weiter')}${button('scene', 'Überspringen', 'link')}</div>`);
 
-export const drills = (b: Bindings) =>
-  screen('locker', '<p class="meta">Carsten · Trainer</p>', `<p class="quote">„Sechs Dinge. Gassen laufen, Pass annehmen, schießen, freie Scheibe holen, nach der Scheibe rufen. Und eine Finte.“</p>
+export const drills = (b: Bindings, coach: string) =>
+  screen('locker', `<p class="meta">${coach} · Trainer</p>`, `<p class="quote">„Sechs Dinge. Gassen laufen, Pass annehmen, schießen, freie Scheibe holen, nach der Scheibe rufen. Und eine Finte.“</p>
     <p class="fine">${hintText(b, 'player').replace('<br>', ' · ')}.<br>Mit Gamepad: Stick, A, X, B, RB.</p>
     <div class="row">${button('practice', 'Aufs Eis')}${button('scene', 'Überspringen', 'link')}</div>`);
 
-export const drillsDone = () =>
-  screen('locker', '<p class="meta">Carsten · Trainer</p>', `<p class="quote">„Gut. Jetzt dasselbe, wenn einer dagegenhält.“</p>${button('next', 'Weiter')}`);
+export const drillsDone = (coach: string) =>
+  screen('locker', `<p class="meta">${coach} · Trainer</p>`, `<p class="quote">„Gut. Jetzt dasselbe, wenn einer dagegenhält.“</p>${button('next', 'Weiter')}`);

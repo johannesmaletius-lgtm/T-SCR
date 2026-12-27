@@ -13,12 +13,13 @@ import { IceEffects } from './iceEffects';
 import { createModelPlayer, setDetail, type Models } from './modelLoader';
 import { KITS, createPlayer, kitOf, type PlayerModel } from './playerMesh';
 import type { MotionContext } from './motion';
-import { createRink } from './rinkMesh';
+import { createRink, letter } from './rinkMesh';
 
 /** What surrounds a match: the visitors' colours and how full the hall is. */
 export interface Occasion {
   kit: { jersey: number; trim: number; dark: number };
   fill: number; // 0..1
+  home?: { id: string; name: string; kit: Occasion['kit'] }; // whose team Christopher plays for; SCR if left out
 }
 
 export interface ViewOptions {
@@ -58,6 +59,7 @@ export class View {
   private effects = new IceEffects();
   private confetti = new Confetti();
   private streak = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.11).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3d8bff, transparent: true, opacity: 0.45, depthWrite: false }));
+  private rink = createRink();
   private arena = new Arena();
   private crowd = new Crowd();
   private sky = new THREE.HemisphereLight(0xdfeaff, 0x2a3a56, 1.35);
@@ -92,7 +94,7 @@ export class View {
     this.scene.add(this.sun);
     this.halo.rotation.x = this.marker.rotation.x = this.gate.rotation.x = this.receiver.rotation.x = this.power.rotation.x = -Math.PI / 2;
     this.receiver.visible = this.power.visible = this.corner.visible = false;
-    this.scene.add(createRink(), this.puck, this.halo, this.marker, this.gate, this.receiver, this.power, this.corner, this.effects.group, this.confetti.mesh, this.streak);
+    this.scene.add(this.rink, this.puck, this.halo, this.marker, this.gate, this.receiver, this.power, this.corner, this.effects.group, this.confetti.mesh, this.streak);
     this.resize();
     // Also catches a turned phone whose page is laid out only after the event.
     new ResizeObserver(() => this.resize()).observe(container);
@@ -129,10 +131,13 @@ export class View {
   setMatch(state: MatchState, occasion?: Occasion) {
     if (occasion) {
       this.occasion = occasion;
-      this.crowd.dress(occasion.kit.jersey);
+      this.crowd.dress(occasion.kit.jersey, occasion.home?.kit.jersey);
       this.crowd.setFill(occasion.fill);
+      const { home } = occasion;
+      if (home) letter(this.rink, home.id, home.name.toUpperCase(), home.name.toUpperCase());
+      else letter(this.rink, 'SCR', 'SC RIESSERSEE', 'GARMISCH');
     }
-    const kits = [KITS[0], this.occasion ? kitOf(this.occasion.kit) : KITS[1]];
+    const kits = [this.occasion?.home ? kitOf(this.occasion.home.kit) : KITS[0], this.occasion ? kitOf(this.occasion.kit) : KITS[1]];
     for (const model of this.players.values()) {
       this.scene.remove(model.group);
       model.group.traverse((o) => {

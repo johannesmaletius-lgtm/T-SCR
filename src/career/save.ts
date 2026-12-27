@@ -1,4 +1,4 @@
-import { SEASON_DAYS, upgrade, type Career } from './career';
+import { GOAL_IDS, ROLES, STAGES, isOwn, placement, seasonDays, upgrade, type Career } from './career';
 import { CLUBS } from './data';
 import { TASK_IDS } from './tasks';
 import { DIFFICULTIES } from './difficulty';
@@ -13,7 +13,10 @@ export const serialize = (c: Career) => JSON.stringify(c);
 const isNumber = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 // Names end up in the page, so a file may not bring markup with it.
 const isText = (v: unknown) => typeof v === 'string' && v.length < 200 && !/[<>&"]/.test(v);
-const isList = (v: unknown, test: (item: any) => boolean) => Array.isArray(v) && v.length < 100 && v.every(test);
+const isList = (v: unknown, test: (item: any) => boolean, most = 100) => Array.isArray(v) && v.length < most && v.every(test);
+const isPair = (v: unknown) => isList(v, isNumber) && (v as unknown[]).length === 2;
+const isCount = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
+const isTier = (v: unknown) => v === 1 || v === 2 || v === 3;
 
 function valid(c: any): c is Career {
   const clubs = new Set<string>(CLUBS.map((x) => x.id));
@@ -23,7 +26,7 @@ function valid(c: any): c is Career {
     ['skating', 'shooting', 'passing', 'defence'].every((k) => isNumber(p.skills?.[k]));
   const fixture = (f: any) =>
     isText(f?.id) && isNumber(f.matchday) && clubs.has(f.home) && clubs.has(f.away) &&
-    (f.stage === undefined || ['qualifier', 'semi', 'third', 'relegation', 'final'].includes(f.stage)) &&
+    (f.stage === undefined || STAGES.includes(f.stage)) &&
     (f.score === undefined || (isList(f.score, isNumber) && f.score.length === 2));
   const report = (r: any) =>
     isText(r?.fixtureId) && isNumber(r.us) && isNumber(r.them) && isList(r.feedback, isText) &&
@@ -35,7 +38,14 @@ function valid(c: any): c is Career {
     (r.auto === undefined || typeof r.auto === 'boolean') &&
     [r.trust, r.points, r.pay].every((v) => v === undefined || isNumber(v));
 
-  if (c?.version !== 3 || !['player', 'manager'].includes(c.mode)) return false;
+  const contract = (k: any) => ROLES.includes(k?.role) && isCount(k.years) && k.years >= 1 && isNumber(k.pay) && k.pay > 0 && k.pay <= 5 && (k.loan === undefined || typeof k.loan === 'boolean');
+  const goal = (g: any) => GOAL_IDS.includes(g?.id) && isCount(g.n);
+  const season = (h: any) =>
+    isCount(h?.season) && clubs.has(h.club) && clubs.has(h.champion) && isTier(h.tier) && typeof h.long === 'boolean' && ['up', 'down', 'stay'].includes(h.move) && ROLES.includes(h.role) &&
+    ['place', 'trust', 'matches', 'played', 'wins', 'goals', 'assists', 'takeaways', 'penalties'].every((k) => isCount(h[k])) &&
+    [h.overall, h.passes, h.tasks, h.duels, h.aims].every(isPair) && [h.awards, h.moments, h.scenes].every((l) => isList(l, isText));
+
+  if (c?.version !== 4 || !['player', 'manager'].includes(c.mode)) return false;
   if (!['seed', 'matchday', 'trust', 'form', 'fatigue', 'budget'].every((k) => isNumber(c[k]))) return false;
   if (!['defensive', 'balanced', 'offensive'].includes(c.tactic)) return false;
   if (!['C', 'W', 'D'].includes(c.choice?.position) || !['L', 'R'].includes(c.choice.handedness) || !isNumber(c.choice.number)) return false;
@@ -45,9 +55,16 @@ function valid(c: any): c is Career {
   if (!(c.playing === null || isText(c.playing)) || !(c.signed === null || isText(c.signed))) return false;
   if (c.playingSettings !== undefined && (!c.playing || !c.playingSettings || !Number.isInteger(c.playingSettings.periodSeconds) || c.playingSettings.periodSeconds < 1 || c.playingSettings.periodSeconds > 240 || !DIFFICULTIES.includes(c.playingSettings.difficulty))) return false;
 
-  // While the season runs there has to be a match to play.
-  const open = c.fixtures.some((f: any) => f.matchday === c.matchday && !f.score && (f.home === 'SCR' || f.away === 'SCR'));
-  if (!open && c.matchday !== SEASON_DAYS + 1) return false;
+  if (!isCount(c.season) || c.season < 1 || typeof c.long !== 'boolean' || !clubs.has(c.club) || !contract(c.contract)) return false;
+  if (!isNumber(c.start) || !isNumber(c.bond) || Math.abs(c.bond) > 3 || !isCount(c.sore)) return false;
+  if (!isList(c.goals, goal) || !isList(c.memory, isText, 1000) || !isList(c.awards, isText)) return false;
+  // One record for every season before this one, in order.
+  if (!isList(c.history, season, 1000) || c.history.length !== c.season - 1 || !c.history.every((h: any, i: number) => h.season === i + 1)) return false;
+  if (!c.tiers || [1, 2, 3].some((t) => CLUBS.filter((x) => c.tiers[x.id] === t).length !== 5)) return false;
+
+  // While the season runs there has to be a match to play; after it there has to be a result.
+  const open = c.fixtures.some((f: any) => f.matchday === c.matchday && !f.score && isOwn(c, f));
+  if (!open && (c.matchday !== seasonDays(c) + 1 || !placement(c))) return false;
 
   const role = new Map<string, string>(c.squad.map((p: any) => [p.id, p.position]));
   if (!Array.isArray(c.lineup) || c.lineup.length !== 6 || new Set(c.lineup).size !== 6) return false;
@@ -64,7 +81,7 @@ export function parseSave(text: string): Loaded {
     return { career: null, problem: 'Das ist keine lesbare Speicherdatei.' };
   }
   try {
-    if (data?.version === 1 || data?.version === 2) data = upgrade(data);
+    if ([1, 2, 3].includes(data?.version)) data = upgrade(data);
     if (valid(data)) return { career: data };
   } catch {
     // damaged in a way the upgrade could not read: same answer as below

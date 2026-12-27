@@ -22,6 +22,8 @@ export const kitOf = (c: { jersey: number; trim: number; dark: number }): Kit =>
 export interface PlayerModel {
   group: THREE.Group;
   animator?: Animator; // rigged models only
+  feet?: [THREE.Object3D, THREE.Object3D];
+  stick?: [THREE.Object3D, THREE.Object3D]; // blade and lower hand
   pose(skater: Skater, dt: number, context: MotionContext): void;
 }
 

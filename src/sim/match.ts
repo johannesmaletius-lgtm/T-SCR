@@ -7,7 +7,7 @@ import { endPenalty, penalise, updatePenalties } from './penalties';
 import { pullGoalies } from './pulled';
 import { createRng } from './rng';
 import { createRoster, defaultSquads } from './roster';
-import { enforce } from './rules';
+import { enforceBeforePickup, enforceAfterPickup } from './rules';
 import { callChange, updateShifts } from './shifts';
 import { DT, PLAYER_ID, active, activeSkaters, attackDir, emit, skaterById } from './state';
 import { faceoffTaker, nearestDot, setupFaceoff, whistle } from './stoppage';
@@ -172,10 +172,11 @@ function play(state: MatchState, command: Command) {
   separateSkaters(state);
 
   const scorer = movePuck(state);
+  if (enforceBeforePickup(state, scorer)) return;
   if (scorer !== null) return goal(state, scorer);
   contestPuck(state);
   bookCarry(state);
-  if (enforce(state)) return;
+  if (enforceAfterPickup(state)) return;
 
   updateShifts(state);
   updatePenalties(state);
@@ -205,11 +206,17 @@ function watchDeadPuck(state: MatchState) {
   if (state.deadTime > 5) whistle(state, nearestDot(state.puck.pos));
 }
 
+/** Hockey knows no own goals: the last attacker who had the puck gets the goal, even if a defender put it in. */
+function lastAttacker(state: MatchState, team: TeamId): string | undefined {
+  const e = state.events.findLast((e) => e.team === team && ['shot', 'carry', 'passComplete', 'interception', 'takeaway'].includes(e.type));
+  return e?.type === 'passComplete' ? e.target : e?.actor;
+}
+
 function goal(state: MatchState, team: TeamId) {
   state.score[team]++;
   const own = (id: string | null | undefined) => (id && skaterById(state, id).team === team ? id : undefined);
   const chain = state.chain.filter((id) => own(id));
-  const scorer = own(state.puck.shooter) ?? own(state.puck.lastTouch) ?? chain[chain.length - 1];
+  const scorer = own(state.puck.shooter) ?? own(state.puck.lastTouch) ?? chain[chain.length - 1] ?? lastAttacker(state, team);
   const assists = [...new Set(chain.filter((id) => id !== scorer).reverse())].slice(0, 2);
   emit(state, 'goal', team, {
     actor: scorer,

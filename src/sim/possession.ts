@@ -29,11 +29,13 @@ export function movePuck(state: MatchState): TeamId | null {
 export function gainPuck(state: MatchState, s: Skater) {
   const puck = state.puck;
   const passer = puck.passFrom ? skaterById(state, puck.passFrom) : null;
-  if (passer && passer.id !== s.id) {
+  // Receiving during your own delayed offside will be whistled, not a completed pass.
+  const illegalReceive = state.config.rules && state.offside === s.team;
+  if (!illegalReceive && passer && passer.id !== s.id) {
     if (passer.team === s.team) emit(state, 'passComplete', s.team, { actor: passer.id, target: s.id });
     else emit(state, 'interception', s.team, { actor: s.id, target: passer.id });
   }
-  s.oneTimer = s.armed && passer?.team === s.team && passer.id !== s.id;
+  s.oneTimer = !illegalReceive && s.armed && passer?.team === s.team && passer.id !== s.id;
   puck.owner = s.id;
   puck.lastTouch = s.id;
   puck.passFrom = null;

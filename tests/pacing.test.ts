@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { matchConfig, newCareer, nextFixture, commit, train } from '../src/career/career';
 import { decide, sceneFor } from '../src/career/story';
-import { REPLAY_SPEED } from '../src/render/replay';
+import { replayLength } from '../src/render/replay';
 import { ENTRANCE } from '../src/render/director';
 import { windForward } from '../src/sim/flow';
 import { createMatch, step } from '../src/sim/match';
 import { idleCommand } from '../src/sim/types';
 
 const BENCH_SPEED = 6; // as in main.ts
-const REPLAY = 165 / 60 / REPLAY_SPEED;
+const REPLAY = replayLength(165);
 const INTERMISSION = 14; // reading the score, Carsten's line and the tasks
 const AFTER = 5; // last camera shot
 const BETWEEN = 95; // report, dressing room, training, scene, decision, briefing

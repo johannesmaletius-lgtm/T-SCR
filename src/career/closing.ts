@@ -22,7 +22,7 @@ export function settlement(c: Career): Booking[] {
   const tier = c.tiers[c.club];
   const done = aims(c).filter((a) => a.done).length;
   const list: Booking[] = [
-    { id: 'prize', kind: 'prize', amount: PRIZE[placement(c)!.place - 1] * PRIZE_LEAGUE[tier] },
+    { id: 'prize', kind: 'prize', amount: Math.round(PRIZE[placement(c)!.place - 1] * PRIZE_LEAGUE[tier]) },
     { id: 'goals', kind: 'goals', amount: done * GOAL },
     { id: 'grant', kind: 'grant', amount: c.trust * 100 },
     { id: 'fall', kind: 'fall', amount: nextTiers(c)[c.club] > tier ? FALL : 0 },
@@ -80,8 +80,12 @@ export function plan(c: Career, renewals: Renewals) {
   const signed = expiring(c).filter((p) => !retires(p) && YEARS.some((y) => y === renewals[p.id]));
   const bonus = signed.reduce((sum, p) => sum + demand(c, p, renewals[p.id]).bonus, 0);
   const stay = c.squad.filter((p) => (p.deal ?? 1) > 1);
-  const wages = signed.reduce((sum, p) => sum + demand(c, p, renewals[p.id]).wage, 0) + stay.reduce((sum, p) => sum + p.wage, 0);
-  return { cash, bonus, wages, income: incomeOf(c, nextTiers(c)[c.club]), after: cash - bonus, squad: stay.length + signed.length, problem: bonus > cash ? 'So viel Handgeld ist nicht in der Kasse.' : undefined };
+  const keep = [...stay, ...signed];
+  const wanted = needs(c);
+  // Free second-team replacements still have wages; the summer preview must include them.
+  const missing = (Object.keys(wanted) as Role[]).reduce((sum, role) => sum + Math.max(0, wanted[role] - keep.filter(p => p.position === role).length), 0);
+  const wages = signed.reduce((sum, p) => sum + demand(c, p, renewals[p.id]).wage, 0) + stay.reduce((sum, p) => sum + p.wage, 0) + missing * YOUTH_WAGE;
+  return { cash, bonus, wages, income: incomeOf(c, nextTiers(c)[c.club]), after: cash - bonus, squad: keep.length + missing, problem: bonus > cash ? 'So viel Handgeld ist nicht in der Kasse.' : undefined };
 }
 
 /** A year older: the young get better, the old slower. */

@@ -34,3 +34,5 @@ Reihenfolge: 1, 3, 4, 5, dann 6 und 7, zuletzt 2 und 8.
 |---|-------|-------------|-------|
 | 11 | `design/assets/arena/ice-wear.webp` | Textur auf dem Eis | Kufenspuren und Schneeabrieb, 2048 × 1024, kachelt nicht, Graustufen, sehr leise |
 | 12 | `design/assets/arena/boards-wear.webp` | Textur auf den Banden | Puckspuren und Kratzer, 2048 × 256, waagrecht kachelbar, Graustufen |
+
+Beide sind eingebaut (`src/render/rinkMesh.ts`). Es fehlt keine Grafik für P3.

@@ -6,6 +6,8 @@ import { parseSave, serialize } from '../src/career/save';
 import { createMatch, step } from '../src/sim/match';
 import { endPenalty, penalise, penaltySeconds } from '../src/sim/penalties';
 import { early, standsOffside } from '../src/sim/rules';
+import { pullGoalies, isExtra } from '../src/sim/pulled';
+import { callChange, changeAtStoppage } from '../src/sim/shifts';
 import { simulateMatch } from '../src/sim/simulate';
 import { activeSkaters, attackDir, skaterById } from '../src/sim/state';
 import { idleCommand, type Identity, type MatchState } from '../src/sim/types';
@@ -320,4 +322,77 @@ describe('careers and settings', () => {
     expect(skill('leicht')).toBeLessThan(skill('normal'));
     expect(skill('normal')).toBeLessThan(skill('schwer'));
   });
+});
+
+
+describe('rules at exact crossing ticks', () => {
+  it('calls icing even when a defender can collect the puck in the crossing tick', () => {
+    const m = five(4, { mode: 'player' });
+    const foe = onIce(m, 1).find(s => s.role === 'D')!;
+    scenario(m, ['h-christopher', foe.id]);
+    place(m, 'h-christopher', -3, 3);
+    place(m, foe.id, 26.25, 3, Math.PI);
+    Object.assign(m.puck, { owner: null, pos: { x: 26.02, z: 3 }, vel: { x: 12, z: 0 }, lastTouch: 'h-christopher' });
+    m.sent = { id: 'h-christopher', team: 0 };
+    m.lastX = 26.02;
+    step(m, idleCommand());
+    expect(eventsOf(m, 'icing')).toHaveLength(1);
+    expect(m.phase).toBe('faceoff');
+    expect(m.spot.x).toBe(-20);
+  });
+  it.each([12, 5])('checks delayed offside before a shot enters the net, teammate at %s', x => {
+    const m = five(4, { mode: 'player' });
+    const mate = onIce(m, 0).find(s => s.role === 'D')!;
+    scenario(m, ['h-christopher', mate.id]);
+    place(m, 'h-christopher', x, 5);
+    place(m, mate.id, 0, -5);
+    Object.assign(m.puck, { owner: null, pos: { x: 25.95, z: 0 }, vel: { x: 15, z: 0 }, lastTouch: mate.id, shooter: mate.id });
+    m.lastX = 25.95;
+    m.offside = 0;
+    step(m, idleCommand());
+    expect(m.score[0]).toBe(x === 12 ? 0 : 1);
+    expect(eventsOf(m, 'offside')).toHaveLength(x === 12 ? 1 : 0);
+    expect(m.phase).toBe(x === 12 ? 'faceoff' : 'goal');
+  });
+  it('detects an early teammate receiving a pass in the blue-line crossing tick', () => {
+    const m = five(4, { mode: 'player' });
+    const mate = onIce(m, 0).find(s => s.role === 'D')!;
+    scenario(m, ['h-christopher', mate.id]);
+    place(m, 'h-christopher', 0, -5);
+    place(m, mate.id, 7.8, 5);
+    Object.assign(m.puck, { owner: null, pos: { x: 7.06, z: 5 }, vel: { x: 12, z: 0 }, intended: mate.id, lastTouch: 'h-christopher', passFrom: 'h-christopher' });
+    m.lastX=7.06;
+    step(m, idleCommand());
+    expect(eventsOf(m, 'offside')).toHaveLength(1);
+    expect(eventsOf(m, 'passComplete')).toHaveLength(0);
+    expect(m.phase).toBe('faceoff');
+  });
+});
+
+
+it.each([3,5] as const)('punishes an empty-net skater and restores the correct slot across line change (%i)', format => {
+  for (const change of [false,true]) for (const extraOffender of [false,true]) {
+    const m = createMatch({seed:6, mode:'team', periodSeconds:120, periods:3, format, rules:format===5, autoplay:true});
+    m.period=3; m.clock=10; m.score=[0,1];
+    givePuck(m, activeSkaters(m,0)[0].id); m.puck.pos={x:0,z:0};
+    pullGoalies(m);
+    expect(activeSkaters(m,0)).toHaveLength(format+1);
+    const extra=activeSkaters(m,0).find(s=>isExtra(m,s))!;
+    const offender=extraOffender ? extra : activeSkaters(m,0).find(s=>s.id!==extra.id&&s.slot===extra.slot)!;
+    if(change)callChange(m,0);
+    m.foul={actor:offender.id,target:activeSkaters(m,1)[0].id,reason:'behind',z:1};
+    expect(penalise(m)).toBe(true);
+    expect(m.skaters.find(s=>s.team===0&&s.role==='G')!.onIce).toBe(true);
+    expect(activeSkaters(m,0)).toHaveLength(format-1);
+    expect(activeSkaters(m,0).some(s=>s.slot===extra.slot)).toBe(false);
+    expect(offender.onIce).toBe(false);
+    callChange(m,0); changeAtStoppage(m);
+    expect(activeSkaters(m,0)).toHaveLength(format-1);
+    expect(offender.onIce).toBe(false);
+    endPenalty(m,0);
+    const back=activeSkaters(m,0);
+    expect(back).toHaveLength(format);
+    expect(new Set(back.map(s=>s.slot)).size).toBe(format);
+    expect(back.find(s=>s.slot===extra.slot)?.line).toBe(m.teams[0].line);
+  }
 });

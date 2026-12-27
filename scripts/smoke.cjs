@@ -769,7 +769,66 @@ let game = ''; // set once the server below is up
     await Promise.all([run(3, 3), run(5, 1)]);
   }
 
-  const parts = { fullGame, penalties, wholeMatch, managerAndShop, player, season, touch, phones, wardrobe, playedSeason, threeSeasons, managerSeasons };
+  /** An away match: the hosts' hall, and a goal shown again from two sides with the scorer's name. */
+  async function halls() {
+    await Promise.all([['halls', { viewport: { width: 1280, height: 720 } }], ['halls-phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]].map(async ([name, options]) => {
+      const { page, shot, click } = await visit(options);
+      await fakeClock(page);
+      await page.addInitScript(() => localStorage.setItem('t-scr.settings.v1', JSON.stringify({ pace: 3 })));
+      await page.goto(game);
+      await page.clock.runFor(1500);
+      await click('manager');
+      await click('manage');
+      const caption = () => page.textContent('[data-h="caption"]');
+      const draw = async (ms) => {
+        await page.evaluate(() => (window.skipDrawing = false));
+        for (let i = 0; i < 4; i++) await page.clock.runFor(ms / 4);
+      };
+      const wind = () => page.evaluate(() => (window.skipDrawing = true));
+      const isAway = () => page.evaluate(() => {
+        const c = JSON.parse(localStorage.getItem('t-scr.career.manager.v1'));
+        return c.fixtures.some((f) => f.matchday === c.matchday && f.away === c.club);
+      });
+      for (let day = 1; day < 4 && !(await isAway()); day++) await click('simulate');
+      const away = await isAway();
+      await click('play');
+      await page.clock.runFor(200);
+      expect(!(await caption()).includes('Garmisch'), `${name}: the entrance names the hosts`);
+      expect(away, `${name}: an away match`);
+      await draw(1600);
+      await shot(`${name}-entrance`);
+      await wind();
+      await page.clock.runFor(7000);
+      let replay = false;
+      for (let i = 0; i < 700 && !replay; i++) {
+        // Somebody shoots, otherwise it can take minutes until a goal falls; a key press would also skip the replay, so look first.
+        await page.keyboard.down('KeyK');
+        await page.clock.runFor(600);
+        await page.keyboard.up('KeyK');
+        for (let j = 0; j < 3 && !replay; j++) {
+          await page.clock.runFor(400);
+          replay = /Wiederholung/.test(await caption());
+        }
+        if (await page.$('[data-action="resume"]')) await click('resume');
+        if (await page.$('.grades, [data-action="booked"]')) break;
+      }
+      expect(replay, `${name}: a replay after a goal`);
+      if (!replay) return;
+      expect(/^Wiederholung · SCR \d : \d [A-Z]{3}$/.test(await page.textContent('.caption .meta')) && /^\d+ \S/.test(await page.textContent('.caption .huge')), `${name}: the replay names score and scorer`);
+      await draw(1500);
+      await shot(`${name}-corner`);
+      await wind();
+      await page.clock.runFor(1900);
+      await draw(1200);
+      await shot(`${name}-net`);
+      expect(/Wiederholung/.test(await caption()), `${name}: the second look is part of the replay`);
+      await wind();
+      await page.clock.runFor(6000);
+      expect(!/Wiederholung/.test(await caption()), `${name}: play goes on after the replay`);
+    }));
+  }
+
+  const parts = { halls, fullGame, penalties, wholeMatch, managerAndShop, player, season, touch, phones, wardrobe, playedSeason, threeSeasons, managerSeasons };
   const onRequest = ['playedSeason', 'threeSeasons', 'managerSeasons'];
   const chosen = process.argv.slice(2);
   await Promise.all(Object.entries(parts).filter(([name]) => (chosen.length ? chosen.includes(name) : !onRequest.includes(name))).map(async ([name, run]) => {

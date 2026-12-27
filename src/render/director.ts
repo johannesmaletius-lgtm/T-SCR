@@ -1,12 +1,15 @@
 import { isInsideRink } from '../sim/rink';
 import { attackDir } from '../sim/state';
-import type { MatchState } from '../sim/types';
+import type { MatchState, TeamId } from '../sim/types';
 import { clamp, type Vec } from '../sim/vec';
 
 /** Ice-level shots that interrupt the broadcast view. Reads the match, never changes it. */
 export type Cut = 'broadcast' | 'goal' | 'faceoff';
 /** Shots that `main.ts` asks for while the match itself stands still. */
 export type Staged = 'entrance' | 'replay' | 'final' | 'hall';
+
+/** The two looks at a goal in the replay. */
+export type Angle = 'corner' | 'net';
 
 export interface Shot {
   eye: { x: number; y: number; z: number };
@@ -28,27 +31,60 @@ export function chooseCut(state: MatchState): Cut {
 /** The goal that has just stopped play. The clock stands still, so it carries the present time. */
 export const freshGoal = (state: MatchState) => state.events.findLast((e) => e.type === 'goal' && state.time - e.time < 0.1);
 
-/** 0..1: how loud the hall should be right now. */
-export function crowdLevel(state: MatchState): number {
-  const [us, them] = state.score;
+/** 0..1: how loud the supporters of one team should be right now. */
+export function crowdLevel(state: MatchState, team: TeamId = 0): number {
+  const lead = state.score[team] - state.score[1 - team];
   if (state.phase === 'goal') {
     const last = freshGoal(state);
-    return last ? (last.team === 0 ? 1 : 0.04) : 0.4; // no goal: a penalty that was missed or saved
+    return last ? (last.team === team ? 1 : 0.04) : 0.4; // no goal: a penalty that was missed or saved
   }
-  if (state.phase === 'final') return us > them ? 1 : 0.12;
+  if (state.phase === 'final') return lead > 0 ? 1 : 0.12;
   if (state.phase !== 'play') return 0.12;
   let level = 0.1;
-  if (state.puck.pos.x * attackDir(state, 0) > 12 && state.puck.lastTouch) level += 0.18;
+  if (state.puck.pos.x * attackDir(state, team) > 12 && state.puck.lastTouch) level += 0.18;
   for (let i = state.events.length - 1; i >= 0 && state.time - state.events[i].time < 1.6; i--) {
     const e = state.events[i];
-    if (e.type === 'shot') level += e.team === 0 ? 0.35 : 0.1;
+    if (e.type === 'shot') level += e.team === team ? 0.35 : 0.1;
     if (e.type === 'save') level += 0.15;
     if (e.type === 'check') level += 0.15;
   }
-  if (state.teams[1].box) level += 0.12;
-  if (state.period >= state.config.periods && state.clock < 40 && Math.abs(us - them) <= 1) level += 0.25;
+  if (state.teams[1 - team].box) level += 0.12;
+  if (state.period >= state.config.periods && state.clock < 40 && Math.abs(lead) <= 1) level += 0.25;
   return Math.min(0.85, level);
 }
+
+/** 0..1: hands on the head, after a goal against them and for a moment when their shot was saved. */
+export function despair(state: MatchState, team: TeamId): number {
+  if (state.phase === 'goal') return freshGoal(state)?.team === 1 - team ? 1 : 0;
+  if (state.phase === 'final') return state.score[team] < state.score[1 - team] ? 0.8 : 0;
+  if (state.phase !== 'play') return 0;
+  const save = state.events.findLast((e) => state.time - e.time < 0.9 && e.type === 'save');
+  return save && save.team !== team ? 0.7 : 0;
+}
+
+/** What both blocks of supporters do. The first entry is the home crowd, the second the visitors' block. */
+export interface Stands {
+  cheer: [number, number];
+  hands: [number, number];
+  scarves: number; // 0..1: held up before the game
+  wave: boolean; // runs round the hall when the home side is far ahead
+}
+
+export function standsOf(state: MatchState, host: TeamId, shot?: Staged): Stands {
+  const guest = (1 - host) as TeamId;
+  if (shot === 'entrance') return { cheer: [0.45, 0.4], hands: [0, 0], scarves: 1, wave: false };
+  if (shot === 'hall') return { cheer: [0.2, 0.1], hands: [0, 0], scarves: 0, wave: false };
+  const quiet = state.phase === 'faceoff' || state.phase === 'intermission' || state.phase === 'play';
+  return {
+    cheer: [crowdLevel(state, host), crowdLevel(state, guest)],
+    hands: [despair(state, host), despair(state, guest)],
+    scarves: 0,
+    wave: quiet && state.score[host] - state.score[guest] >= 3,
+  };
+}
+
+/** One number for the noise in the hall: the visitors' block is small. */
+export const noise = ({ cheer }: Stands) => Math.max(cheer[0], cheer[1] * 0.5);
 
 const DISTANCE = 4.4;
 
@@ -114,8 +150,17 @@ export function entranceShot(t: number): Shot {
   return { eye: { x: 2.6 - s * 0.45, y: 0.95 + s * 0.06, z: 5.4 - s * 0.25 }, target: { x: -1.9, y: 1.15, z: 0.4 }, fov: 40 };
 }
 
-/** Low in the corner beside the net, following the puck. */
-export function replayShot(end: 1 | -1, puck: Vec, t: number): Shot {
+/**
+ * `corner`: low beside the net, following the puck. `net`: over the crossbar from behind, on the side away from
+ * where the puck went in (`into`), so that no post hides it.
+ */
+export function replayShot(end: 1 | -1, puck: Vec, t: number, angle: Angle = 'corner', into = 0, upright = false): Shot {
+  if (angle === 'net') {
+    const side = into >= 0 ? -1 : 1;
+    return { eye: { x: end * 29.3, y: 2.75 - t * 0.05, z: side * (1.7 - t * 0.12) }, target: { x: end * 25.1, y: 0.1, z: into * 0.6 }, fov: 50 };
+  }
+  // Held upright there is only room for the puck itself, from a little higher and further off.
+  if (upright) return { eye: { x: end * (19 + t * 0.15), y: 3, z: 12.2 }, target: { x: puck.x * 0.94 + end * 1.4, y: 0.3, z: puck.z * 0.9 }, fov: 46 };
   return { eye: { x: end * (20.5 + t * 0.15), y: 1.7, z: 10.4 - t * 0.12 }, target: { x: puck.x * 0.85 + end * 3.4, y: 0.7, z: puck.z * 0.8 }, fov: 36 };
 }
 

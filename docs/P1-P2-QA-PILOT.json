@@ -1,0 +1,728 @@
+{
+  "base": "291adb7240c33c6f5f55a79ac6ae6e9ae13fcf5d",
+  "method": "actual quickMatch / simulateMatch, 3 x 60s periods, normal difficulty, seeds 1\u201312 each, both formats. No human gameplay; compare recorded summary, not full event-ledger identity.",
+  "baseline": [
+    {
+      "format": 3,
+      "seed": 1,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 14,
+      "time": 188.3666666667087,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 2,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 0,
+      "shots": 18,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 3,
+      "score": [
+        0,
+        1
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 1,
+      "shots": 17,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 3,
+      "seed": 4,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 1,
+      "shots": 10,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 3,
+      "seed": 5,
+      "score": [
+        2,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 2,
+      "goals": 2,
+      "shots": 9,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 3,
+      "seed": 6,
+      "score": [
+        0,
+        1
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 14,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 3,
+      "seed": 7,
+      "score": [
+        0,
+        2
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 2,
+      "shots": 19,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 3,
+      "seed": 8,
+      "score": [
+        2,
+        2
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 4,
+      "shots": 22,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 9,
+      "score": [
+        1,
+        1
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 2,
+      "shots": 20,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 10,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 2,
+      "goals": 1,
+      "shots": 14,
+      "time": 180.05000000003542,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 11,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 0,
+      "shots": 21,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 12,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 16,
+      "time": 201.56666666671921,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 1,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 1,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 14,
+      "time": 180.05000000003542,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 2,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 2,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 12,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 5,
+      "seed": 3,
+      "score": [
+        2,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 2,
+      "shots": 19,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 5,
+      "seed": 4,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 3,
+      "goals": 0,
+      "shots": 12,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 5,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 0,
+      "shots": 7,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 6,
+      "score": [
+        0,
+        1
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 6,
+      "time": 206.00000000005608,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 7,
+      "score": [
+        0,
+        1
+      ],
+      "offside": 3,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 10,
+      "time": 180.05000000003542,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 8,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 2,
+      "goals": 0,
+      "shots": 10,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 9,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 0,
+      "shots": 13,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 10,
+      "score": [
+        0,
+        2
+      ],
+      "offside": 1,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 2,
+      "shots": 11,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 5,
+      "seed": 11,
+      "score": [
+        0,
+        1
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 11,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 5,
+      "seed": 12,
+      "score": [
+        1,
+        2
+      ],
+      "offside": 2,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 3,
+      "shots": 6,
+      "time": 203.3333333333873,
+      "goalieOut": 1
+    }
+  ],
+  "candidate": [
+    {
+      "format": 3,
+      "seed": 1,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 14,
+      "time": 188.3666666667087,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 2,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 0,
+      "shots": 18,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 3,
+      "score": [
+        0,
+        1
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 1,
+      "shots": 17,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 3,
+      "seed": 4,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 1,
+      "shots": 10,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 3,
+      "seed": 5,
+      "score": [
+        2,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 2,
+      "goals": 2,
+      "shots": 9,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 3,
+      "seed": 6,
+      "score": [
+        0,
+        1
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 14,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 3,
+      "seed": 7,
+      "score": [
+        0,
+        2
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 2,
+      "shots": 19,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 3,
+      "seed": 8,
+      "score": [
+        2,
+        2
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 4,
+      "shots": 22,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 9,
+      "score": [
+        1,
+        1
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 2,
+      "shots": 20,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 10,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 2,
+      "goals": 1,
+      "shots": 14,
+      "time": 180.05000000003542,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 11,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 0,
+      "shots": 21,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 3,
+      "seed": 12,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 16,
+      "time": 201.56666666671921,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 1,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 1,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 14,
+      "time": 180.05000000003542,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 2,
+      "score": [
+        1,
+        0
+      ],
+      "offside": 2,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 12,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 5,
+      "seed": 3,
+      "score": [
+        2,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 2,
+      "shots": 19,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 5,
+      "seed": 4,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 3,
+      "goals": 0,
+      "shots": 12,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 5,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 0,
+      "shots": 7,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 6,
+      "score": [
+        0,
+        1
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 6,
+      "time": 206.00000000005608,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 7,
+      "score": [
+        0,
+        1
+      ],
+      "offside": 3,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 10,
+      "time": 180.05000000003542,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 8,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 2,
+      "goals": 0,
+      "shots": 10,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 9,
+      "score": [
+        0,
+        0
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 1,
+      "goals": 0,
+      "shots": 13,
+      "time": 240.06666666674985,
+      "goalieOut": 0
+    },
+    {
+      "format": 5,
+      "seed": 10,
+      "score": [
+        0,
+        2
+      ],
+      "offside": 1,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 2,
+      "shots": 11,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 5,
+      "seed": 11,
+      "score": [
+        0,
+        1
+      ],
+      "offside": 0,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 1,
+      "shots": 11,
+      "time": 180.05000000003542,
+      "goalieOut": 1
+    },
+    {
+      "format": 5,
+      "seed": 12,
+      "score": [
+        1,
+        2
+      ],
+      "offside": 2,
+      "icing": 0,
+      "penalty": 0,
+      "goals": 3,
+      "shots": 6,
+      "time": 203.3333333333873,
+      "goalieOut": 1
+    }
+  ]
+}

@@ -24,19 +24,24 @@ export function standsOffside(state: MatchState, s: Skater): boolean {
   return up(state, s.team, pos.x) <= LINE && !!lastTouch && skaterById(state, lastTouch).team === s.team;
 }
 
-/** Watches both rules for one tick. Returns true when play was stopped. */
-export function enforce(state: MatchState): boolean {
+/** Check crossings on the free puck, before a new owner can hide the entry or icing. */
+export function enforceBeforePickup(state: MatchState, scorer: TeamId | null): boolean {
   const before = state.lastX;
   state.lastX = state.puck.pos.x;
   if (!state.config.rules) return false;
-  return offside(state, before) || icing(state);
+  return offside(state, before, scorer) || (scorer === null && icing(state));
+}
+
+/** A delayed offside ends in a whistle if the attacking team then takes possession. */
+export function enforceAfterPickup(state: MatchState): boolean {
+  return state.config.rules ? offside(state, state.lastX) : false;
 }
 
 /**
  * The puck goes over the blue line while a team mate is already there. If the puck is carried in, that is
  * offside at once. After a pass or a shot the call waits: once everybody has come back out, play goes on.
  */
-function offside(state: MatchState, before: number): boolean {
+function offside(state: MatchState, before: number, scorer: TeamId | null = null): boolean {
   const { puck } = state;
   const toucher = puck.lastTouch ? skaterById(state, puck.lastTouch) : null;
   if (toucher && state.offside === null) {
@@ -46,8 +51,8 @@ function offside(state: MatchState, before: number): boolean {
   if (state.offside === null) return false;
   const team = state.offside;
   const owner = puck.owner ? skaterById(state, puck.owner) : null;
-  if (owner?.team === team) {
-    const actor = early(state, team)[0] ?? owner;
+  if (owner?.team === team || (scorer === team && early(state, team).length > 0)) {
+    const actor = early(state, team)[0] ?? owner!;
     emit(state, 'offside', team, { actor: actor.id });
     whistle(state, { x: attackDir(state, team) * 5.5, z: puck.pos.z });
     return true;

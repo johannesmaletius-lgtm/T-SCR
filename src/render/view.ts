@@ -1,29 +1,37 @@
 import * as THREE from 'three';
+import { visitorsKit, type ClubKit } from '../career/colours';
+import { club } from '../career/data';
 import type { Kit } from '../career/skins';
+import { GOAL } from '../sim/rink';
 import { PLAYER_ID } from '../sim/state';
-import type { MatchState, Skater } from '../sim/types';
+import type { MatchState, Skater, TeamId } from '../sim/types';
 import type { Vec } from '../sim/vec';
 import { chaseShot, frameShot, penaltyShot, uprightShot } from './camera';
 import { puckHeight, type AimAid } from './aim';
 import { Arena } from './arena';
 import { Confetti, streak } from './celebrate';
 import { Crowd } from './crowd';
-import { chooseCut, crowdLevel, entranceShot, faceoffShot, finalShot, freshGoal, goalAngle, goalShot, hallShot, houseLights, replayShot, type Cut, type Shot, type Staged } from './director';
+import { chooseCut, entranceShot, faceoffShot, finalShot, freshGoal, goalAngle, goalShot, hallShot, houseLights, replayShot, standsOf, type Angle, type Cut, type Shot, type Staged } from './director';
 import { IceEffects } from './iceEffects';
 import { createModelPlayer, setDetail, type Models } from './modelLoader';
 import { KITS, createPlayer, kitOf, type PlayerModel } from './playerMesh';
 import type { MotionContext } from './motion';
-import { createRink, letter } from './rinkMesh';
+import { Pace } from './pace';
+import { Ribbon } from './ribbon';
+import { createRink, dressBenches, letter, type Bulge, type Hall } from './rinkMesh';
+
+type Side = { id: string; name: string; kit: ClubKit };
 
 /** What surrounds a match: the visitors' colours and how full the hall is. */
 export interface Occasion {
-  kit: { jersey: number; trim: number; dark: number };
+  kit: ClubKit; // of the opponents
   fill: number; // 0..1
-  home?: { id: string; name: string; kit: Occasion['kit'] }; // whose team Christopher plays for; SCR if left out
+  home?: Side; // whose team Christopher plays for; SCR if left out
+  away?: Side; // the opponents, when the match is in their hall
 }
 
 export interface ViewOptions {
-  staged?: { shot: Staged; t: number } | null; // set while the match itself stands still
+  staged?: { shot: Staged; t: number; angle?: Angle; path?: Vec[] } | null; // set while the match itself stands still
   puckHalo: boolean;
   gate?: Vec | null; // practice: where to skate next
   closeUps: boolean; // ice-level shots for goals and the centre faceoff
@@ -38,6 +46,9 @@ export interface ViewOptions {
 const STAGE: Vec = { x: 11, z: 0 }; // clean ice between the painted lines, for the shop
 
 const POWER_STEPS = 48;
+const SWING = 0.3; // seconds a shot leaves its arc in the air
+
+const place = (o: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
 
 export class View {
   private renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -59,6 +70,13 @@ export class View {
   private effects = new IceEffects();
   private confetti = new Confetti();
   private streak = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.11).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3d8bff, transparent: true, opacity: 0.45, depthWrite: false }));
+  private path = new Ribbon(48, 0x3d8bff, 0.85); // of the puck in a replay
+  private swing = new Ribbon(20, 0x86aee6, 0.7); // of the blade in a shot
+  private arc: { id: string; pairs: [THREE.Vector3, THREE.Vector3][] } = { id: '', pairs: [] };
+  private netTime = -1; // seconds since the puck hit the net
+  private pace = new Pace();
+  private full = true; // figures drawn with all their triangles
+  private host: TeamId = 0;
   private rink = createRink();
   private arena = new Arena();
   private crowd = new Crowd();
@@ -94,7 +112,8 @@ export class View {
     this.scene.add(this.sun);
     this.halo.rotation.x = this.marker.rotation.x = this.gate.rotation.x = this.receiver.rotation.x = this.power.rotation.x = -Math.PI / 2;
     this.receiver.visible = this.power.visible = this.corner.visible = false;
-    this.scene.add(this.rink, this.puck, this.halo, this.marker, this.gate, this.receiver, this.power, this.corner, this.effects.group, this.confetti.mesh, this.streak);
+    this.scene.add(this.rink, this.puck, this.halo, this.marker, this.gate, this.receiver, this.power, this.corner, this.effects.group, this.confetti.mesh, this.streak, this.path.mesh, this.swing.mesh);
+    this.dressHall(null);
     this.resize();
     // Also catches a turned phone whose page is laid out only after the event.
     new ResizeObserver(() => this.resize()).observe(container);
@@ -102,8 +121,9 @@ export class View {
 
   setQuality(high: boolean) {
     this.high = high;
-    setDetail(this.models, high);
-    this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio, 2) : 1);
+    this.pace.reset();
+    this.detail(high);
+    this.renderer.setPixelRatio(this.ratio());
     this.renderer.shadowMap.enabled = high;
     this.sun.castShadow = high;
     this.effects.dense = high;
@@ -113,6 +133,37 @@ export class View {
       for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.needsUpdate = true;
     });
     this.resize();
+  }
+
+  private ratio() {
+    return this.pace.ratio(this.high ? Math.min(window.devicePixelRatio, 2) : 1);
+  }
+
+  /** All triangles only where they can be seen: near the ice, not from the stands. */
+  private detail(full: boolean) {
+    this.full = full;
+    setDetail(this.models, full);
+  }
+
+  /** Name, colours and supporters of the hall; without a match it is ours. */
+  private dressHall(occasion: Occasion | null) {
+    const own: Side = occasion?.home ?? club('SCR');
+    const hall: Hall = { ...(occasion?.away ?? own), town: occasion?.away?.name ?? (own.id === 'SCR' ? 'Garmisch' : own.name) };
+    this.host = occasion?.away ? 1 : 0;
+    this.crowd.dress(this.host ? own.kit : occasion?.kit ?? own.kit, hall.kit);
+    this.crowd.setFill(occasion?.fill ?? 0.8);
+    this.arena.dress(hall);
+    letter(this.rink, hall);
+  }
+
+  /** Whose hall the match is in: 1 for the opponents. */
+  get hostTeam() {
+    return this.host;
+  }
+
+  /** What the camera looks at along the rink, for the sound. */
+  get lookAt() {
+    return this.focus.x;
   }
 
   /** Higher than wide: the match is then shown along the rink. */
@@ -131,13 +182,12 @@ export class View {
   setMatch(state: MatchState, occasion?: Occasion) {
     if (occasion) {
       this.occasion = occasion;
-      this.crowd.dress(occasion.kit.jersey, occasion.home?.kit.jersey);
-      this.crowd.setFill(occasion.fill);
-      const { home } = occasion;
-      if (home) letter(this.rink, home.id, home.name.toUpperCase(), home.name.toUpperCase());
-      else letter(this.rink, 'SCR', 'SC RIESSERSEE', 'GARMISCH');
+      this.dressHall(occasion);
     }
-    const kits = [this.occasion?.home ? kitOf(this.occasion.home.kit) : KITS[0], this.occasion ? kitOf(this.occasion.kit) : KITS[1]];
+    const own = this.occasion?.home?.kit ?? club('SCR').kit;
+    const theirs = this.occasion ? visitorsKit(own, this.occasion.kit) : null;
+    const kits = [this.occasion?.home ? kitOf(own) : KITS[0], theirs ? kitOf(theirs) : KITS[1]];
+    dressBenches(this.rink, [own.jersey, theirs?.jersey ?? KITS[1].jersey]);
     for (const model of this.players.values()) {
       this.scene.remove(model.group);
       model.group.traverse((o) => {
@@ -151,7 +201,9 @@ export class View {
     this.effects.reset();
     this.cut = 'broadcast';
     this.cutTick = 0;
-    setDetail(this.models, this.high);
+    this.detail(this.high);
+    this.arc = { id: '', pairs: [] };
+    this.netTime = -1;
     for (const s of state.skaters) {
       const gltf = s.role === 'G' ? this.models.goalie : this.models.skater;
       const kit = (s.id === PLAYER_ID && s.team === 0 && s.role !== 'G' && this.skin) || kits[s.team];
@@ -205,8 +257,16 @@ export class View {
     this.followBlade(state, dt);
 
     const staged = options.staged ?? null;
-    if (!staged || staged.shot === 'final') this.effects.update(state, options.calm);
-    this.crowd.update(dt, staged?.shot === 'entrance' ? 0.45 : staged?.shot === 'hall' ? 0.2 : crowdLevel(state), options.calm);
+    const replay = staged?.shot === 'replay';
+    if (!staged || replay || staged.shot === 'final') {
+      this.effects.update(state, { calm: options.calm, alpha, feet: this.feet, scale: this.pixels(), lamp: replay && this.inNet(state.puck.pos) });
+    }
+    this.crowd.update(dt, standsOf(state, this.host, staged?.shot), options.calm);
+    this.wobble(state, dt);
+    this.followSwing(state, dt);
+    this.path.set(staged?.path && !options.calm ? this.pathOf(staged.path) : []);
+    // Resurfaced before every period, scratched at its end.
+    (this.rink.userData.worn as { value: number }).value = 1.6 + 3 * Math.min(1, Math.max(0, 1 - state.clock / state.config.periodSeconds));
 
     const px = mix(this.puckPrevious.x, state.puck.pos.x) + this.carry.x;
     const pz = mix(this.puckPrevious.z, state.puck.pos.z) + this.carry.y;
@@ -214,7 +274,7 @@ export class View {
     this.puck.visible = height < 1.14; // in the referee's hand until it falls
     this.puck.position.set(px, 0.045 + height, pz);
     this.halo.position.set(px, 0.012, pz);
-    this.halo.visible = options.puckHalo;
+    this.halo.visible = options.puckHalo || replay;
     const line = state.phase === 'play' ? streak({ x: px, z: pz }, state.puck.vel, state.puck.shooter) : null;
     this.streak.visible = !!line;
     if (line) {
@@ -233,6 +293,8 @@ export class View {
     const penalty = cut === 'broadcast' ? options.penalty ?? null : null;
     const chase = cut === 'broadcast' && penalty === null && meOnIce ? options.chase ?? null : null;
     const along = cut === 'broadcast' && penalty === null && chase === null && this.upright ? options.attack ?? null : null;
+    const near = this.high && (cut !== 'broadcast' || penalty !== null || chase !== null);
+    if (near !== this.full) this.detail(near);
     if (penalty !== this.penalty || chase !== this.chase || along !== this.along || this.cut !== 'broadcast') this.settled = false;
     this.penalty = penalty;
     this.chase = chase;
@@ -243,7 +305,7 @@ export class View {
     this.sun.intensity = 1.5 * light;
     this.arena.setLook(light, cut !== 'broadcast' || penalty !== null || chase !== null);
     this.marker.visible = meOnIce && cut === 'broadcast';
-    if (cut !== 'broadcast') this.halo.visible = false;
+    if (cut !== 'broadcast' && !replay) this.halo.visible = false;
     if (meOnIce) this.marker.position.set(me!.group.position.x, 0.011, me!.group.position.z);
 
     this.showAim(cut === 'broadcast' ? options.aim ?? null : null, me);
@@ -269,6 +331,60 @@ export class View {
     }
     this.cut = cut;
     this.renderer.render(this.scene, this.camera);
+    if (this.pace.frame(dt)) {
+      this.renderer.setPixelRatio(this.ratio());
+      this.resize();
+    }
+  }
+
+  private feet = (id: string): [THREE.Vector3, THREE.Vector3] | null => {
+    const pair = this.high ? this.players.get(id)?.feet : undefined;
+    return pair ? [place(pair[0]), place(pair[1])] : null;
+  };
+
+  /** Pixels one meter takes at a distance of one meter. */
+  private pixels() {
+    return (this.container.clientHeight * this.renderer.getPixelRatio()) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+  }
+
+  private inNet({ x, z }: Vec) {
+    return Math.abs(x) > GOAL.line + 0.05 && Math.abs(x) < GOAL.line + GOAL.depth + 0.3 && Math.abs(z) < GOAL.halfMouth;
+  }
+
+  /** The net gives way where the puck hits it and swings back. */
+  private wobble(state: MatchState, dt: number) {
+    const inside = this.inNet(state.puck.pos);
+    const nets = this.rink.userData.nets as Bulge[];
+    if (!inside) this.netTime = -1;
+    else if (this.netTime < 0) {
+      this.netTime = 0;
+      const net = nets[state.puck.pos.x > 0 ? 0 : 1];
+      net.hit.value.set(Math.sign(state.puck.pos.x) * (GOAL.line + GOAL.depth), 0.4, state.puck.pos.z);
+    } else this.netTime += dt;
+    const t = this.netTime;
+    const push = t < 0 ? 0 : 0.34 * Math.min(1, t / 0.05) * Math.exp(-t * 3.2) * Math.cos(t * 11);
+    nets.forEach((net, i) => (net.push.value = inside && i === (state.puck.pos.x > 0 ? 0 : 1) ? push : 0));
+  }
+
+  /** The blade draws a short arc through the air when somebody shoots. */
+  private followSwing(state: MatchState, dt: number) {
+    const shooter = state.skaters.find((s) => s.onIce && s.anim === 'shoot' && s.animTime < SWING);
+    const stick = shooter && this.players.get(shooter.id)?.stick;
+    if (shooter && stick) {
+      if (this.arc.id !== shooter.id || shooter.animTime < 0.02) this.arc = { id: shooter.id, pairs: [] };
+      const blade = place(stick[0]);
+      this.arc.pairs.push([blade, blade.clone().lerp(place(stick[1]), 0.3)]);
+    } else if (this.arc.pairs.length && dt > 0) this.arc.pairs.shift(); // fades from its tail
+    this.swing.set(this.arc.pairs);
+  }
+
+  private pathOf(points: Vec[]): [THREE.Vector3, THREE.Vector3][] {
+    return points.map((p, i) => {
+      const [a, b] = [points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const [x, z] = [(-(b.z - a.z) / l) * 0.06, ((b.x - a.x) / l) * 0.06];
+      return [new THREE.Vector3(p.x - x, 0.016, p.z - z), new THREE.Vector3(p.x + x, 0.016, p.z + z)];
+    });
   }
 
   /** The shop: one skater on the empty ice, turning slowly beside (or, held upright, above) the text. */
@@ -281,12 +397,13 @@ export class View {
     group.visible = true;
     group.position.set(STAGE.x, 0, STAGE.z);
     group.rotation.y = this.turn;
-    this.confetti.mesh.visible = this.streak.visible = false;
+    this.confetti.mesh.visible = this.streak.visible = this.path.mesh.visible = this.swing.mesh.visible = false;
+    if (this.high && !this.full) this.detail(true);
     this.puck.visible = this.halo.visible = this.marker.visible = this.gate.visible = this.receiver.visible = this.power.visible = this.corner.visible = false;
     this.sky.intensity = 1.35;
     this.sun.intensity = 1.5;
     this.arena.setLook(1, true);
-    this.crowd.update(dt, 0.1, calm);
+    this.crowd.update(dt, { cheer: [0.1, 0.1], hands: [0, 0], scarves: 0, wave: false }, calm);
     const upright = this.camera.aspect < 1;
     const away = upright ? 7.4 : 5.6;
     this.setFov(30);
@@ -339,10 +456,10 @@ export class View {
     }
   }
 
-  private stage(state: MatchState, { shot, t }: { shot: Staged; t: number }, puck: Vec) {
+  private stage(state: MatchState, { shot, t, angle }: NonNullable<ViewOptions['staged']>, puck: Vec) {
     if (shot === 'entrance') return this.aim(entranceShot(t));
     if (shot === 'hall') return this.aim(hallShot(t));
-    if (shot === 'replay') return this.aim(replayShot(this.replayEnd, puck, t));
+    if (shot === 'replay') return this.aim(replayShot(this.replayEnd, puck, t, angle, this.replayInto, this.upright));
     const winners = state.score[0] >= state.score[1] ? 0 : 1;
     const me = this.skaterPosition(state.controlledId);
     const someone = state.skaters.find((s) => s.team === winners && s.onIce && s.role !== 'G');
@@ -350,9 +467,11 @@ export class View {
   }
 
   private replayEnd: 1 | -1 = 1;
-  /** Which goal the coming replay looks at. */
-  setReplayEnd(end: 1 | -1) {
-    this.replayEnd = end;
+  private replayInto = 0;
+  /** Which goal the coming replay looks at, and where between the posts the puck went in. */
+  setReplay(at: Vec) {
+    this.replayEnd = at.x > 0 ? 1 : -1;
+    this.replayInto = at.z;
   }
 
   setScore(home: string, score: [number, number], away: string, clock: string) {

@@ -5,7 +5,7 @@ import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-600.css';
 import './ui/style.css';
 
-import { cueFor, impactOf } from './audio/cues';
+import { crowdCue, cueFor, impactOf, panOf, type Cue } from './audio/cues';
 import { Sound } from './audio/sound';
 import {
   STAGE_NAMES, assign, attendance, christopherOf, commit, matchConfig, newCareer, nextFixture, opponentOf, placement, quickMatch as quickSetup, seasonDays, settle, sign, startMatch, train,
@@ -29,10 +29,10 @@ import { InputBuffer } from './input/buffer';
 import { readGamepad } from './input/gamepad';
 import { aimAid } from './render/aim';
 import { turnStick } from './render/camera';
-import { ENTRANCE, crowdLevel, type Staged } from './render/director';
+import { ENTRANCE, noise, standsOf, type Staged } from './render/director';
 import { kitOf } from './render/playerMesh';
 import { loadModels } from './render/modelLoader';
-import { REPLAY_SPEED, Recorder } from './render/replay';
+import { Recorder, replayLength, replayMoment } from './render/replay';
 import { View, type Occasion } from './render/view';
 import { createMatch, step, type MatchConfig } from './sim/match';
 import { DRILLS, GATES, createPractice, drillsLeft, stepPractice, type Drill, type Practice } from './sim/practice';
@@ -292,7 +292,7 @@ function careerMatch() {
   save(startMatch(career, { periodSeconds: config.periodSeconds, difficulty: settings.difficulty }));
   live = true;
   const where = fixture.home !== career.club ? opponent.name : career.club === 'SCR' ? 'Garmisch' : club(career.club).name;
-  enter(config, { kit: opponent.kit, fill: attendance(fixture, career.club) }, [`${fixture.stage ? STAGE_NAMES[fixture.stage] : `Spieltag ${fixture.matchday}`} · ${where}`, `${club(fixture.home).name} – ${club(fixture.away).name}`]);
+  enter(config, { kit: opponent.kit, fill: attendance(fixture, career.club), ...(fixture.home !== career.club && { away: opponent }) }, [`${fixture.stage ? STAGE_NAMES[fixture.stage] : `Spieltag ${fixture.matchday}`} · ${where}`, `${club(fixture.home).name} – ${club(fixture.away).name}`]);
 }
 
 /** Christopher against another club, with the skills of the career if there is one. */
@@ -857,6 +857,7 @@ function tick(m: MatchState): boolean {
   const loose = m.puck.owner ? null : { ...m.puck.vel };
   const command = steer(m);
   pointed = command.move;
+  const braking = skaterById(m, m.controlledId).anim === 'stop';
   step(m, command);
   recorder.record(m);
   const wind = () => windForward(m, settings.skipBench, benchToggled);
@@ -866,9 +867,12 @@ function tick(m: MatchState): boolean {
     recorder.record(m);
     fastForward = wind();
   }
+  const me = skaterById(m, m.controlledId);
+  if (!braking && !fastForward && me.anim === 'stop' && Math.hypot(me.vel.x, me.vel.z) > 3) hear('scrape', me.pos.x);
   if (loose && !fastForward && before === 'play' && m.phase === 'play' && !m.puck.owner) {
     const hit = impactOf(loose, m.puck.vel, m.puck.pos);
-    if (hit) sound.play(hit);
+    if (hit) hear(hit, m.puck.pos.x);
+    if (hit === 'post') sound.play('ooh');
   }
 
   const over = m.timer <= DT * 1.5; // the last tick of a pause
@@ -876,8 +880,10 @@ function tick(m: MatchState): boolean {
     const frames = recorder.cut(m);
     recorder.reset();
     if (frames) {
-      view.setReplayEnd(m.puck.pos.x > 0 ? 1 : -1);
-      stage('replay', frames.length / 60 / REPLAY_SPEED, ['Wiederholung', ''], () => {}, frames);
+      view.setReplay(m.puck.pos);
+      const last = m.events.findLast((e) => e.type === 'goal')!;
+      const by = last.actor ? skaterById(m, last.actor) : null;
+      stage('replay', replayLength(frames.length), [`Wiederholung · ${ownId()} ${m.score[0]} : ${m.score[1]} ${opponent.id}`, by ? `${by.number} ${by.name}` : 'Tor'], () => {}, frames);
       return !staged;
     }
   }
@@ -906,12 +912,16 @@ function playStage(dt: number) {
   if (s.t >= s.length || input.take('pass') || input.take('shoot')) return endStage();
   const options = { puckHalo: false, closeUps: false, calm: false, confetti: champions, staged: { shot: s.shot, t: s.t } };
   if (s.frames) {
-    const at = s.t * 60 * REPLAY_SPEED;
+    const { at, angle, t, speed } = replayMoment(s.frames.length, s.t);
     const i = Math.min(s.frames.length - 1, Math.floor(at) + 1);
+    const path = s.frames.slice(Math.max(0, i - 45), i).map((f) => f.puck.pos);
     view.snapshot(s.frames[i - 1]);
-    view.render(s.frames[i], Math.min(1, at - Math.floor(at)), screen === 'game' ? dt * REPLAY_SPEED : 0, options);
+    view.render(s.frames[i], Math.min(1, at - Math.floor(at)), screen === 'game' ? dt * speed : 0, { ...options, staged: { shot: s.shot, t, angle, path } });
   } else view.render(match!, 1, screen === 'game' ? dt : 0, options);
 }
+
+/** Plays a sound where it happens. */
+const hear = (cue: Cue, x: number) => sound.play(cue, panOf(x, view.lookAt));
 
 const clockOf = (m: MatchState) => `${Math.floor(Math.ceil(m.clock) / 60)}:${String(Math.ceil(m.clock) % 60).padStart(2, '0')}`;
 
@@ -942,13 +952,19 @@ function frame(now: number) {
   // Fast-forwarded shifts stay silent except for goals and whistles; otherwise every new entry is heard once.
   if (match) {
     for (const e of match.events.slice(heard)) {
-      const cue = cueFor(e);
-      if (cue && (!fastForward || e.type === 'goal' || e.type === 'periodEnd')) sound.play(cue);
+      const cue = cueFor(e, view.hostTeam);
+      if (fastForward && e.type !== 'goal' && e.type !== 'periodEnd') continue;
+      if (cue) hear(cue, e.type === 'goal' ? view.lookAt : e.pos.x);
+      const crowd = practice ? null : crowdCue(e, view.hostTeam);
+      if (crowd) sound.play(crowd);
     }
     heard = match.events.length;
   }
 
-  if (screen === 'shop' && showcase) view.renderShowcase(showcase, dt, calm.matches);
+  const covered = screen !== 'shop' && screen !== 'ending' && screen !== 'pause' && !!screenRoot.firstElementChild?.matches('.solid, .arena, .locker');
+  if (covered) {
+    // The page leaves nothing to see of the hall, so the battery gets a rest.
+  } else if (screen === 'shop' && showcase) view.renderShowcase(showcase, dt, calm.matches);
   else if (match && screen === 'ending') {
     seconds += dt;
     view.render(match, 1, dt, { puckHalo: false, closeUps: false, calm: calm.matches, confetti: champions, staged: { shot: 'hall', t: calm.matches ? 0 : seconds } });
@@ -960,7 +976,7 @@ function frame(now: number) {
   if (match && screen === 'game') {
     view.setScore(ownId(), match.score, opponent.id, clockOf(match));
     const me = skaterById(match, match.controlledId);
-    sound.follow(practice ? 0 : staged?.shot === 'entrance' ? 0.4 : crowdLevel(match), me.onIce && !staged && match.phase === 'play' ? Math.min(1, Math.hypot(me.vel.x, me.vel.z) / 7) : 0);
+    sound.follow(practice ? 0 : noise(standsOf(match, view.hostTeam, staged?.shot)), me.onIce && !staged && match.phase === 'play' ? Math.min(1, Math.hypot(me.vel.x, me.vel.z) / 7) : 0);
     hud.update(match, view, settings.skipBench !== benchToggled, hudExtra());
   } else hudRoot.hidden = true;
   requestAnimationFrame(frame);

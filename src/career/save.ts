@@ -1,6 +1,7 @@
 import { SEASON_DAYS, upgrade, type Career } from './career';
 import { CLUBS } from './data';
 import { TASK_IDS } from './tasks';
+import { DIFFICULTIES } from './difficulty';
 
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export type Loaded = { career: Career | null; problem?: string };
@@ -42,6 +43,7 @@ function valid(c: any): c is Career {
   if (!c.decisions || typeof c.decisions !== 'object' || !isList(Object.values(c.decisions), isText)) return false;
   if (typeof c.trained !== 'boolean') return false;
   if (!(c.playing === null || isText(c.playing)) || !(c.signed === null || isText(c.signed))) return false;
+  if (c.playingSettings !== undefined && (!c.playing || !c.playingSettings || !Number.isInteger(c.playingSettings.periodSeconds) || c.playingSettings.periodSeconds < 1 || c.playingSettings.periodSeconds > 240 || !DIFFICULTIES.includes(c.playingSettings.difficulty))) return false;
 
   // While the season runs there has to be a match to play.
   const open = c.fixtures.some((f: any) => f.matchday === c.matchday && !f.score && (f.home === 'SCR' || f.away === 'SCR'));

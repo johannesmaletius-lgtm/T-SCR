@@ -1,0 +1,17 @@
+# Independent release QA — James, 27 December 2026
+
+Base candidate `65ef6bce72d69cf927c932ab21df53a8f4aa6409` (Claude), based on `3481b83e`. Issue #2. This candidate is not a Pages deployment.
+
+## Findings and changes
+
+- Claude's separation of simulated match results from Christopher's personal stats, pay, awards, trust and development is correct for newly settled games; manager simulation is unaffected. Legacy reports already saved before the change cannot safely be classified retroactively and remain unchanged. The champion award requires a personally completed final.
+- Found one additional fairness gap: `settle()` used normal difficulty irrespective of the selected level. The release patch freezes duration and difficulty in the pending career fixture and uses them on settlement, including after reload. The manager's not-yet-started simulation uses the selected difficulty. Old pending saves retain their historical normal difficulty. Nothing is paid twice or rerolled. Five new regression test cases compare exact outcomes with the same seeded, difficulty-adjusted engine and verify persistence, malformed-input handling and old-save compatibility.
+- Original illustrated hockey-stick/puck home-screen icon replaces the temporary favicon. No identifiable face, official crest or sponsor mark. 32/192/512/180 px PNGs; separate Apple touch icon for iOS. This is not a claim of full offline-install PWA support.
+- The new mobile title text is legible; portrait rink orientation, ice-level camera and rotated layout inspected in real Chromium software WebGL. Shop text uses light ink and maintains purchased and original free skins.
+
+## Checks
+
+- Exact candidate: **301/301** unit tests, production build successful. With fairness patch: **306/306** tests (32 files), `npm run build` green.
+- Reproduced the workflow's output/privacy/notice guards locally: no email-like strings in HTML and notices, all five required notice markers present; generated notices available. No repository/publication changes to main during review. Final icon build separately verified all four PNG files, favicon/apple-touch links, privacy gate and TypeScript. Browser loaded and decoded all four declared icon links, reached About screen and saw the notice link without errors.
+- Browser runs use the actual single-file production build through Chromium with software WebGL. The normal smoke suite's many concurrent renderers timed out in this constrained environment; sequential rerun (screenshots not needed for assertions omitted, camera observations and wardrobe raster checks retained) is used for reliable independent evidence. All nine sections passed without assertion or browser errors, including the eight standard sections: penalties (15s), wholeMatch (13s), managerAndShop (18s), player (31s), season (91s), touch (7s), phones (18s), wardrobe (76s). This includes all 21 rendered skin comparisons and persisted free/purchased skin, two-finger touch and rotation, all six abandoned fixtures and a full simulated manager season. The additional playedSeason test (68s) finished all six matches, credited 570/1460/640/850/700/1310 in fictional in-game money with awards fair and shutout, and verified no duplicate reward. The browser test uses an accelerated clock, not a human skill/play-feel assessment.
+- Physical-device Safari, human play-feel, heat/pacing over a match, and club identity/rights review still need the owner's check. No real money is used; current beta is unofficial.

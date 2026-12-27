@@ -251,7 +251,7 @@ function careerMatch() {
   rival = career.mode === 'player' && career.lineup.includes(rivalOf(career).id) ? surname(rivalOf(career)) : undefined;
   opponent = club(opponentOf(career));
   const config = withDifficulty(matchConfig(career, settings.pace * 60), settings.difficulty);
-  save(startMatch(career));
+  save(startMatch(career, { periodSeconds: config.periodSeconds, difficulty: settings.difficulty }));
   live = true;
   const where = fixture.home === 'SCR' ? 'Garmisch' : opponent.name;
   enter(config, { kit: opponent.kit, fill: attendance(fixture) }, [`${fixture.stage ? STAGE_NAMES[fixture.stage] : `Spieltag ${fixture.matchday}`} · ${where}`, `${club(fixture.home).name} – ${club(fixture.away).name}`]);
@@ -400,7 +400,7 @@ const actions: Record<string, (value: string) => void> = {
   settle: () => actions.simulate(''),
   simulate: () => {
     notice = '';
-    book(settle(career!, settings.pace * 60));
+    book(settle(career!, settings.pace * 60, settings.difficulty));
     match = null;
     if (career!.mode === 'player') show('dressingRoom');
     else home();

@@ -9,6 +9,7 @@ import { ECONOMY, FREE_AGENTS, LEAGUE, LINE_POSITIONS, SCR_PLAYERS, club, type C
 import { handicap, nextLineup, rivalOf, tasksFor, trustFrom } from './story';
 import { develop, matchPay, overallOf, pointsLog, totalPoints } from './overall';
 import { checkTask, type TaskId } from './tasks';
+import { withDifficulty, type Difficulty } from './difficulty';
 
 /** Everything after the regular season; a league match has no stage. */
 export type Stage = 'qualifier' | 'semi' | 'third' | 'relegation' | 'final';
@@ -57,6 +58,7 @@ export interface Career {
   fatigue: number; // 0..100
   trained: boolean; // this matchday
   playing: string | null; // fixture that was started and not yet committed
+  playingSettings?: { periodSeconds: number; difficulty: Difficulty }; // frozen when the current fixture starts
   reports: Report[];
   budget: number;
   tactic: Tactic;
@@ -189,12 +191,19 @@ export function quickMatch(seed: number, choice: PlayerChoice, periodSeconds: nu
   return { config: { ...matchConfig(c, periodSeconds), decisive: false }, opponent: opponentOf(c) };
 }
 
-export const startMatch = (c: Career): Career => ({ ...c, playing: nextFixture(c)?.id ?? null });
+export function startMatch(c: Career, settings?: NonNullable<Career['playingSettings']>): Career {
+  const playing = nextFixture(c)?.id ?? null;
+  const { playingSettings: _, ...previous } = c;
+  return { ...previous, playing, ...(playing && settings ? { playingSettings: { ...settings } } : {}) };
+}
 
 /** Plays the pending match by simulation (skipped or abandoned). */
-export function settle(c: Career, periodSeconds = PERIOD_DEFAULT): Career {
+export function settle(c: Career, periodSeconds = PERIOD_DEFAULT, difficulty: Difficulty = 'normal'): Career {
   const fixture = nextFixture(c);
-  return fixture ? commit(c, fixture.id, simulateMatch(matchConfig(c, periodSeconds))) : c;
+  if (!fixture) return c;
+  // Use the difficulty and duration at puck drop. Legacy in-flight games had no difficulty recorded.
+  const effective = c.playing ? c.playingSettings ?? { periodSeconds, difficulty: 'normal' as const } : { periodSeconds, difficulty };
+  return commit(c, fixture.id, simulateMatch(withDifficulty(matchConfig(c, effective.periodSeconds), effective.difficulty)));
 }
 
 /** Books a finished match: exactly once, together with the rest of the matchday. */
@@ -217,7 +226,8 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
     return { ...f, score: [other.score[0], other.score[1]] as [number, number], overtime: other.period > 3 };
   });
 
-  const next: Career = { ...c, fixtures, matchday: c.matchday + 1, trained: false, playing: null };
+  const { playingSettings: _, ...previous } = c;
+  const next: Career = { ...previous, fixtures, matchday: c.matchday + 1, trained: false, playing: null };
   const report: Report = { fixtureId, us, them, overtime, feedback: [] };
   const won = us > them;
 

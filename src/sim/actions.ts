@@ -1,11 +1,18 @@
-import { DT, activeSkaters, attackDir, emit } from './state';
+import { DT, activeSkaters, attackDir, emit, shortHanded } from './state';
 import { foulOf } from './penalties';
 import { GOAL } from './rink';
 import type { Command, MatchState, Skater } from './types';
 import { angleOf, clamp, dist, fromAngle, length, normalize, sub, type Vec } from './vec';
 
+/** `passTo` of a skater who only wants the puck out of his own end. */
+export const CLEAR = 'nobody';
 const DEKE = 0.42; // seconds in which nobody gets at the puck
 const ONE_TIMER_RANGE = 17; // meters from the goal
+
+/** Remembers a puck that leaves the own half: nobody else may have touched it for icing. */
+function remember(state: MatchState, s: Skater) {
+  state.sent = s.role !== 'G' && s.pos.x * attackDir(state, s.team) < 0 ? { id: s.id, team: s.team } : null;
+}
 
 function release(state: MatchState, from: Skater, velocity: Vec) {
   state.puck.owner = null;
@@ -41,7 +48,8 @@ export function pass(state: MatchState, s: Skater, command: Command) {
     ? activeSkaters(state, s.team).find((m) => m.id === command.passTo) ?? null
     : passTarget(state, s, aim);
   let dir = aim;
-  let speed = 14;
+  // A man down it may slide all the way; otherwise only into the middle, or it would be icing.
+  let speed = command.passTo === CLEAR ? (shortHanded(state, s.team) ? 21 : 13) : 14;
   if (target) {
     speed = clamp(9 + dist(state.puck.pos, target.pos) * 0.8, 11, 24);
     const time = dist(state.puck.pos, target.pos) / speed;
@@ -51,6 +59,7 @@ export function pass(state: MatchState, s: Skater, command: Command) {
   const touch = clamp(1 - (s.skills.passing - 60) / 80, 0.4, 2);
   const angle = angleOf(dir) + (state.rng.next() - 0.5) * 0.06 * (1.6 - s.energy) * touch;
   release(state, s, { x: Math.cos(angle) * speed, z: Math.sin(angle) * speed });
+  remember(state, s);
   state.puck.passFrom = s.id;
   state.puck.intended = target?.id ?? null;
   state.puck.shooter = null;
@@ -74,6 +83,7 @@ export function shoot(state: MatchState, s: Skater, command: Command, oneTimer =
   const error = (state.rng.next() - 0.5) * (0.02 + 0.07 * (1 - s.energy) + 0.02 * s.charge + (backhand ? 0.07 : 0)) * touch;
   const angle = angleOf(toGoal) + error;
   release(state, s, { x: Math.cos(angle) * speed, z: Math.sin(angle) * speed });
+  remember(state, s);
   state.puck.shooter = s.id;
   state.puck.oneTimer = oneTimer;
   state.puck.passFrom = null;

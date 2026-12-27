@@ -34,7 +34,7 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 
 ## Cameras and aim
 
-- `src/render/camera.ts`: from the stands (`frameShot`), on the ice behind the skater (`chaseShot`, setting `camera`), shootout (`penaltyShot`). The last two look along the rink, so `turnStick` turns the player's stick before it becomes a command; the simulation knows nothing about cameras.
+- `src/render/camera.ts`: from the stands (`frameShot`), on the ice behind the skater (`chaseShot`, setting `camera`), shootout (`penaltyShot`). On a screen higher than wide `uprightShot` replaces the view from the stands: from above, along the rink, attack going up, framed between the plates and the controls. The last three look along the rink, so `turnStick` turns the player's stick before it becomes a command; the simulation knows nothing about cameras.
 - `src/render/aim.ts` asks the same functions as the simulation for the receiver and the corner, so the aid never promises something else.
 
 ## Shootout and difficulty
@@ -46,26 +46,64 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 
 ## Career rules
 
-- SCR is always team 0 in the engine; home/away only affects the schedule and the income.
+- The own club (`Career.club`, SCR in the first season and for the manager) is always team 0 in the engine; home/away only affects the schedule and the income.
 - Five clubs, single round robin: four SCR matches. Points 3/2/1/0; overtime until a goal.
 - Then two playoff rounds (`advance`): 1 v 4 and 2 v 3, final and match for third. If SCR is last it plays the fourth instead; losing that means a relegation match against Wintersberg. SCR always plays six matches.
 - One decision per match, booked once in `Career.decisions`. Club profiles and styles: `data.ts`.
 - Penalties (`src/sim/penalties.ts`): one player per side in the box at most; a second foul makes it longer; a goal against ends it.
 - A long wind-up close to the net gives the shot away: the goalie moves along and reacts faster (`READ`, `SET` in `goalie.ts`). A quick shot is weaker but surprises him.
 - Pulled goalie (`src/sim/pulled.ts`): one or two behind late in the last period, a fourth skater comes on (Christopher if he is on the bench). The goalie returns at the next faceoff once the risk is over.
-- Save version 3; versions 1 (four matches, with or without the first story) and 2 are upgraded on loading and go on with the playoffs.
+- Save version 4; versions 1 (four matches, with or without the first story), 2 and 3 are upgraded on loading and go on where they were, a started match included. A season that had ended goes on into the summer.
 - `tests/pacing.test.ts` measures the length of a season with the CPU at the controls plus assumed reading times: 50 to 70 minutes at "Normal".
 - A fixture's seed comes from the career seed. A started match that is left can only be settled by simulation.
 - `commit` books a result once, together with the other matches of the matchday. The table is always derived.
 - **All names and balance values are invented and provisional** (`src/career/data.ts`), waiting for James's season data.
 
+## Five against five, rules and play identities
+
+- One engine for both modes. `config.format` is 3 (default, also when missing) or 5, `config.rules` switches offside and icing on. The mode is chosen for a quick match or a new career; `Career.format` is only stored for 5, so every older save stays three against three.
+- `Skater.slot` is the place in a line: C, W, D and in the full game a second W and D. Changes, penalties and the bench match by slot, never by role alone.
+- The additional four players of a club come from `depth` in `data.ts`. They belong to the club and are not part of the saved squad or the manager's lineup.
+- `src/sim/rules.ts`: **simplified rules of this game, not those of any league.** Offside is called when the puck is carried in behind a team mate; after a pass or shot the call waits and lapses once everybody is back out. Icing needs a puck from the own half over the goal line, untouched, with a defender closer to it; a short-handed team may do it.
+- `src/sim/formation.ts`: where the skaters go in the full game, plus power play and box in both modes. A short-handed team clears the puck; the power play prefers one more pass to a shot from far out.
+- Identities (`Identity` in `types.ts`, one per club in `data.ts`) change where a side goes and when it passes, never its skills. `tests/fullGame.test.ts` measures the difference on the ice.
+- In the full game a goalie reads a shot later when somebody stands in his sight (`screened` in `goalie.ts`).
+- The `carry` event books who kept the puck for a second or longer; the tasks `hold`, `shield` and `powerplay` read the ledger like all others.
+- Single skills decide less in the full game, so the difficulty shifts opponents further there (`full` in `difficulty.ts`).
+
+Measured with the CPU playing Christopher, opponents of the first four matchdays, three-minute periods (72 matches per level in 3 v 3, 56 in 5 v 5). It shows the grading, not how it feels to a person:
+
+| Mode | Level | Goals | Shots | Penalties | Won |
+| --- | --- | --- | --- | --- | --- |
+| 3 v 3 | easy | 2.7 : 1.8 | 24 : 23 | 1.4 | 69 % |
+| 3 v 3 | normal | 2.6 : 2.4 | 24 : 23 | 1.5 | 56 % |
+| 3 v 3 | hard | 2.0 : 2.6 | 22 : 25 | 1.5 | 46 % |
+| 5 v 5 | easy | 2.2 : 1.3 | 18 : 15 | 1.1 | 68 % |
+| 5 v 5 | normal | 1.9 : 2.0 | 18 : 18 | 1.1 | 52 % |
+| 5 v 5 | hard | 1.4 : 2.1 | 17 : 16 | 1.2 | 41 % |
+
+A match takes 9 to 10 minutes of ice time in both modes; the full game has about four offside calls, icing is rare.
+
 ## Overall, money and skins (player career)
 
 - `src/career/overall.ts` turns the event ledger into points; 50 points are one Overall (mean of the four skills). The HUD shows the same calculation live that `commit` books at the end.
-- A match that was left or simulated gives no points and no money.
+- A match that was left is finished by the CPU for the team (`Report.auto`): no statistics, tasks, duel, points, money or awards, and trust, form, energy and skills stay as they were. The cup award needs a final he played (`playedFinal`). Reports from older saves are not rewritten.
 - Money and skins live in their own save (`src/career/profile.ts`, `t-scr.profile.v1`) and outlast a career.
 - Awards (`src/career/awards.ts`) and the three stars are read from the ledger of matches the player really played; `grant` pays each award once.
 - Skins (`src/career/skins.ts`) are colours by material name, worn by Christopher only. Shop pictures: `design/assets/skins/README.md`.
+
+## Further seasons (player career)
+
+- `src/career/seasons.ts` holds everything between two seasons. `nextSeason` is one pure step and one save: the file has the old season or the new one, never something in between. Anything but a valid offer returns the career unchanged.
+- Three leagues with five clubs each (`Career.tiers`). The champion swaps with the last club above; the last club of a league defends its place against the champion from below. Exactly one swap per border, so every league keeps five clubs. Nobody drops out of the lowest league: there the last match is a friendly. Leagues without the own club are drawn from the career seed, so opening the summer twice shows the same summer.
+- A league up or down moves the strength of a club by five (`TIER_STEP`).
+- `offersOf`: the own club always offers, so a career cannot end against his will. Roles decide how much trust a starting place needs (`needsFor`), contracts change the pay per match.
+- A long season is a double round robin (`leagueDays` 8 instead of 4) plus the two playoff rounds.
+- `src/career/chapters.ts` holds the scenes after season 1. A scene fits the situation, is drawn from the seed and never comes twice in a season; words in `Career.memory` let a decision come back later. More ice time states its risk; the number shown is the number rolled.
+- From season 2 on the Overall grows more slowly the higher it is (`develop`).
+- Goals of a season pay once at its end, and only if he played at least half of the matches himself. `payOnce` in `profile.ts` remembers how far every career was paid, so an older save file played again earns nothing twice.
+- `Career.history` keeps one `SeasonRecord` per season; totals and records are derived.
+- The manager career still has one season.
 
 ## Story and flow (player career)
 
@@ -77,4 +115,4 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 
 ## Not built yet
 
-Further seasons, goalie control in matches, offside, icing, 5 v 5, injuries, goalie left/right save clips.
+Further seasons for the manager, goalie control in matches, injuries, goalie left/right save clips.

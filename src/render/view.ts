@@ -3,7 +3,7 @@ import type { Kit } from '../career/skins';
 import { PLAYER_ID } from '../sim/state';
 import type { MatchState, Skater } from '../sim/types';
 import type { Vec } from '../sim/vec';
-import { chaseShot, frameShot, penaltyShot } from './camera';
+import { chaseShot, frameShot, penaltyShot, uprightShot } from './camera';
 import { puckHeight, type AimAid } from './aim';
 import { Arena } from './arena';
 import { Confetti, streak } from './celebrate';
@@ -13,12 +13,13 @@ import { IceEffects } from './iceEffects';
 import { createModelPlayer, setDetail, type Models } from './modelLoader';
 import { KITS, createPlayer, kitOf, type PlayerModel } from './playerMesh';
 import type { MotionContext } from './motion';
-import { createRink } from './rinkMesh';
+import { createRink, letter } from './rinkMesh';
 
 /** What surrounds a match: the visitors' colours and how full the hall is. */
 export interface Occasion {
   kit: { jersey: number; trim: number; dark: number };
   fill: number; // 0..1
+  home?: { id: string; name: string; kit: Occasion['kit'] }; // whose team Christopher plays for; SCR if left out
 }
 
 export interface ViewOptions {
@@ -29,6 +30,7 @@ export interface ViewOptions {
   aim?: AimAid | null; // for the skater with the puck
   penalty?: 0 | 1 | null; // shootout: who shoots
   chase?: 1 | -1 | null; // camera on the ice, looking at the goal on this side
+  attack?: 1 | -1; // the side we attack; upright phones look that way
   confetti?: boolean; // for the champions
   calm: boolean; // reduced motion: no close-ups, no pulsing lamp
 }
@@ -57,6 +59,7 @@ export class View {
   private effects = new IceEffects();
   private confetti = new Confetti();
   private streak = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.11).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3d8bff, transparent: true, opacity: 0.45, depthWrite: false }));
+  private rink = createRink();
   private arena = new Arena();
   private crowd = new Crowd();
   private sky = new THREE.HemisphereLight(0xdfeaff, 0x2a3a56, 1.35);
@@ -69,6 +72,7 @@ export class View {
   private occasion: Occasion | null = null;
   private penalty: 0 | 1 | null = null;
   private chase: 1 | -1 | null = null;
+  private along: 1 | -1 | null = null;
   private settled = false;
   private eye = new THREE.Vector3();
   private target = new THREE.Vector3();
@@ -90,9 +94,10 @@ export class View {
     this.scene.add(this.sun);
     this.halo.rotation.x = this.marker.rotation.x = this.gate.rotation.x = this.receiver.rotation.x = this.power.rotation.x = -Math.PI / 2;
     this.receiver.visible = this.power.visible = this.corner.visible = false;
-    this.scene.add(createRink(), this.puck, this.halo, this.marker, this.gate, this.receiver, this.power, this.corner, this.effects.group, this.confetti.mesh, this.streak);
+    this.scene.add(this.rink, this.puck, this.halo, this.marker, this.gate, this.receiver, this.power, this.corner, this.effects.group, this.confetti.mesh, this.streak);
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    // Also catches a turned phone whose page is laid out only after the event.
+    new ResizeObserver(() => this.resize()).observe(container);
   }
 
   setQuality(high: boolean) {
@@ -110,8 +115,14 @@ export class View {
     this.resize();
   }
 
+  /** Higher than wide: the match is then shown along the rink. */
+  get upright() {
+    return this.camera.aspect < 1;
+  }
+
   resize() {
     const { clientWidth: w, clientHeight: h } = this.container;
+    if (!w || !h) return;
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -120,10 +131,13 @@ export class View {
   setMatch(state: MatchState, occasion?: Occasion) {
     if (occasion) {
       this.occasion = occasion;
-      this.crowd.dress(occasion.kit.jersey);
+      this.crowd.dress(occasion.kit.jersey, occasion.home?.kit.jersey);
       this.crowd.setFill(occasion.fill);
+      const { home } = occasion;
+      if (home) letter(this.rink, home.id, home.name.toUpperCase(), home.name.toUpperCase());
+      else letter(this.rink, 'SCR', 'SC RIESSERSEE', 'GARMISCH');
     }
-    const kits = [KITS[0], this.occasion ? kitOf(this.occasion.kit) : KITS[1]];
+    const kits = [this.occasion?.home ? kitOf(this.occasion.home.kit) : KITS[0], this.occasion ? kitOf(this.occasion.kit) : KITS[1]];
     for (const model of this.players.values()) {
       this.scene.remove(model.group);
       model.group.traverse((o) => {
@@ -218,9 +232,12 @@ export class View {
     const cut = staged ? staged.shot : options.closeUps && !options.calm && this.models.skater ? chooseCut(state) : 'broadcast';
     const penalty = cut === 'broadcast' ? options.penalty ?? null : null;
     const chase = cut === 'broadcast' && penalty === null && meOnIce ? options.chase ?? null : null;
-    if (penalty !== this.penalty || chase !== this.chase) this.settled = false;
+    const along = cut === 'broadcast' && penalty === null && chase === null && this.upright ? options.attack ?? null : null;
+    if (penalty !== this.penalty || chase !== this.chase || along !== this.along || this.cut !== 'broadcast') this.settled = false;
     this.penalty = penalty;
     this.chase = chase;
+    this.along = along;
+    this.halo.scale.setScalar(along === null ? 1 : 1.35);
     const light = staged?.shot === 'entrance' && !options.calm ? houseLights(staged.t) : 1;
     this.sky.intensity = 1.35 * light;
     this.sun.intensity = 1.5 * light;
@@ -243,6 +260,7 @@ export class View {
     else if (cut === 'goal' || cut === 'faceoff') this.closeUp(state, cut, alpha);
     else if (penalty !== null && skater) this.follow(penaltyShot(penalty, skater, { x: px, z: pz }), dt);
     else if (chase !== null && skater) this.follow(chaseShot(skater, { x: px, z: pz }, chase), dt);
+    else if (along !== null) this.follow(uprightShot({ x: px, z: pz }, skater, along, this.camera.aspect), dt, true);
     else {
       const zoom = this.pull * Math.max(1, Math.pow(1.6 / this.camera.aspect, 0.75));
       this.setFov(36);
@@ -295,12 +313,12 @@ export class View {
   }
 
   /** A camera that moves along without shaking; it starts in place. */
-  private follow({ eye, target, fov }: Shot, dt: number) {
-    const k = this.settled ? 1 - Math.exp(-dt * 6) : 1;
+  private follow({ eye, target, fov }: Shot, dt: number, calm = false) {
+    const k = this.settled ? 1 - Math.exp(-dt * (calm ? 3.5 : 6)) : 1;
     this.settled = true;
     this.eye.lerp(new THREE.Vector3(eye.x, eye.y, eye.z), k);
     this.target.lerp(new THREE.Vector3(target.x, target.y, target.z), k);
-    this.setFov(this.camera.aspect < 1 ? fov * 1.35 : fov);
+    this.setFov(this.upright && !calm ? fov * 1.35 : fov);
     this.camera.position.copy(this.eye);
     this.camera.lookAt(this.target);
   }

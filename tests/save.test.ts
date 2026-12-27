@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { commit, matchConfig, newCareer, nextFixture, train } from '../src/career/career';
+import { playedMatch } from './helpers';
 import { loadCareer, parseSave, serialize, storeCareer, type Store } from '../src/career/save';
-import { simulateMatch } from '../src/sim/simulate';
 
 const fresh = (mode: 'player' | 'manager' = 'player') => newCareer(mode, 5, { position: 'D', number: 4, handedness: 'R' });
 const memory = (): Store & { data: Map<string, string> } => {
@@ -12,13 +12,13 @@ const memory = (): Store & { data: Map<string, string> } => {
 describe('saves', () => {
   it('comes back exactly as it was, mid-season', () => {
     let c = train(fresh(), 'skating');
-    c = commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, 20)));
+    c = commit(c, nextFixture(c)!.id, playedMatch(matchConfig(c, 20)));
     expect(parseSave(serialize(c)).career).toEqual(c);
   });
 
   it('continues a finished season from before the playoffs', () => {
     let c = fresh();
-    for (let i = 0; i < 4; i++) c = commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, 20)));
+    for (let i = 0; i < 4; i++) c = commit(c, nextFixture(c)!.id, playedMatch(matchConfig(c, 20)));
     const { decisions, ...rest } = c;
     const reports = c.reports.map(({ duel, trust, tasks, ...r }) => r);
     const old = { ...rest, reports, version: 1, fixtures: c.fixtures.filter((f) => !f.stage) };
@@ -30,7 +30,7 @@ describe('saves', () => {
 
   it('keeps the decisions of the four-chapter story and drops the old wording of tasks', () => {
     let c = fresh();
-    for (let i = 0; i < 2; i++) c = commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, 20)));
+    for (let i = 0; i < 2; i++) c = commit(c, nextFixture(c)!.id, playedMatch(matchConfig(c, 20)));
     const { decisions, ...rest } = c;
     const one = parseSave(JSON.stringify({ ...rest, version: 1, choices: { 1: 'quiet', 2: 'team', 3: 'silent' } })).career!;
     expect(one.decisions).toEqual({ day1: 'quiet', day2: 'team', day3: 'silent' });

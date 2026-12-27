@@ -31,6 +31,8 @@ export const AWARDS: Award[] = [
   award('wall', 'Die Wand', 'Gewinn ein Penaltyschießen ohne Gegentor', 2_000),
   award('overall80', 'Achtzig', 'Bring dein Overall auf 80', 2_000),
   award('champion', 'Meister', 'Hol mit Christopher den Pokal', 4_000),
+  award('summit', 'Ganz oben', 'Werd Meister der Gipfelliga', 6_000),
+  award('veteran', 'Drei Winter', 'Spiel drei Saisons mindestens zur Hälfte selbst', 2_000),
 ];
 
 /** What a finished match on the ice earned, read from the event ledger. */

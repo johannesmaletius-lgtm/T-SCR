@@ -8,29 +8,77 @@ import { breakdown, pointsLog, verdict } from '../career/overall';
 import type { Report } from '../career/career';
 import { starsOf, type Award } from '../career/awards';
 import { fresh } from './awardScreen';
-import { button, choice, entry } from './html';
+import { TURN, button, choice, entry } from './html';
 import { euro } from './shopScreen';
 import type { Settings } from './settings';
 
 export const title = (money: number) => `
-<div class="screen arena">
-  <p class="meta">Inoffizielles privates Projekt</p>
+<div class="screen arena title">
+  <p class="meta">Inoffizielles Fanprojekt · Beta</p>
   <div class="stack">
     <h1>T-SCR</h1>
     <div class="menu">
-      ${entry('career', 'Mein Weg', 'Eine Saison als Christopher, rund eine Stunde')}
+      ${entry('career', 'Mein Weg', 'Deine Karriere als Christopher. Eine Saison dauert rund eine Stunde')}
       ${entry('manager', 'Manager', 'Aufstellung, Training, Transfers')}
       ${entry('quick', 'Schnellspiel', 'Ein Spiel, du steuerst das ganze Team')}
       ${entry('shootout', 'Penaltys', 'Fünf Schützen. Du schießt und du hältst')}
-      ${entry('shop', 'Shop', `Skins für Christopher. Du hast ${euro(money)}`)}
+      ${entry('shop', 'Shop', `Skins für Christopher. Du hast ${euro(money)} Spielgeld`)}
       ${entry('controls', 'Steuerung', 'Tasten ansehen und ändern')}
     </div>
   </div>
-  <p class="fine">3 gegen 3 plus Torwart. Alle Namen und Ergebnisse sind erfunden.</p>
+  <div class="foot">${TURN}<p class="fine">Figuren, Namen und Ergebnisse sind erfunden. Kein echtes Geld im Spiel.</p>${button('about', 'Über das Spiel', 'link')}</div>
+</div>`;
+
+export const about = () => `
+<div class="screen solid">
+  ${button('home', 'Zurück', 'link')}
+  <div class="stack about">
+    <h2>Über das Spiel</h2>
+    <p><b>Fanprojekt.</b> T-SCR ist ein inoffizielles Fanprojekt in der Beta. Es gehört nicht zum SC Riessersee und ist weder von ihm beauftragt noch geprüft.</p>
+    <p><b>Erfunden.</b> Figuren, Gespräche, Gegner, Ligen, Verträge und Ergebnisse sind frei erfunden. Mit echten Ligen, Kadern oder Gehältern hat das nichts zu tun.</p>
+    <p><b>Kein echtes Geld.</b> Das Geld im Shop ist Spielgeld. Du verdienst es auf dem Eis, kaufen kann man es nicht.</p>
+    <p><b>Deine Daten.</b> Spielstände und Einstellungen liegen nur in diesem Browser. Löschst du seine Daten, sind sie weg: Karrieren kannst du vorher unter Speicherstand exportieren. Das Spiel hat kein Konto und kein Tracking und sendet nichts. Wer die Seite ausliefert (GitHub Pages), verarbeitet dabei wie jeder Webserver technische Zugriffsdaten.</p>
+    <p><b>Fremde Bausteine.</b> Das Spielermodell beruht auf „Mint Ice Hockey Player“ (CC0). Dazu kommen three.js und meshoptimizer (MIT) und die Schrift Barlow (OFL).</p>
+    <a class="link" href="THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">Lizenzen im Wortlaut</a>
+  </div>
+  <p></p>
 </div>`;
 
 const LEVELS: [string, string][] = [['leicht', 'Leicht'], ['normal', 'Normal'], ['schwer', 'Schwer']];
 const levelName = (s: Settings) => LEVELS.find(([id]) => id === s.difficulty)![1];
+
+const FORMATS: [string, string][] = [['3', '3 gegen 3'], ['5', '5 gegen 5']];
+const formatField = (s: Settings, note = '') => `<div class="field"><span class="meta">Modus${note}</span>${choice('format', String(s.format), FORMATS)}
+      <p class="fine">${s.format === 5 ? 'Der erweiterte Modus: volle Reihen, Abseits und Icing. Vereinfachte Spielregeln, keine Ligaordnung.' : 'Schnell und offen, ohne Abseits und Icing.'}</p></div>`;
+
+/** Before a quick match. */
+export const kickoff = (s: Settings) => `
+<div class="screen arena">
+  ${button('home', 'Zurück', 'link')}
+  <div class="stack">
+    <h2>Schnellspiel</h2>
+    ${formatField(s)}
+    <div class="row">
+      <div class="field"><span class="meta">Spiellänge</span>${choice('pace', String(s.pace), [['2', 'Kurz'], ['3', 'Normal'], ['4', 'Lang']])}</div>
+      <div class="field"><span class="meta">Gegner</span>${choice('level', s.difficulty, LEVELS)}</div>
+    </div>
+    ${button('drop', 'Aufs Eis')}
+  </div>
+  <p class="fine">Du steuerst das ganze Team.</p>
+</div>`;
+
+/** Before the first day of a manager career. */
+export const office = (s: Settings) => `
+<div class="screen arena">
+  ${button('home', 'Zurück', 'link')}
+  <div class="stack">
+    <h2>Manager</h2>
+    ${formatField(s, ' · für die ganze Karriere')}
+    <div class="field"><span class="meta">Gegner</span>${choice('level', s.difficulty, LEVELS)}</div>
+    ${button('manage', 'Loslegen')}
+  </div>
+  <p></p>
+</div>`;
 
 export const setup = (s: Settings) => `
 <div class="screen arena">
@@ -45,21 +93,23 @@ export const setup = (s: Settings) => `
       <div class="field"><span class="meta">Spiellänge</span>${choice('pace', String(s.pace), [['2', 'Kurz'], ['3', 'Normal'], ['4', 'Lang']])}</div>
       <div class="field"><span class="meta">Gegner</span>${choice('level', s.difficulty, LEVELS)}</div>
     </div>
+    ${formatField(s, ' · für die ganze Karriere')}
     ${button('create', 'Weiter')}
   </div>
-  <p class="fine">Eine Saison hat sechs Spiele. Bei normaler Länge dauert sie rund eine Stunde.</p>
+  <p class="fine">Die erste Saison hat sechs Spiele und dauert bei normaler Länge rund eine Stunde. Danach geht es weiter, so lange du willst.</p>
 </div>`;
 
-export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice' | 'shootout') => `
+export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice' | 'shootout', upright = false) => `
 <div class="screen solid">
   <p class="meta">Spiel angehalten</p>
   <div class="stack">
     <h2>Pause</h2>
+    ${TURN}
     <div class="menu">
       ${entry('resume', 'Weiter', '')}
       ${entry('controls', 'Steuerung', '')}
       ${entry('quality', 'Grafik', s.highQuality ? 'Hoch' : 'Sparsam')}
-      ${kind === 'shootout' ? '' : entry('camera', 'Kamera', s.camera === 'ice' ? 'Auf dem Eis' : 'Von der Tribüne')}
+      ${kind === 'shootout' ? '' : entry('camera', 'Kamera', s.camera === 'ice' ? 'Auf dem Eis' : upright ? 'Von oben' : 'Von der Tribüne')}
       ${entry('halo', 'Puck-Markierung', s.puckHalo ? 'An' : 'Aus')}
       ${entry('aim', 'Zielhilfe', s.aimAid ? 'An' : 'Aus')}
       ${kind === 'practice' ? '' : entry('next-level', 'Gegner', `${levelName(s)}<br>Gilt ab dem nächsten Spiel`)}
@@ -92,13 +142,14 @@ type Club = { id: string; name: string };
 const periodName = (state: MatchState) => (state.period > state.config.periods ? 'Verlängerung' : `${state.period}. Drittel`);
 const COUNTED: [string, string][] = [['Schüsse', 'shot'], ['Paraden', 'save'], ['Angekommene Pässe', 'passComplete'], ['Checks', 'check'], ['Strafen', 'penalty']];
 
-function comparison(state: MatchState, opponent: Club): string {
+function comparison(state: MatchState, opponent: Club, own: string): string {
   const count = (type: string, team: number) => state.events.filter((e) => e.type === type && e.team === team).length;
-  return `<table><tr><th></th><th>SCR</th><th>${opponent.id}</th></tr>${COUNTED.map(([n, type]) => `<tr><td>${n}</td><td>${count(type, 0)}</td><td>${count(type, 1)}</td></tr>`).join('')}</table>`;
+  const rows: [string, string][] = state.config.rules ? [...COUNTED, ['Abseits', 'offside']] : COUNTED;
+  return `<table><tr><th></th><th>${own}</th><th>${opponent.id}</th></tr>${rows.map(([n, type]) => `<tr><td>${n}</td><td>${count(type, 0)}</td><td>${count(type, 1)}</td></tr>`).join('')}</table>`;
 }
 
 /** Between the periods: the score, what Carsten saw, what is still to do. */
-export function intermission(state: MatchState, opponent: Club, tasks: TaskLine[]): string {
+export function intermission(state: MatchState, opponent: Club, tasks: TaskLine[], own = 'SCR'): string {
   const line = state.config.mode === 'player' ? periodTalk(state.events, PLAYER_ID, state.period) : '';
   const next = state.period >= state.config.periods ? 'Verlängerung' : `${state.period + 1}. Drittel`;
   return `
@@ -106,7 +157,7 @@ export function intermission(state: MatchState, opponent: Club, tasks: TaskLine[
   <p class="meta">Pause · ${periodName(state)}</p>
   <div class="stack">
     <h2 class="score-line">${state.score[0]}<i>:</i>${state.score[1]}</h2>
-    <div class="halves"><div>${line ? `<p class="quote">„${line}“</p>` : ''}${taskList(tasks)}</div>${comparison(state, opponent)}</div>
+    <div class="halves"><div>${line ? `<p class="quote">„${line}“</p>` : ''}${taskList(tasks)}</div>${comparison(state, opponent, own)}</div>
     ${button('resume', next)}
   </div>
   <p></p>
@@ -115,8 +166,8 @@ export function intermission(state: MatchState, opponent: Club, tasks: TaskLine[
 
 const clockText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 
-const stars = (state: MatchState, opponent: Club) => `<ol class="stars" aria-label="Die drei Sterne des Spiels">${starsOf(state)
-  .map((s) => `<li class="${s.id === PLAYER_ID ? 'own' : ''}"><b>${s.name}</b><span>${s.team ? opponent.id : 'SCR'} · ${s.why}</span></li>`).join('')}</ol>`;
+const stars = (state: MatchState, opponent: Club, own: string) => `<ol class="stars" aria-label="Die drei Sterne des Spiels">${starsOf(state)
+  .map((s) => `<li class="${s.id === PLAYER_ID ? 'own' : ''}"><b>${s.name}</b><span>${s.team ? opponent.id : own} · ${s.why}</span></li>`).join('')}</ol>`;
 
 /** Overall before and after, what it was made of and what it paid. */
 function rating(state: MatchState, r: Report): string {
@@ -133,7 +184,7 @@ function rating(state: MatchState, r: Report): string {
   </div>`;
 }
 
-export function final(state: MatchState, opponent: Club, career: boolean, tasks: TaskLine[], earned: Award[], report?: Report): string {
+export function final(state: MatchState, opponent: Club, career: boolean, tasks: TaskLine[], earned: Award[], report?: Report, own = 'SCR', coach = 'Carsten'): string {
   const [us, them] = state.score;
   const result = us > them ? 'Sieg' : us < them ? 'Niederlage' : 'Unentschieden';
   let body: string;
@@ -142,24 +193,24 @@ export function final(state: MatchState, opponent: Club, career: boolean, tasks:
     const g = grades(stats);
     const columns: [string, number][] = [['Angriff', g.offence], ['Abwehr', g.defence], ['Teamspiel', g.teamwork], ['Disziplin', g.discipline]];
     body = `
-    <p class="meta">Carsten nach dem Spiel</p>
+    <p class="meta">${coach} nach dem Spiel</p>
     <ul class="feedback">${coachFeedback(stats).map((l) => `<li>${l}</li>`).join('')}</ul>
     ${taskList(tasks)}
     <div class="grades">${columns.map(([name, v]) => `<div><span class="meta">${name}</span><b>${v.toFixed(1).replace('.', ',')}</b><div class="bar"><i style="width:${v * 10}%"></i></div></div>`).join('')}</div>
     <p class="fine">Tore ${stats.goals} · Vorlagen ${stats.assists} · Plus/Minus ${stats.plusMinus} · Eiszeit ${clockText(stats.iceTime)} in ${stats.shifts} Wechseln · Checks ${stats.checks} · Strafen ${stats.penalties}</p>`;
   } else {
-    body = comparison(state, opponent);
+    body = comparison(state, opponent, own);
   }
   const rated = report ? rating(state, report) : '';
   return `
 <div class="screen solid">
-  <p class="meta">SCR ${us} : ${them} ${opponent.name}${state.period > state.config.periods ? ' · nach Verlängerung' : ''}</p>
+  <p class="meta">${own} ${us} : ${them} ${opponent.name}${state.period > state.config.periods ? ' · nach Verlängerung' : ''}</p>
   <div class="${rated ? 'debrief' : 'stack'}">
     ${rated}
     <div class="stack">
     <h2>${result}</h2>
     ${fresh(earned)}
-    ${stars(state, opponent)}
+    ${stars(state, opponent, own)}
     ${body}
     <div class="row">${career ? button('booked', 'Weiter') : button('restart', 'Nochmal') + button('home', 'Hauptmenü', 'link')}</div>
     </div>

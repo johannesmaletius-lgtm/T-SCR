@@ -6,7 +6,7 @@ import { dist } from './vec';
 /** The team mate who plays Christopher's position in the other line. */
 export const counterpart = (state: MatchState) => {
   const me = skaterById(state, PLAYER_ID);
-  return state.skaters.find((s) => s.team === me.team && s.role === me.role && s.id !== me.id)!;
+  return state.skaters.find((s) => s.team === me.team && s.role === me.role && s.slot === me.slot && s.id !== me.id)!;
 };
 
 export const isBenched = (state: MatchState) => state.config.mode === 'player' && !skaterById(state, PLAYER_ID).onIce;

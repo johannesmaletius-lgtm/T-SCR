@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { commit, matchConfig, newCareer, nextFixture, settle, startMatch, train, type Career, type Stage } from '../src/career/career';
+import { commit, matchConfig, newCareer, nextFixture, startMatch, train, type Career, type Stage } from '../src/career/career';
 import { parseSave, serialize } from '../src/career/save';
 import { contractOf, decide, ending, reactions, review, rivalOf, sceneFor, tasksFor, trustFrom } from '../src/career/story';
 import { checkTask, taskText } from '../src/career/tasks';
+import type { MatchEvent } from '../src/sim/types';
 import { PLAYER_ID } from '../src/sim/state';
-import { simulateMatch } from '../src/sim/simulate';
 import type { Position } from '../src/sim/types';
-import { newMatch } from './helpers';
+import { newMatch, playedMatch } from './helpers';
 
 const SHORT = 20;
 const POSITIONS = ['C', 'W', 'D'] as const;
 const fresh = (position: Position = 'W', mode: 'player' | 'manager' = 'player') => newCareer(mode, 11, { position, number: 19, handedness: 'L' });
-const playNext = (c: Career) => commit(c, nextFixture(c)!.id, simulateMatch(matchConfig(c, SHORT)));
+const playNext = (c: Career) => commit(c, nextFixture(c)!.id, playedMatch(matchConfig(c, SHORT)));
 const choose = (c: Career, id: string) => decide(c, id)!.career;
 const to = (day: number, c = fresh(), pick: 0 | 1 = 0) => {
   while (c.matchday < day) c = playNext(choose(c, sceneFor(c)!.options[pick].id));
@@ -161,7 +161,7 @@ describe('ending', () => {
 
   it('adds the season up from the reports', () => {
     let c = to(6, fresh(), 1);
-    c = settle(choose(c, 'self'), SHORT);
+    c = playNext(choose(c, 'self'));
     const r = review(c);
     expect(r.goals).toBe(c.reports.reduce((n, x) => n + x.stats!.goals, 0));
     expect(r.tasks[1]).toBe(17);
@@ -183,6 +183,33 @@ describe('tasks', () => {
     expect(checkTask('win', m).done).toBe(false);
     m.events.push({ ...pass(200), type: 'penalty' });
     expect(checkTask('clean', m).done).toBe(false);
+  });
+
+  it('count time with the puck, shots during own shifts and power plays', () => {
+    const m = newMatch(); // two-minute periods
+    m.events.length = 0;
+    let id = 0;
+    const add = (type: MatchEvent['type'], team: 0 | 1, over: Partial<MatchEvent> = {}) => m.events.push({ id: id++, time: 1, period: 1, type, team, pos: { x: 0, z: 0 }, ...over });
+    add('carry', 0, { actor: PLAYER_ID, seconds: 7 });
+    add('carry', 0, { actor: 'somebody', seconds: 30 });
+    expect(checkTask('hold', m).done).toBe(false);
+    add('carry', 0, { actor: PLAYER_ID, seconds: 5.5 });
+    expect(checkTask('hold', m).done).toBe(true);
+
+    for (let i = 0; i < 9; i++) add('shot', 1); // while he sits on the bench
+    add('shiftStart', 0, { actor: PLAYER_ID });
+    for (let i = 0; i < 5; i++) add('shot', 1);
+    expect(checkTask('shield', m).done).toBe(false); // open until the end
+    m.phase = 'final';
+    expect(checkTask('shield', m).done).toBe(true);
+    add('shot', 1);
+    expect(checkTask('shield', m).done).toBe(false);
+
+    expect(checkTask('powerplay', m).done).toBe(true); // there never was one
+    add('penalty', 1);
+    expect(checkTask('powerplay', m).done).toBe(false);
+    add('shot', 0);
+    expect(checkTask('powerplay', m).done).toBe(true);
   });
 
   it('ask for less in short periods', () => {

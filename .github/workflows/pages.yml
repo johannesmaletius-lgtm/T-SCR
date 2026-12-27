@@ -25,13 +25,11 @@ jobs:
       - name: Validate deployable output and private email check
         run: |
           test -f dist/index.html
-          node --input-type=module -e "import fs from 'node:fs'; const s=fs.readFileSync('dist/index.html','utf8'); if (/src=\x22\/src\/main\.ts/.test(s)) throw Error('Unbuilt source entry'); if (/[A-Za-z0-9._%+-]@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}/.test(s)) throw Error('Email-like string detected in release; review before publishing');"
-      - name: Include third-party notices
+          node --input-type=module -e "import fs from 'node:fs'; const s=fs.readFileSync('dist/index.html','utf8')+fs.readFileSync('dist/THIRD-PARTY-NOTICES.txt','utf8'); if (/src=\x22\/src\/main\.ts/.test(s)) throw Error('Unbuilt source entry'); if (/[A-Za-z0-9._%+-]@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,}/.test(s)) throw Error('Email-like string detected in release; review before publishing');"
+      - name: Check third-party notices
         run: |
-          printf 'T-SCR: unofficial browser-game prototype. Not affiliated with SC Riessersee. Fictional player and career data.\n\n3D model source: Mint Ice Hockey Player (CC0), adapted and animated. https://mint.gg/free-3d-models/ice-hockey-player\n\n' > dist/THIRD-PARTY-NOTICES.txt
-          for p in node_modules/three/LICENSE node_modules/meshoptimizer/LICENSE.md node_modules/@fontsource/barlow/LICENSE node_modules/@fontsource/barlow-condensed/LICENSE; do
-            printf '\n%s\n' "$p" >> dist/THIRD-PARTY-NOTICES.txt
-            cat "$p" >> dist/THIRD-PARTY-NOTICES.txt
+          for part in 'CC0' 'three.js authors' 'Arseny Kapoulkine' 'Barlow Project Authors' 'SIL OPEN FONT LICENSE'; do
+            grep -q "$part" dist/THIRD-PARTY-NOTICES.txt
           done
       - uses: actions/upload-pages-artifact@v3
         with:

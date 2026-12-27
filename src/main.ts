@@ -8,15 +8,17 @@ import './ui/style.css';
 import { cueFor, impactOf } from './audio/cues';
 import { Sound } from './audio/sound';
 import {
-  STAGE_NAMES, SEASON_DAYS, assign, attendance, christopherOf, commit, matchConfig, newCareer, nextFixture, opponentOf, placement, quickMatch as quickSetup, settle, sign, startMatch, train,
+  STAGE_NAMES, assign, attendance, christopherOf, commit, matchConfig, newCareer, nextFixture, opponentOf, placement, quickMatch as quickSetup, seasonDays, settle, sign, startMatch, train,
   type Career, type Focus,
 } from './career/career';
-import { club } from './career/data';
+import { coachName, seasonOver } from './career/chapters';
+import { club, type ClubId } from './career/data';
 import { DIFFICULTIES, withDifficulty, type Difficulty } from './career/difficulty';
 import { awardsFor, seasonAwards, shootoutAwards, type Award } from './career/awards';
 import { develop, overallOf, pointsLog } from './career/overall';
-import { buy, earn, grant, loadProfile, storeProfile, wear, type Profile } from './career/profile';
+import { buy, earn, grant, loadProfile, payOnce, payStep, rememberCareer, storeProfile, wear, type Profile } from './career/profile';
 import { skinOf } from './career/skins';
+import { careerAwards, goalMoney, nextSeason, offersOf, recordOf, seasonsOf } from './career/seasons';
 import { loadCareer, parseSave, serialize, storeCareer, type Store } from './career/save';
 import { decide, ending, review, rivalOf, sceneFor, surname, tasksFor } from './career/story';
 import { checkTask, type TaskId } from './career/tasks';
@@ -26,6 +28,7 @@ import { readGamepad } from './input/gamepad';
 import { aimAid } from './render/aim';
 import { turnStick } from './render/camera';
 import { ENTRANCE, crowdLevel, type Staged } from './render/director';
+import { kitOf } from './render/playerMesh';
 import { loadModels } from './render/modelLoader';
 import { REPLAY_SPEED, Recorder } from './render/replay';
 import { View, type Occasion } from './render/view';
@@ -40,16 +43,17 @@ import { awards } from './ui/awardScreen';
 import * as hubs from './ui/careerScreens';
 import { Hud, type HudExtra } from './ui/hud';
 import * as screens from './ui/screens';
+import * as seasons from './ui/seasonScreens';
 import { shop } from './ui/shopScreen';
 import * as story from './ui/storyScreens';
 import { loadSettings, saveSettings } from './ui/settings';
 import { createTouchControls } from './ui/touch';
 
 type Screen =
-  | 'title' | 'setup' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'game' | 'break' | 'pause' | 'controls' | 'final'
-  | 'scene' | 'aftermath' | 'dressingRoom' | 'brief' | 'ending' | 'review'
+  | 'title' | 'setup' | 'kickoff' | 'office' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'game' | 'break' | 'pause' | 'controls' | 'final'
+  | 'scene' | 'aftermath' | 'dressingRoom' | 'brief' | 'ending' | 'review' | 'summer' | 'outlook' | 'history'
   | 'shootoutEnd'
-  | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken' | 'shop' | 'awards';
+  | 'about' | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken' | 'shop' | 'awards';
 
 const settings = loadSettings();
 const input = new InputBuffer();
@@ -101,12 +105,14 @@ let asked: TaskId[] = []; // Carsten's tasks for the career match on the ice
 let rival: string | undefined; // plays Christopher's position in the other line
 let outcome: { after: string; changes: string[] } = { after: '', changes: [] };
 let seconds = 0; // on the ending screen
+let deal: ClubId = 'SCR'; // offer picked in summer
+let long = false; // and the length of the next season
 
 /** A camera shot that interrupts the match. The simulation stands still until it is over. */
 let staged: { shot: Staged; t: number; length: number; small: string; big: string; frames?: MatchState[]; then: () => void } | null = null;
 const recorder = new Recorder();
 const BENCH_SPEED = 6;
-const SCORED: Screen[] = ['opening', 'locker', 'drills', 'scene', 'aftermath', 'brief', 'dressingRoom', 'ending', 'review'];
+const SCORED: Screen[] = ['opening', 'locker', 'drills', 'scene', 'aftermath', 'brief', 'dressingRoom', 'ending', 'review', 'summer', 'outlook'];
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 let taskKey = '';
@@ -122,27 +128,40 @@ function tasks(): story.TaskLine[] {
   return taskCache;
 }
 
+/** The team on the ice: his club in the career, SCR everywhere else. */
+const ownId = (): ClubId => (kind === 'career' && career ? career.club : 'SCR');
+const trainer = () => (career?.mode === 'player' ? coachName(career) : 'Carsten');
+
+/** The plain club kit follows the club; everything from the shop stays his own. */
+const outfit = () => (profile.worn === skinOf('').id && ownId() !== 'SCR' ? kitOf(club(ownId()).kit) : skinOf(profile.worn).kit);
+
 function show(next: Screen) {
   screen = next;
   const html: Record<Screen, () => string> = {
     title: () => screens.title(profile.money),
+    about: screens.about,
     setup: () => screens.setup(settings),
+    kickoff: () => screens.kickoff(settings),
+    office: () => screens.office(settings),
     opening: hubs.opening,
     locker: hubs.locker,
-    drills: () => hubs.drills(settings.bindings),
-    drillsDone: hubs.drillsDone,
+    drills: () => hubs.drills(settings.bindings, trainer()),
+    drillsDone: () => hubs.drillsDone(trainer()),
     game: () => '',
-    break: () => screens.intermission(match!, opponent, tasks()),
+    break: () => screens.intermission(match!, opponent, tasks(), ownId()),
     scene: () => story.scene(sceneFor(career!)!),
     aftermath: () => story.aftermath(outcome.after, outcome.changes),
     brief: () => story.brief(career!, settings.pace * 60),
     dressingRoom: () => story.dressingRoom(career!),
     ending: () => story.ending(ending(career!)!, !!match, earned),
-    review: () => story.review(career!, review(career!), profile.best),
+    review: () => story.review(career!, review(career!), profile.best, recordOf(career!).moments),
+    summer: () => seasons.summer(career!, deal, long),
+    outlook: () => seasons.outlook(career!),
+    history: () => seasons.history(seasonsOf(career!), profile.best),
     shootoutEnd: () => screens.shootoutEnd(shootout!, opponent, prize, earned),
-    pause: () => screens.pause(settings, kind),
+    pause: () => screens.pause(settings, kind, view.upright),
     controls: () => screens.controls(settings, waiting),
-    final: () => screens.final(match!, opponent, kind === 'career', tasks(), earned, kind === 'career' ? career!.reports[career!.reports.length - 1] : undefined),
+    final: () => screens.final(match!, opponent, kind === 'career', tasks(), earned, kind === 'career' ? career!.reports[career!.reports.length - 1] : undefined, ownId(), trainer()),
     hub: () => hubs.hub(career!, notice, profile.money),
     pick: () => hubs.pick(career!, slot),
     training: () => hubs.training(career!),
@@ -169,14 +188,19 @@ function save(next: Career) {
 /** Books a match and pays Christopher for it, once. */
 function book(next: Career) {
   if (!career || next === career) return;
-  const { pay, overall } = next.reports[next.reports.length - 1];
+  const report = next.reports[next.reports.length - 1];
+  if (next.mode === 'player' && report.pay !== undefined) {
+    const paid = payOnce(profile, next.seed, payStep(next.season, next.reports.length), report.pay, report.overall![1]);
+    if (paid === profile) next = { ...next, reports: [...next.reports.slice(0, -1), { ...report, pay: 0 }] }; // an older save file played again
+    save(next);
+    return keep(paid);
+  }
   save(next);
-  if (next.mode === 'player' && pay !== undefined) keep(earn(profile, pay, overall![1]));
 }
 
 function keep(next: Profile) {
   profile = next;
-  view.skin = skinOf(profile.worn).kit;
+  view.skin = outfit();
   if (!storeProfile(store, profile)) notice = 'Dieser Browser speichert nicht. Geld und Skins gelten nur, bis du die Seite schließt.';
 }
 
@@ -184,7 +208,9 @@ function keep(next: Profile) {
 function reward(ids: string[]) {
   const result = grant(profile, ids);
   earned = result.fresh;
-  if (earned.length) keep(result.profile);
+  if (!earned.length) return;
+  keep(result.profile);
+  if (kind === 'career' && career?.mode === 'player') save({ ...career, awards: [...career.awards, ...earned.map((a) => a.id)] });
 }
 
 /** One skater on empty ice, dressed in the skin on show. */
@@ -204,7 +230,8 @@ function openShop() {
 function enter(config: MatchConfig | Shootout | null, occasion: Occasion, titles?: [string, string]) {
   shootout = config && 'match' in config ? config : null;
   match = shootout ? shootout.match : config ? createMatch(config as MatchConfig) : practice!.match;
-  view.setMatch(match, occasion);
+  view.skin = outfit();
+  view.setMatch(match, ownId() === 'SCR' ? occasion : { ...occasion, home: club(ownId()) });
   recorder.reset();
   champions = false;
   level = settings.difficulty;
@@ -236,7 +263,7 @@ function endStage() {
 function quickMatch() {
   kind = 'quick';
   live = false;
-  const { config, opponent: foe } = quickSetup(newSeed(), settings.player, settings.pace * 60);
+  const { config, opponent: foe } = quickSetup(newSeed(), settings.player, settings.pace * 60, settings.format);
   opponent = club(foe);
   enter(withDifficulty(config, settings.difficulty), { kit: opponent.kit, fill: 0.7 }, ['Schnellspiel', `SCR – ${opponent.name}`]);
 }
@@ -250,10 +277,10 @@ function careerMatch() {
   rival = career.mode === 'player' && career.lineup.includes(rivalOf(career).id) ? surname(rivalOf(career)) : undefined;
   opponent = club(opponentOf(career));
   const config = withDifficulty(matchConfig(career, settings.pace * 60), settings.difficulty);
-  save(startMatch(career));
+  save(startMatch(career, { periodSeconds: config.periodSeconds, difficulty: settings.difficulty }));
   live = true;
-  const where = fixture.home === 'SCR' ? 'Garmisch' : opponent.name;
-  enter(config, { kit: opponent.kit, fill: attendance(fixture) }, [`${fixture.stage ? STAGE_NAMES[fixture.stage] : `Spieltag ${fixture.matchday}`} · ${where}`, `${club(fixture.home).name} – ${club(fixture.away).name}`]);
+  const where = fixture.home !== career.club ? opponent.name : career.club === 'SCR' ? 'Garmisch' : club(career.club).name;
+  enter(config, { kit: opponent.kit, fill: attendance(fixture, career.club) }, [`${fixture.stage ? STAGE_NAMES[fixture.stage] : `Spieltag ${fixture.matchday}`} · ${where}`, `${club(fixture.home).name} – ${club(fixture.away).name}`]);
 }
 
 /** Christopher against another club, with the skills of the career if there is one. */
@@ -292,18 +319,22 @@ function open(mode: Career['mode']) {
     return show('broken');
   }
   career = found;
-  if (career) return home();
-  if (mode === 'player') return show('setup');
-  save(newCareer('manager', newSeed(), settings.player));
-  show('hub');
+  if (career) {
+    const anchored = rememberCareer(profile, career);
+    if (anchored !== profile) keep(anchored);
+    return home();
+  }
+  show(mode === 'player' ? 'setup' : 'office');
 }
 
 /** The hub, or the ending once Christopher's season is over. */
 function home() {
-  if (career && career.mode === 'player' && career.matchday > SEASON_DAYS && ending(career)) {
+  if (career && career.mode === 'player' && seasonOver(career)) {
     if (screen !== 'final' && screen !== 'dressingRoom') match = null; // the hall stays behind the text only right after the match
     seconds = 0;
-    reward(seasonAwards(0, ending(career)!.id === 'champion'));
+    kind = 'career';
+    keep(payOnce(profile, career.seed, payStep(career.season, 'goals'), goalMoney(career), 0));
+    reward(careerAwards(career));
     return show('ending');
   }
   match = null;
@@ -324,7 +355,7 @@ function hubScreen() {
 /** The one main button of the player career: training, scene, briefing, match, ending. */
 function next() {
   leaveIce();
-  if (!career || career.mode !== 'player' || career.playing || career.matchday > SEASON_DAYS) return home();
+  if (!career || career.mode !== 'player' || career.playing || career.matchday > seasonDays(career)) return home();
   match = null;
   if (career.matchday > 1 && !career.trained && sceneFor(career)) return show('training');
   towardsMatch();
@@ -367,12 +398,18 @@ function pauseGame() {
 const actions: Record<string, (value: string) => void> = {
   career: () => open('player'),
   manager: () => open('manager'),
-  quick: quickMatch,
+  quick: () => show('kickoff'),
+  drop: quickMatch,
+  manage: () => {
+    save(newCareer('manager', newSeed(), settings.player, settings.format));
+    show('hub');
+  },
   shootout: startShootout,
   create: () => {
-    save(newCareer('player', newSeed(), settings.player));
+    save(newCareer('player', newSeed(), settings.player, settings.format));
     show('opening');
   },
+  about: () => show('about'),
   locker: () => show('locker'),
   drills: () => show('drills'),
   practice: startPractice,
@@ -394,11 +431,32 @@ const actions: Record<string, (value: string) => void> = {
     show('ending');
   },
   review: () => show('review'),
+  summer: () => {
+    match = null;
+    deal = offersOf(career!)[0].club;
+    show('summer');
+  },
+  offer: (v) => {
+    deal = v as ClubId;
+    show('summer');
+    screenRoot.querySelector<HTMLElement>(`[data-action="offer"][data-value="${deal}"]`)?.focus({ preventScroll: true });
+  },
+  length: (v) => {
+    long = v === 'long';
+    show('summer');
+  },
+  'sign-offer': () => {
+    const next = nextSeason(career!, deal, long);
+    if (next === career) return home();
+    save(next);
+    show('outlook');
+  },
+  history: () => show('history'),
   start: careerMatch,
   settle: () => actions.simulate(''),
   simulate: () => {
     notice = '';
-    book(settle(career!, settings.pace * 60));
+    book(settle(career!, settings.pace * 60, settings.difficulty));
     match = null;
     if (career!.mode === 'player') show('dressingRoom');
     else home();
@@ -453,7 +511,7 @@ const actions: Record<string, (value: string) => void> = {
     openShop();
   },
   'leave-shop': () => {
-    view.skin = skinOf(profile.worn).kit;
+    view.skin = outfit();
     if (match) view.setMatch(match);
     show(beforeShop);
   },
@@ -492,12 +550,17 @@ const actions: Record<string, (value: string) => void> = {
   pace: (v) => {
     settings.pace = Number(v);
     saveSettings(settings);
-    show('setup');
+    show(screen);
   },
   level: (v) => {
     settings.difficulty = v as Difficulty;
     saveSettings(settings);
-    show('setup');
+    show(screen);
+  },
+  format: (v) => {
+    settings.format = v === '5' ? 5 : 3;
+    saveSettings(settings);
+    show(screen);
   },
   'next-level': () => {
     settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length];
@@ -561,12 +624,14 @@ screenRoot.addEventListener('change', async (e) => {
   const field = e.target as HTMLInputElement;
   const file = field.dataset.input === 'import' ? field.files?.[0] : null;
   if (!file) return;
-  const loaded = file.size < 200_000 ? parseSave(await file.text()) : { career: null, problem: 'Die Datei ist zu groß.' };
+  const loaded = file.size < 1_000_000 ? parseSave(await file.text()) : { career: null, problem: 'Die Datei ist zu groß.' };
   if (!loaded.career) notice = loaded.problem!;
   else if (loaded.career.mode !== careerMode) notice = 'Diese Datei gehört zur anderen Karriere.';
   else {
     notice = 'Spielstand geladen.';
     live = false;
+    const anchored = rememberCareer(career ? rememberCareer(profile, career) : profile, loaded.career);
+    if (anchored !== profile) keep(anchored);
     save(loaded.career);
   }
   show('data');
@@ -621,6 +686,11 @@ const interrupt = () => {
 };
 window.addEventListener('blur', interrupt);
 window.addEventListener('gamepaddisconnected', interrupt);
+// Turning the phone moves the controls away from under the fingers.
+window.matchMedia('(orientation: portrait)').addEventListener('change', () => {
+  input.releaseAll();
+  if (screen === 'pause') show('pause');
+});
 document.addEventListener('visibilitychange', () => document.hidden && interrupt());
 
 /** An embedded page can be refused the gamepad; that must not stop the game. */
@@ -662,7 +732,7 @@ const DRILL_TEXT: Record<Drill, [string, string]> = {
 function hudExtra(): HudExtra {
   if (shootout) {
     const { results, turn, time, pause } = shootout;
-    return { opponent, tasks: [], hint: hintText(settings.bindings, turn === 0 ? 'shooter' : 'keeper'), caption: staged, shootout: { results, turn, time, over: pause > 0 } };
+    return { own: ownId(), opponent, tasks: [], hint: hintText(settings.bindings, turn === 0 ? 'shooter' : 'keeper'), caption: staged, shootout: { results, turn, time, over: pause > 0 } };
   }
   if (!practice) {
     if (kind === 'career' && career?.mode === 'player' && career.playing && match && rated !== match.events.length) {
@@ -670,10 +740,10 @@ function hudExtra(): HudExtra {
       const log = pointsLog(match.events);
       rating = { overall: overallOf(develop(christopherOf(career).skills, log)), log };
     }
-    return { opponent, hint: hintText(settings.bindings, match?.config.mode ?? 'player'), skipKey: keyName(settings.bindings.skip[0] ?? ''), tasks: tasks(), rating, rival: kind === 'career' ? rival : undefined, caption: staged };
+    return { own: ownId(), opponent, hint: hintText(settings.bindings, match?.config.mode ?? 'player'), skipKey: keyName(settings.bindings.skip[0] ?? ''), tasks: tasks(), rating, rival: kind === 'career' ? rival : undefined, caption: staged };
   }
   const next = drillsLeft(practice)[0];
-  return { opponent, hint: hintText(settings.bindings, 'player'), tasks: [], drills: { tasks: DRILLS.map((d) => [DRILL_TEXT[d][0], !!practice!.done[d]]), tip: next ? DRILL_TEXT[next][1] : '' } };
+  return { own: ownId(), opponent, hint: hintText(settings.bindings, 'player'), tasks: [], drills: { tasks: DRILLS.map((d) => [DRILL_TEXT[d][0], !!practice!.done[d]]), tip: next ? DRILL_TEXT[next][1] : '' } };
 }
 
 /** Which way the camera on the ice looks, or null for the view from the stands. */
@@ -682,7 +752,7 @@ const chase = (m: MatchState) => (settings.camera === 'ice' && !shootout && skat
 /** The player's command, with the stick turned to fit the camera. */
 function steer(m: MatchState) {
   const command = input.command();
-  const dir = chase(m);
+  const dir = chase(m) ?? (view.upright ? attackDir(m, 0) : null);
   if (dir) command.move = turnStick(command.move, dir);
   return command;
 }
@@ -761,7 +831,7 @@ function tick(m: MatchState): boolean {
     const overall = kind === 'career' ? career?.reports.at(-1)?.overall?.[1] : undefined;
     reward([...awardsFor(m, level), ...seasonAwards(overall ?? 0, false)]);
     const [us, them] = m.score;
-    stage('final', 5, [`SCR ${us} : ${them} ${opponent.name}`, champions ? 'Meister' : us > them ? 'Sieg' : us < them ? 'Niederlage' : 'Unentschieden'], () => show('final'));
+    stage('final', 5, [`${ownId()} ${us} : ${them} ${opponent.name}`, champions ? 'Meister' : us > them ? 'Sieg' : us < them ? 'Niederlage' : 'Unentschieden'], () => show('final'));
     return false;
   }
   return true;
@@ -823,10 +893,10 @@ function frame(now: number) {
   } else if (match && staged) playStage(dt);
   else if (match) {
     const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;
-    view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, aim: settings.aimAid && screen === 'game' && !fastForward ? aimAid(match, pointed) : null, penalty: shootout?.turn, chase: chase(match), closeUps: !practice && !fastForward && (!shootout || !!shootout.results[shootout.turn].at(-1)), calm: calm.matches });
+    view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, aim: settings.aimAid && screen === 'game' && !fastForward ? aimAid(match, pointed) : null, penalty: shootout?.turn, chase: chase(match), attack: attackDir(match, 0), closeUps: !practice && !fastForward && (!shootout || !!shootout.results[shootout.turn].at(-1)), calm: calm.matches });
   }
   if (match && screen === 'game') {
-    view.setScore('SCR', match.score, opponent.id, clockOf(match));
+    view.setScore(ownId(), match.score, opponent.id, clockOf(match));
     const me = skaterById(match, match.controlledId);
     sound.follow(practice ? 0 : staged?.shot === 'entrance' ? 0.4 : crowdLevel(match), me.onIce && !staged && match.phase === 'play' ? Math.min(1, Math.hypot(me.vel.x, me.vel.z) / 7) : 0);
     hud.update(match, view, settings.skipBench !== benchToggled, hudExtra());

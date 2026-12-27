@@ -41,6 +41,8 @@ export function setupFaceoff(state: MatchState, spot: Vec) {
   state.timer = 1.2 + state.rng.next() * 0.8;
   state.puck = { pos: { ...spot }, vel: { x: 0, z: 0 }, owner: null, lastTouch: null, intended: null, passFrom: null, shooter: null };
   state.chain = [];
+  state.lastX = spot.x;
+  state.sent = state.offside = null;
   state.deadTime = 0;
   state.draw.early = false;
   const wing = spot.z > 0 ? -1 : 1;
@@ -51,7 +53,12 @@ export function setupFaceoff(state: MatchState, spot: Vec) {
     for (const s of activeSkaters(state, team)) {
       if (s !== taker && isExtra(state, s)) stand(s, spot.x - dir * 1.2, spot.z - wing * 4.5, facing);
       else if (s === taker) stand(s, spot.x - dir * 0.85, spot.z, facing);
-      else if (s.role === 'W') stand(s, spot.x - dir * 1.2, spot.z + wing * 4.5, facing);
+      else if (state.config.format === 5) {
+        // Two wings beside the dot, two defenders behind it, everybody on his own side.
+        const side = (s.slot < 3 ? -1 : 1) * dir;
+        if (s.role === 'D') stand(s, spot.x - dir * 5.5, spot.z + side * 3, facing);
+        else stand(s, spot.x - dir * 1.3, spot.z + side * 4.6, facing);
+      } else if (s.role === 'W') stand(s, spot.x - dir * 1.2, spot.z + wing * 4.5, facing);
       else stand(s, spot.x - dir * 5.5, spot.z - wing * 2.5, facing);
     }
     for (const s of state.skaters) {

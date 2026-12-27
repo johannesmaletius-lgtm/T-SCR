@@ -36,12 +36,12 @@ export function shop(p: Profile, shown: string): string {
         ? `<p class="fine">${euro(skin.price)}. Dir fehlen noch ${euro(missing)}.</p>`
         : button('buy', `Kaufen · ${euro(skin.price)}`, 'cta', skin.id);
   return `<div class="screen shop">${DOTS}
-    <div class="shop-top"><div class="row">${button('leave-shop', 'Zurück', 'link')}${button('awards', 'Erfolge', 'link')}</div><p class="wallet"><span class="meta">Dein Geld</span><b>${euro(p.money)}</b></p></div>
+    <div class="shop-top"><div class="row">${button('leave-shop', 'Zurück', 'link')}${button('awards', 'Erfolge', 'link')}</div><p class="wallet"><span class="meta">Spielgeld</span><b>${euro(p.money)}</b></p></div>
     <div class="shop-floor">
       <div class="shop-deal"><h2>${skin.name}</h2>${skin.kit.pattern ? `<p class="fine">${skin.kit.pattern.description}</p>` : ""}${deal}</div>
       <div class="rack-section"><p class="meta">Locker Room · 10 Originaldesigns + Heimtrikot</p>
         <div class="rack original-rack">${SKINS.filter((s) => !s.price).map(s => tile(s.id)).join('')}</div>
-        <p class="fine">Nur kosmetisch. Keine spielerischen Vorteile.</p>
+        <p class="fine">Nur kosmetisch. Keine spielerischen Vorteile. Spielgeld verdienst du auf dem Eis, echtes Geld gibt es hier nicht.</p>
       </div>
       <details class="rack-section legacy-rack"${skin.price ? ' open' : ''}><summary>Weitere Farben · Shop</summary>
         <div class="rack">${SKINS.filter((s) => s.price).map(s => tile(s.id)).join('')}</div>

@@ -12,3 +12,6 @@ export const entry = (action: string, title: string, text: string) =>
 
 export const screen = (cls: string, top: string, stack: string, bottom = '<p></p>') =>
   `<div class="screen ${cls}">${top}<div class="stack">${stack}</div>${bottom}</div>`;
+
+/** Only seen on a touch device held upright (style.css). */
+export const TURN = '<p class="fine turn">Quer gehalten siehst du mehr vom Eis. Hochkant geht auch.</p>';

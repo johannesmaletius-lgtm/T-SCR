@@ -23,7 +23,7 @@ export function callChange(state: MatchState, team: TeamId) {
 
 function swap(state: MatchState, out: Skater) {
   const line = state.teams[out.team].line;
-  const next = state.skaters.find((s) => s.team === out.team && !s.onIce && s.line === line && s.role === out.role);
+  const next = state.skaters.find((s) => s.team === out.team && !s.onIce && s.line === line && s.slot === out.slot && s.role !== 'G');
   out.leaving = -1;
   if (!next) return;
   if (state.puck.owner === out.id) state.puck.owner = null;
@@ -33,7 +33,7 @@ function swap(state: MatchState, out: Skater) {
   emit(state, 'shiftEnd', out.team, { actor: out.id, seconds: state.time - shiftStart(state, out.id) });
   next.onIce = true;
   next.leaving = -1;
-  next.pos = { x: benchSpot(out.team).x + (next.role === 'C' ? 0 : next.role === 'W' ? 1.2 : -1.2), z: -13.6 };
+  next.pos = { x: benchSpot(out.team).x + [0, 1.2, -1.2, 2.4, -2.4][next.slot], z: -13.6 };
   next.vel = { x: 0, z: 2 };
   next.facing = Math.PI / 2;
   next.anim = 'idle';

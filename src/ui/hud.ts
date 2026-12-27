@@ -5,10 +5,14 @@ import type { TaskLine } from './storyScreens';
 import { nearlyOn } from '../sim/flow';
 import { PLAYER_ID, skaterById } from '../sim/state';
 import { ROUNDS } from '../sim/shootout';
+import { standsOffside } from '../sim/rules';
 import { faceoffTaker } from '../sim/stoppage';
 import type { MatchState } from '../sim/types';
 
+const COVERED = { top: 196, bottom: 210 }; // on a phone held upright: plates above, controls below
+
 export interface HudExtra {
+  own: string; // three letters
   opponent: { id: string; name: string };
   tasks: TaskLine[];
   rival?: string; // plays Christopher's position in the other line
@@ -27,7 +31,7 @@ export class Hud {
 
   constructor(private root: HTMLElement) {
     root.innerHTML = `
-      <div class="score"><div><span>SCR</span><b data-h="home"></b> : <b data-h="away"></b><span data-h="opponent"></span></div><p class="meta" data-h="clock"></p><p class="pips" data-h="pips"></p><p class="power" data-h="power"></p></div>
+      <div class="score"><div><span data-h="own"></span><b data-h="home"></b> : <b data-h="away"></b><span data-h="opponent"></span></div><p class="meta" data-h="clock"></p><p class="pips" data-h="pips"></p><p class="power" data-h="power"></p></div>
       <div class="caption" data-h="caption"></div>
       <button class="link pause" data-h="pause">Pause</button>
       <div class="ovr" data-h="ovr" hidden><span class="meta">Overall</span><b data-h="level"></b><div class="bar"><i data-h="progress"></i></div></div>
@@ -108,12 +112,16 @@ export class Hud {
     const box = ours && theirs ? null : ours ?? theirs;
     const open = [0, 1].map((team) => !state.skaters.find((x) => x.team === team && x.role === 'G')!.onIce);
     const risk = duel || extra.drills ? '' : open[0] ? 'Ohne Torwart' : open[1] ? 'Ihr Tor ist leer' : '';
-    this.el.power.hidden = !box && !risk;
+    const back = [...state.events].reverse().find((e) => e.type === 'penaltyEnd');
+    const complete = !box && !!back && state.phase === 'play' && state.time - back.time < 2;
+    this.el.power.hidden = !box && !risk && !complete;
     if (risk) this.html('power', risk);
     else if (box) this.html('power', `${ours ? 'Unterzahl' : 'Überzahl'} 0:${String(Math.ceil(box.left)).padStart(2, '0')}`);
+    else if (complete) this.html('power', back!.team === 0 ? 'Wieder komplett' : 'Überzahl vorbei');
     this.root.classList.toggle('is-player', player);
     this.root.classList.toggle('is-practice', !!extra.drills);
     this.rate(extra.rating);
+    this.html('own', extra.own);
     this.html('opponent', extra.opponent.id);
     const tasks = extra.drills?.tasks ?? extra.tasks.map((t): [string, boolean] => [t.text, !!t.done]);
     this.el.task.hidden = !tasks.length;
@@ -122,6 +130,7 @@ export class Hud {
     let banner = '';
     const note = (big: string, small = '') => `<span class="huge">${big}</span>${small ? `<span class="meta">${small}</span>` : ''}`;
     const myCenter = faceoffTaker(state, 0)?.id === me.id;
+    const call = [...state.events].reverse().find((e) => e.type === 'offside' || e.type === 'icing');
     const foul = [...state.events].reverse().find((e) => e.type === 'penalty');
     if (duel) {
       const result = duel.results[duel.turn].at(-1);
@@ -132,12 +141,17 @@ export class Hud {
     } else if (state.phase === 'goal') {
       const last = [...state.events].reverse().find((e) => e.type === 'goal')!;
       const scorer = last.actor ? skaterById(state, last.actor) : null;
-      banner = note('Tor', `${last.team === 0 ? 'SCR' : extra.opponent.name}${scorer ? ` · ${scorer.number} ${scorer.name}` : ''}`);
+      banner = note('Tor', `${last.team === 0 ? extra.own : extra.opponent.name}${scorer ? ` · ${scorer.number} ${scorer.name}` : ''}`);
     } else if (state.phase === 'intermission') {
       banner = note(state.period >= state.config.periods ? 'Verlängerung' : 'Drittelpause');
     } else if (foul && state.phase === 'faceoff' && state.time - foul.time < 0.1) {
       const s = skaterById(state, foul.actor!);
       banner = note('Strafe', `${s.number} ${s.name} · ${foul.reason === 'behind' ? 'Check von hinten' : 'Check ohne Scheibe'}`);
+    } else if (call && state.phase === 'faceoff' && state.time - call.time < 0.1) {
+      const who = call.team === 0 ? extra.own : extra.opponent.name;
+      banner = call.type === 'offside' ? note('Abseits', `${who} war vor dem Puck im Drittel`) : note('Icing', `${who} schoss aus der eigenen Hälfte bis hinter das Tor`);
+    } else if (me.onIce && standsOffside(state, me)) {
+      banner = '<span class="tip">Abseits. Zurück hinter die blaue Linie</span>';
     } else if (player && nearlyOn(state)) {
       banner = note('Gleich bist du dran');
     } else if (player && !me.onIce) {
@@ -164,7 +178,7 @@ export class Hud {
       this.el.tag.style.top = `${p.y}px`;
       this.html('tag', me.calling > 0 ? 'Hier!' : me.id === PLAYER_ID ? 'Christopher' : `${me.number} ${me.name}`);
     }
-    const away = view.inCloseUp || !me.onIce ? null : edgeMark(view.project(state.puck.pos, 0), window.innerWidth, window.innerHeight);
+    const away = view.inCloseUp || !me.onIce ? null : edgeMark(view.project(state.puck.pos, 0), window.innerWidth, window.innerHeight, view.upright && this.root.classList.contains('has-touch') ? COVERED : undefined);
     this.el['away-puck'].hidden = !away;
     if (away) this.el['away-puck'].style.transform = `translate(${away.x}px, ${away.y}px) rotate(${away.angle}rad)`;
     this.root.hidden = false;

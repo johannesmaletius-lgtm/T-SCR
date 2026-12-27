@@ -113,7 +113,7 @@ function goal(end: 1 | -1) {
 }
 
 /** Freshly resurfaced ice: faint swirls, old scratches and the soft reflection of the lamps. */
-function iceTexture() {
+function iceTexture(name = 'SCR') {
   const c = document.createElement('canvas');
   c.width = 2048;
   c.height = 1024;
@@ -152,7 +152,7 @@ function iceTexture() {
   g.textBaseline = 'middle';
   g.font = '800 150px "Barlow Condensed", sans-serif';
   g.fillStyle = 'rgba(23,77,156,0.2)';
-  g.fillText('SCR', 0, 8);
+  g.fillText(name, 0, 8);
   g.restore();
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -199,6 +199,28 @@ function posts() {
   return mesh;
 }
 
+/** Whose hall it is: the name on the ice and on the boards. */
+export function letter(rink: THREE.Group, id: string, name: string, town: string) {
+  if (rink.userData.hall === id) return;
+  const first = !rink.userData.hall;
+  rink.userData.hall = id;
+  for (const old of (rink.userData.boards ?? []) as THREE.Mesh[]) {
+    rink.remove(old);
+    old.geometry.dispose();
+    const m = old.material as THREE.MeshBasicMaterial;
+    m.map?.dispose();
+    m.dispose();
+  }
+  const boards = [lettering(name, -15.5, 8), lettering(town, 0, 8), lettering(name, 15.5, 8)];
+  rink.userData.boards = boards;
+  rink.add(...boards);
+  if (first) return; // the ice was just drawn
+  const ice = (rink.userData.ice as THREE.Mesh).material as THREE.MeshStandardMaterial;
+  ice.map?.dispose();
+  ice.map = iceTexture(id);
+  ice.needsUpdate = true;
+}
+
 export function createRink(): THREE.Group {
   const rink = new THREE.Group();
 
@@ -211,11 +233,13 @@ export function createRink(): THREE.Group {
   );
   ice.receiveShadow = true;
   rink.add(ice);
+  rink.userData.ice = ice;
   lines(rink);
 
   rink.add(wall(1.05, 0.14, 0, new THREE.MeshStandardMaterial({ color: 0xe3e9f1, roughness: 0.6 }), 0));
   rink.add(wall(0.2, 0.15, -0.015, new THREE.MeshLambertMaterial({ color: 0x8fa3b8 }), 0));
-  rink.add(lettering('SC RIESSERSEE', -15.5, 8), lettering('GARMISCH', 0, 8), lettering('SC RIESSERSEE', 15.5, 8), posts());
+  rink.add(posts());
+  letter(rink, 'SCR', 'SC RIESSERSEE', 'GARMISCH');
   rink.add(wall(0.09, 0.18, -0.02, new THREE.MeshStandardMaterial({ color: 0x174d9c }), 1.05));
 
   // Glass only on the far side and the ends, so nothing sits between camera and puck.

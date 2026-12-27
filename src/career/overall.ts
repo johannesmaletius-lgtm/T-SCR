@@ -87,12 +87,16 @@ export function pointsLog(events: MatchEvent[], id = PLAYER_ID): PointEntry[] {
 
 export const totalPoints = (log: PointEntry[]) => log.reduce((sum, e) => sum + e.points, 0);
 
-/** The same rule during the match (display) and after it (booking). */
-export function develop(skills: Skills, log: PointEntry[]): Skills {
+/**
+ * The same rule during the match (display) and after it (booking). After the first season the steps
+ * get smaller the better he already is, up and down, so that there is something left to learn for years.
+ */
+export function develop(skills: Skills, log: PointEntry[], experienced = false): Skills {
   const next = { ...skills };
   for (const key of SKILLS) {
     const points = totalPoints(log.filter((e) => e.skill === key));
-    next[key] = Math.round(clamp(next[key] + (points * SKILLS.length) / PER_OVERALL, 1, 99) * 100) / 100;
+    const pace = experienced ? clamp((0.5 * (99 - next[key])) / 41, 0.04, 0.6) : 1;
+    next[key] = Math.round(clamp(next[key] + (pace * points * SKILLS.length) / PER_OVERALL, 1, 99) * 100) / 100;
   }
   return next;
 }

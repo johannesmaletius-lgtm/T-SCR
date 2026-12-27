@@ -1,3 +1,4 @@
+import { AWARDS, type Award } from './awards';
 import type { Store } from './save';
 import { SKINS, skinOf } from './skins';
 
@@ -8,11 +9,12 @@ export interface Profile {
   owned: string[];
   worn: string;
   best: number; // highest Overall of any career
+  awards: string[]; // paid out already
 }
 
 const KEY = 't-scr.profile.v1';
 
-export const newProfile = (): Profile => ({ version: 1, money: 0, owned: [SKINS[0].id], worn: SKINS[0].id, best: 0 });
+export const newProfile = (): Profile => ({ version: 1, money: 0, owned: [SKINS[0].id], worn: SKINS[0].id, best: 0, awards: [] });
 
 export function parseProfile(text: string | null): Profile {
   const profile = newProfile();
@@ -23,6 +25,7 @@ export function parseProfile(text: string | null): Profile {
     profile.money = Math.floor(amount(saved.money));
     profile.best = Math.min(99, amount(saved.best));
     if (Array.isArray(saved.owned)) profile.owned = SKINS.filter((s) => !s.price || saved.owned.includes(s.id)).map((s) => s.id);
+    if (Array.isArray(saved.awards)) profile.awards = AWARDS.filter((a) => saved.awards.includes(a.id)).map((a) => a.id);
     if (profile.owned.includes(saved.worn)) profile.worn = saved.worn;
   } catch {
     // unreadable: start with an empty wallet
@@ -50,6 +53,14 @@ export function storeProfile(store: Store, p: Profile): boolean {
 export const earn = (p: Profile, money: number, overall: number): Profile => ({
   ...p, money: p.money + money, best: Math.max(p.best, overall),
 });
+
+/** Pays the awards that are new. Known or unknown ones change nothing. */
+export function grant(p: Profile, ids: string[]): { profile: Profile; fresh: Award[] } {
+  const fresh = AWARDS.filter((a) => ids.includes(a.id) && !p.awards.includes(a.id));
+  if (!fresh.length) return { profile: p, fresh };
+  const awards = AWARDS.filter((a) => p.awards.includes(a.id) || fresh.includes(a)).map((a) => a.id);
+  return { profile: { ...p, awards, money: p.money + fresh.reduce((sum, a) => sum + a.money, 0) }, fresh };
+}
 
 /** Buying puts the skin on at once. Too expensive or already owned: nothing changes. */
 export function buy(p: Profile, id: string): Profile {

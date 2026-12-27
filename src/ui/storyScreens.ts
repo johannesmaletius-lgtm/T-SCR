@@ -1,3 +1,5 @@
+import type { Award } from '../career/awards';
+import { fresh } from './awardScreen';
 import { STAGE_NAMES, christopherOf, nextFixture, opponentOf, type Career } from '../career/career';
 import { club } from '../career/data';
 import { overallOf, verdict } from '../career/overall';
@@ -52,11 +54,12 @@ export function dressingRoom(c: Career): string {
     ${button('next', 'Weiter')}`, button('hub', 'Übersicht', 'link'));
 }
 
-export const ending = (e: Ending, hall: boolean) =>
+export const ending = (e: Ending, hall: boolean, earned: Award[]) =>
   screen(hall ? 'scene' : 'arena scene', `<p class="meta">Saisonende · ${e.place}</p>`, `<h1 class="end">${e.title}</h1>
     <p class="meta">${e.contract}</p>
     ${speech(e.lines)}
     <p class="told">${e.coda}</p>
+    ${fresh(earned)}
     ${button('review', 'Saisonrückblick')}`);
 
 export function review(c: Career, r: Review, best: number): string {

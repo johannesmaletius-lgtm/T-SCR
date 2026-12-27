@@ -85,6 +85,7 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
       // The match counts for the Overall and pays; the money is stored.
       const report = await fast.textContent('#screen');
       expect(report.includes('Overall') && report.includes('Verdient'), 'Overall and pay after the match');
+      expect((await fast.$$('.stars li')).length === 3, 'three stars');
       expect((await fast.evaluate(() => JSON.parse(localStorage.getItem('t-scr.profile.v1')).money)) > 0, 'match pays');
       await fast.click('[data-action="booked"]');
       expect((await fast.textContent('#screen')).includes('Gratwohl'), 'duel with the rival');
@@ -138,7 +139,12 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     await page.reload();
     await click('shop');
     expect((await text()).includes('Trägst du gerade') && (await text()).includes('1.000 €'), 'skin kept after reload');
+    await click('awards');
+    expect((await text()).includes('Dreierpack'), 'list of awards');
+    await shot('k2-awards');
+    await click('shop');
     await click('leave-shop');
+    expect((await text()).includes('Mein Weg'), 'back from the awards to the title');
   }
 
   let rebound = '';

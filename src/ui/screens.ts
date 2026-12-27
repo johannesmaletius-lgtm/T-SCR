@@ -6,6 +6,8 @@ import type { Shootout } from '../sim/shootout';
 import type { MatchState } from '../sim/types';
 import { breakdown, pointsLog, verdict } from '../career/overall';
 import type { Report } from '../career/career';
+import { starsOf, type Award } from '../career/awards';
+import { fresh } from './awardScreen';
 import { button, choice, entry } from './html';
 import { euro } from './shopScreen';
 import type { Settings } from './settings';
@@ -112,6 +114,9 @@ export function intermission(state: MatchState, opponent: Club, tasks: TaskLine[
 
 const clockText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 
+const stars = (state: MatchState, opponent: Club) => `<ol class="stars" aria-label="Die drei Sterne des Spiels">${starsOf(state)
+  .map((s) => `<li class="${s.id === PLAYER_ID ? 'own' : ''}"><b>${s.name}</b><span>${s.team ? opponent.id : 'SCR'} · ${s.why}</span></li>`).join('')}</ol>`;
+
 /** Overall before and after, what it was made of and what it paid. */
 function rating(state: MatchState, r: Report): string {
   if (!r.overall) return '';
@@ -127,7 +132,7 @@ function rating(state: MatchState, r: Report): string {
   </div>`;
 }
 
-export function final(state: MatchState, opponent: Club, career: boolean, tasks: TaskLine[], report?: Report): string {
+export function final(state: MatchState, opponent: Club, career: boolean, tasks: TaskLine[], earned: Award[], report?: Report): string {
   const [us, them] = state.score;
   const result = us > them ? 'Sieg' : us < them ? 'Niederlage' : 'Unentschieden';
   let body: string;
@@ -152,6 +157,8 @@ export function final(state: MatchState, opponent: Club, career: boolean, tasks:
     ${rated}
     <div class="stack">
     <h2>${result}</h2>
+    ${fresh(earned)}
+    ${stars(state, opponent)}
     ${body}
     <div class="row">${career ? button('booked', 'Weiter') : button('restart', 'Nochmal') + button('home', 'Hauptmenü', 'link')}</div>
     </div>
@@ -160,7 +167,7 @@ export function final(state: MatchState, opponent: Club, career: boolean, tasks:
 </div>`;
 }
 
-export function shootoutEnd(s: Shootout, opponent: Club, pay: number): string {
+export function shootoutEnd(s: Shootout, opponent: Club, pay: number, earned: Award[]): string {
   const [us, them] = s.match.score;
   const row = (name: string, r: boolean[]) => `<div><span class="meta">${name}</span><p class="pips large">${r.map((x) => `<i class="${x ? 'in' : 'out'}"></i>`).join('')}</p></div>`;
   return `
@@ -170,6 +177,7 @@ export function shootoutEnd(s: Shootout, opponent: Club, pay: number): string {
     <p class="meta">${s.winner === 0 ? 'Gewonnen' : 'Verloren'}</p>
     <h2 class="score-line">${us}<i>:</i>${them}</h2>
     <div class="row">${row('Du schießt', s.results[0])}${row('Du hältst', s.results[1])}</div>
+    ${fresh(earned)}
     <p class="meta">Verdient ${euro(pay)}</p>
     <div class="row">${button('shootout', 'Nochmal')}${button('shop', 'Shop', 'ghost')}${button('home', 'Hauptmenü', 'link')}</div>
   </div>

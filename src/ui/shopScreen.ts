@@ -35,7 +35,7 @@ export function shop(p: Profile, shown: string): string {
         ? `<p class="fine">${euro(skin.price)}. Dir fehlen noch ${euro(missing)}.</p>`
         : button('buy', `Kaufen · ${euro(skin.price)}`, 'cta', skin.id);
   return `<div class="screen shop">${DOTS}
-    <div class="shop-top">${button('leave-shop', 'Zurück', 'link')}<p class="wallet"><span class="meta">Dein Geld</span><b>${euro(p.money)}</b></p></div>
+    <div class="shop-top"><div class="row">${button('leave-shop', 'Zurück', 'link')}${button('awards', 'Erfolge', 'link')}</div><p class="wallet"><span class="meta">Dein Geld</span><b>${euro(p.money)}</b></p></div>
     <div class="shop-floor">
       <div class="shop-deal"><h2>${skin.name}</h2>${deal}</div>
       <div class="rack">${SKINS.map((s) => tile(s.id)).join('')}</div>

@@ -306,3 +306,20 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 .pips.large i { width: 18px; height: 18px; }
 .is-shootout .energy, .is-shootout [data-t='pass'], .is-shootout [data-t='change'], .is-shootout [data-t='switch'] { display: none; }
 .is-shootout .banner.aside { left: 0; right: 0; bottom: 9vh; text-align: center; }
+
+/* the three stars, new awards, the list of all awards */
+.stars { list-style: none; counter-reset: star; display: flex; flex-wrap: wrap; gap: 12px 36px; }
+.stars li { counter-increment: star; position: relative; padding-left: 30px; }
+.stars li::before { content: counter(star); position: absolute; left: 0; top: 1px; font: 800 34px/1 var(--head); color: var(--steel); }
+.stars li:first-child::before { color: var(--glow); }
+.stars b { display: block; font: 700 19px/1.1 var(--head); }
+.stars span { font-size: 11px; color: var(--steel); }
+.fresh { list-style: none; width: min(440px, 100%); }
+.fresh li { display: flex; align-items: baseline; gap: 14px; padding: 8px 0 8px 14px; border-left: 2px solid var(--glow); }
+.fresh b { font: 800 24px/1 var(--head); text-transform: uppercase; }
+.fresh i, .awards i { font: 700 18px/1 var(--head); margin-left: auto; white-space: nowrap; }
+.awards { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 0 56px; width: min(960px, 100%); border-top: 1px solid var(--rule); }
+.awards li { display: flex; align-items: center; gap: 18px; padding: 11px 0; border-bottom: 1px solid var(--rule); }
+.awards b { display: block; font: 700 20px/1.1 var(--head); text-transform: uppercase; }
+.awards span { font-size: 12px; color: var(--steel); }
+.awards .done i { color: var(--glow); }

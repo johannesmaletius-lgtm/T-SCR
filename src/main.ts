@@ -13,8 +13,9 @@ import {
 } from './career/career';
 import { club } from './career/data';
 import { DIFFICULTIES, withDifficulty, type Difficulty } from './career/difficulty';
+import { awardsFor, seasonAwards, shootoutAwards, type Award } from './career/awards';
 import { develop, overallOf, pointsLog } from './career/overall';
-import { buy, earn, loadProfile, storeProfile, wear, type Profile } from './career/profile';
+import { buy, earn, grant, loadProfile, storeProfile, wear, type Profile } from './career/profile';
 import { skinOf } from './career/skins';
 import { loadCareer, parseSave, serialize, storeCareer, type Store } from './career/save';
 import { decide, ending, review, rivalOf, sceneFor, surname, tasksFor } from './career/story';
@@ -34,6 +35,7 @@ import { isBenched, windForward } from './sim/flow';
 import { DT, PLAYER_ID, skaterById } from './sim/state';
 import { idleCommand, type MatchState, type Position, type Handedness, type Tactic } from './sim/types';
 import type { Vec } from './sim/vec';
+import { awards } from './ui/awardScreen';
 import * as hubs from './ui/careerScreens';
 import { Hud, type HudExtra } from './ui/hud';
 import * as screens from './ui/screens';
@@ -46,7 +48,7 @@ type Screen =
   | 'title' | 'setup' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'game' | 'break' | 'pause' | 'controls' | 'final'
   | 'scene' | 'aftermath' | 'dressingRoom' | 'brief' | 'ending' | 'review'
   | 'shootoutEnd'
-  | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken' | 'shop';
+  | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken' | 'shop' | 'awards';
 
 const settings = loadSettings();
 const input = new InputBuffer();
@@ -79,9 +81,11 @@ let match: MatchState | null = null;
 let kind: 'quick' | 'career' | 'practice' | 'shootout' = 'quick';
 let shootout: Shootout | null = null;
 let prize = 0; // of the last shootout
+let earned: Award[] = []; // new with the match or the season that just ended
 let practice: Practice | null = null;
 let career: Career | null = null;
 let careerMode: Career['mode'] = 'player';
+let level: Difficulty = settings.difficulty; // of the running match
 let live = false; // the career match in memory can still be resumed
 let opponent = club('NOR');
 let notice = '';
@@ -131,12 +135,12 @@ function show(next: Screen) {
     aftermath: () => story.aftermath(outcome.after, outcome.changes),
     brief: () => story.brief(career!, settings.pace * 60),
     dressingRoom: () => story.dressingRoom(career!),
-    ending: () => story.ending(ending(career!)!, !!match),
+    ending: () => story.ending(ending(career!)!, !!match, earned),
     review: () => story.review(career!, review(career!), profile.best),
-    shootoutEnd: () => screens.shootoutEnd(shootout!, opponent, prize),
+    shootoutEnd: () => screens.shootoutEnd(shootout!, opponent, prize, earned),
     pause: () => screens.pause(settings, kind),
     controls: () => screens.controls(settings, waiting),
-    final: () => screens.final(match!, opponent, kind === 'career', tasks(), kind === 'career' ? career!.reports[career!.reports.length - 1] : undefined),
+    final: () => screens.final(match!, opponent, kind === 'career', tasks(), earned, kind === 'career' ? career!.reports[career!.reports.length - 1] : undefined),
     hub: () => hubs.hub(career!, notice, profile.money),
     pick: () => hubs.pick(career!, slot),
     training: () => hubs.training(career!),
@@ -146,6 +150,7 @@ function show(next: Screen) {
     confirm: () => hubs.confirm(careerMode),
     broken: () => hubs.broken(problem),
     shop: () => shop(profile, looking),
+    awards: () => awards(profile),
   };
   screenRoot.innerHTML = html[next]();
   screenRoot.scrollTop = 0;
@@ -173,6 +178,13 @@ function keep(next: Profile) {
   if (!storeProfile(store, profile)) notice = 'Dieser Browser speichert nicht. Geld und Skins gelten nur, bis du die Seite schließt.';
 }
 
+/** Pays what is new; the screen that follows shows it. */
+function reward(ids: string[]) {
+  const result = grant(profile, ids);
+  earned = result.fresh;
+  if (earned.length) keep(result.profile);
+}
+
 /** One skater on empty ice, dressed in the skin on show. */
 function openShop() {
   if (!showcase) {
@@ -192,6 +204,7 @@ function enter(config: MatchConfig | Shootout | null, occasion: Occasion, titles
   match = shootout ? shootout.match : config ? createMatch(config as MatchConfig) : practice!.match;
   view.setMatch(match, occasion);
   recorder.reset();
+  level = settings.difficulty;
   rested = 0;
   hud.reset();
   rated = -1;
@@ -287,6 +300,7 @@ function home() {
   if (career && career.mode === 'player' && career.matchday > SEASON_DAYS && ending(career)) {
     if (screen !== 'final' && screen !== 'dressingRoom') match = null; // the hall stays behind the text only right after the match
     seconds = 0;
+    reward(seasonAwards(0, ending(career)!.id === 'champion'));
     return show('ending');
   }
   match = null;
@@ -415,8 +429,9 @@ const actions: Record<string, (value: string) => void> = {
     show('market');
   },
   table: () => show('table'),
+  awards: () => show('awards'),
   shop: () => {
-    beforeShop = screen;
+    if (screen !== 'awards') beforeShop = screen;
     looking = profile.worn;
     showcase = null; // number and shooting side can have changed
     openShop();
@@ -669,6 +684,7 @@ function tick(m: MatchState): boolean {
     if (shootout.winner === null || shootout.pause > 0) return true;
     prize = Math.round((m.score[0] * 2 + (shootout.winner === 0 ? 10 : 0)) * (m.config.pay ?? 1)) * 10;
     keep(earn(profile, prize, 0));
+    reward(shootoutAwards(shootout));
     show('shootoutEnd');
     return false;
   }
@@ -722,6 +738,8 @@ function tick(m: MatchState): boolean {
   if (m.phase === 'final') {
     if (kind === 'career' && career?.playing) book(commit(career, career.playing, m));
     live = false;
+    const overall = kind === 'career' ? career?.reports.at(-1)?.overall?.[1] : undefined;
+    reward([...awardsFor(m, level), ...seasonAwards(overall ?? 0, false)]);
     const [us, them] = m.score;
     stage('final', 5, [`SCR ${us} : ${them} ${opponent.name}`, us > them ? 'Sieg' : us < them ? 'Niederlage' : 'Unentschieden'], () => show('final'));
     return false;

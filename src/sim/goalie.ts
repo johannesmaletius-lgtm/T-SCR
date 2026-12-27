@@ -3,7 +3,7 @@ import { moveSkater } from './movement';
 import { GOAL, PUCK_RADIUS } from './rink';
 import { DT, activeSkaters, attackDir, emit, skaterById } from './state';
 import { whistle } from './stoppage';
-import { idleCommand, type MatchState, type Skater, type TeamId } from './types';
+import { idleCommand, type Command, type MatchState, type Skater, type TeamId } from './types';
 import { angleOf, clamp, dist, distToSegment, length, normalize, sub } from './vec';
 
 // Balance knobs.
@@ -12,15 +12,17 @@ const REACH = 0.42;
 const REACH_DOWN = 0.56; // butterfly
 const MISREAD = 0.7; // meters of error when guessing where a shot goes
 const DEPTH = 1.05; // how far the goalie comes out to cut the angle
+const RUSH_DEPTH = 2; // and against somebody who comes in alone: less net to see, more room for a deke
 
 /** Returns true when a goalie stopped play. */
-export function updateGoalies(state: MatchState): boolean {
+export function updateGoalies(state: MatchState, command: Command): boolean {
   for (const g of state.skaters) {
     if (!g.onIce || g.role !== 'G') continue;
     if (state.puck.owner === g.id) {
       if (holdPuck(state, g)) return true;
     } else {
-      position(state, g);
+      if (g.id === state.keeper) steer(state, g, command);
+      else position(state, g);
       save(state, g);
     }
   }
@@ -34,6 +36,15 @@ function shotAgainst(state: MatchState, g: Skater): boolean {
   return !!shooter && skaterById(state, shooter).team !== g.team;
 }
 
+/** Somebody comes in with nobody between him and the net. */
+function alone(state: MatchState, g: Skater): boolean {
+  const { owner, pos } = state.puck;
+  if (!owner || skaterById(state, owner).team === g.team) return false;
+  const goal = { x: -attackDir(state, g.team) * GOAL.line, z: 0 };
+  const d = dist(pos, goal);
+  return d < 15 && activeSkaters(state, g.team).every((m) => dist(m.pos, goal) > d);
+}
+
 function position(state: MatchState, g: Skater) {
   const end = -attackDir(state, g.team); // own goal side
   const goalX = end * GOAL.line;
@@ -43,19 +54,23 @@ function position(state: MatchState, g: Skater) {
   seen.x += (puck.pos.x - seen.x) * k;
   seen.z += (puck.pos.z - seen.z) * k;
 
+  // Shootout: a goalie who faces one man only comes out, is set and reads the shot better.
+  if (puck.owner) g.ai.slap = state.keeper !== undefined && alone(state, g);
+  const rush = g.ai.slap;
+  const depth = rush ? RUSH_DEPTH : DEPTH;
   const target = { x: goalX - end * 0.5, z: (Math.sign(seen.z) || 1) * 0.75 };
   if ((seen.x - goalX) * end < -0.3) {
     const n = normalize(sub(seen, { x: goalX, z: 0 }));
-    target.x = goalX - end * clamp(Math.abs(n.x) * DEPTH, 0.45, DEPTH);
-    target.z = clamp(n.z * DEPTH, -0.95, 0.95);
+    target.x = goalX - end * clamp(Math.abs(n.x) * depth, 0.45, depth);
+    target.z = clamp(n.z * depth, -0.95, 0.95);
   }
 
   if (shotAgainst(state, g) && puck.vel.x * end > 5) {
     if (g.ai.held === 0) {
       // Every shot is read a little differently: how fast, and how well.
-      g.ai.wait = REACTION * (0.6 + state.rng.next() * 0.9) * (1 - (g.skills.defence - 60) / 150) * (puck.oneTimer ? 1.35 : 1);
-      g.ai.guess = (state.rng.next() - 0.5) * MISREAD;
-      g.ai.seal = 0.62 + state.rng.next() * 0.5; // gaps under arms and pads
+      g.ai.wait = REACTION * (0.6 + state.rng.next() * 0.9) * (1 - (g.skills.defence - 60) / 150) * (puck.oneTimer ? 1.35 : rush ? 0.5 : 1);
+      g.ai.guess = (state.rng.next() - 0.5) * MISREAD * (rush ? 0.75 : 1);
+      g.ai.seal = (rush ? 0.74 : 0.62) + state.rng.next() * 0.5; // gaps under arms and pads
     }
     g.ai.held += DT;
     if (g.ai.held > g.ai.wait) {
@@ -76,6 +91,26 @@ function position(state: MatchState, g: Skater) {
   const move = { x: (target.x - g.pos.x) * 2.5, z: (target.z - g.pos.z) * 2.5 };
   moveSkater(state, g, { ...idleCommand(), move });
   g.facing = angleOf(sub(puck.pos, g.pos));
+}
+
+/** The player in the net: he stays in his crease, any button sends him down. */
+function steer(state: MatchState, g: Skater, command: Command) {
+  const end = -attackDir(state, g.team);
+  const down = g.anim === 'butterfly' && g.animTime < 0.6;
+  if (!down && (command.shoot || command.pass || command.check)) {
+    g.anim = 'butterfly';
+    g.animTime = 0;
+  }
+  const pace = down ? 0.5 : 1; // on his knees he only slides
+  moveSkater(state, g, { ...idleCommand(), move: { x: command.move.x * pace, z: command.move.z * pace } });
+  const line = end * GOAL.line;
+  g.pos.x = end > 0 ? clamp(g.pos.x, line - 2.4, line - 0.35) : clamp(g.pos.x, line + 0.35, line + 2.4);
+  g.pos.z = clamp(g.pos.z, -1.5, 1.5);
+  g.facing = angleOf(sub(state.puck.pos, g.pos));
+  // Gaps under arms and pads, as for every goalie; the save itself is up to the player.
+  const shot = shotAgainst(state, g);
+  if (shot && g.ai.held === 0) g.ai.seal = 0.6 + state.rng.next() * 0.5;
+  g.ai.held = shot ? 1 : 0;
 }
 
 function save(state: MatchState, g: Skater) {

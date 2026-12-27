@@ -3,6 +3,7 @@ import type { View } from '../render/view';
 import type { TaskLine } from './storyScreens';
 import { nearlyOn } from '../sim/flow';
 import { PLAYER_ID, skaterById } from '../sim/state';
+import { ROUNDS } from '../sim/shootout';
 import { faceoffTaker } from '../sim/stoppage';
 import type { MatchState } from '../sim/types';
 
@@ -14,6 +15,7 @@ export interface HudExtra {
   caption?: { small: string; big: string } | null; // while a staged shot is on screen
   skipKey?: string;
   hint: string; // the keys that matter right now
+  shootout?: { results: [boolean[], boolean[]]; turn: 0 | 1; time: number; over: boolean };
   drills?: { tasks: [string, boolean][]; tip: string }; // set during practice
 }
 
@@ -24,7 +26,7 @@ export class Hud {
 
   constructor(private root: HTMLElement) {
     root.innerHTML = `
-      <div class="score"><div><span>SCR</span><b data-h="home"></b> : <b data-h="away"></b><span data-h="opponent"></span></div><p class="meta" data-h="clock"></p><p class="power" data-h="power"></p></div>
+      <div class="score"><div><span>SCR</span><b data-h="home"></b> : <b data-h="away"></b><span data-h="opponent"></span></div><p class="meta" data-h="clock"></p><p class="pips" data-h="pips"></p><p class="power" data-h="power"></p></div>
       <div class="caption" data-h="caption"></div>
       <button class="link pause" data-h="pause">Pause</button>
       <div class="ovr" data-h="ovr" hidden><span class="meta">Overall</span><b data-h="level"></b><div class="bar"><i data-h="progress"></i></div></div>
@@ -86,6 +88,16 @@ export class Hud {
     const left = Math.ceil(state.clock);
     const period = state.period > state.config.periods ? 'Verlängerung' : `${state.period}. Drittel`;
     this.html('clock', `${period} · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+    const duel = extra.shootout;
+    this.root.classList.toggle('is-shootout', !!duel);
+    this.el.pips.hidden = !duel;
+    if (duel) {
+      const n = Math.max(ROUNDS, duel.results[0].length, duel.results[1].length);
+      const row = (r: boolean[]) => Array.from({ length: n }, (_, i) => `<i class="${r[i] === undefined ? '' : r[i] ? 'in' : 'out'}"></i>`).slice(-ROUNDS).join('');
+      this.html('pips', `<span>${row(duel.results[0])}</span><span>${row(duel.results[1])}</span>`);
+      const round = duel.results[duel.turn].length + 1;
+      this.html('clock', round > ROUNDS ? 'Entscheidung' : `Schütze ${Math.min(round, ROUNDS)} von ${ROUNDS}`);
+    }
     this.el.energy.style.width = `${Math.round(me.energy * 100)}%`;
 
     this.root.classList.toggle('is-staged', !!extra.caption);
@@ -106,7 +118,11 @@ export class Hud {
     const note = (big: string, small = '') => `<span class="huge">${big}</span>${small ? `<span class="meta">${small}</span>` : ''}`;
     const myCenter = faceoffTaker(state, 0)?.id === me.id;
     const foul = [...state.events].reverse().find((e) => e.type === 'penalty');
-    if (extra.drills && state.phase !== 'goal') {
+    if (duel) {
+      const result = duel.results[duel.turn].at(-1);
+      if (duel.over) banner = result ? note('Tor') : note(duel.turn === 0 ? 'Kein Tor' : 'Gehalten');
+      else if (duel.time < 1.8) banner = duel.turn === 0 ? note('Du schießt', 'Antäuschen, dann in die freie Ecke') : note('Du hältst', 'Mitgehen. Schuss-Taste: runter aufs Eis');
+    } else if (extra.drills && state.phase !== 'goal') {
       banner = `<span class="tip">${extra.drills.tip}</span>`;
     } else if (state.phase === 'goal') {
       const last = [...state.events].reverse().find((e) => e.type === 'goal')!;

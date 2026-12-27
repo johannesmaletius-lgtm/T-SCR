@@ -29,6 +29,7 @@ import { REPLAY_SPEED, Recorder } from './render/replay';
 import { View, type Occasion } from './render/view';
 import { createMatch, step, type MatchConfig } from './sim/match';
 import { DRILLS, GATES, createPractice, drillsLeft, stepPractice, type Drill, type Practice } from './sim/practice';
+import { createShootout, stepShootout, type Shootout } from './sim/shootout';
 import { isBenched, windForward } from './sim/flow';
 import { DT, PLAYER_ID, skaterById } from './sim/state';
 import { idleCommand, type MatchState, type Position, type Handedness, type Tactic } from './sim/types';
@@ -44,6 +45,7 @@ import { createTouchControls } from './ui/touch';
 type Screen =
   | 'title' | 'setup' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'game' | 'break' | 'pause' | 'controls' | 'final'
   | 'scene' | 'aftermath' | 'dressingRoom' | 'brief' | 'ending' | 'review'
+  | 'shootoutEnd'
   | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken' | 'shop';
 
 const settings = loadSettings();
@@ -74,7 +76,9 @@ let rated = -1; // match events already in the rating
 let screen: Screen = 'title';
 let returnTo: Screen = 'title';
 let match: MatchState | null = null;
-let kind: 'quick' | 'career' | 'practice' = 'quick';
+let kind: 'quick' | 'career' | 'practice' | 'shootout' = 'quick';
+let shootout: Shootout | null = null;
+let prize = 0; // of the last shootout
 let practice: Practice | null = null;
 let career: Career | null = null;
 let careerMode: Career['mode'] = 'player';
@@ -129,6 +133,7 @@ function show(next: Screen) {
     dressingRoom: () => story.dressingRoom(career!),
     ending: () => story.ending(ending(career!)!, !!match),
     review: () => story.review(career!, review(career!), profile.best),
+    shootoutEnd: () => screens.shootoutEnd(shootout!, opponent, prize),
     pause: () => screens.pause(settings, kind),
     controls: () => screens.controls(settings, waiting),
     final: () => screens.final(match!, opponent, kind === 'career', tasks(), kind === 'career' ? career!.reports[career!.reports.length - 1] : undefined),
@@ -182,8 +187,9 @@ function openShop() {
   show('shop');
 }
 
-function enter(config: MatchConfig | null, occasion: Occasion, titles?: [string, string]) {
-  match = config ? createMatch(config) : practice!.match;
+function enter(config: MatchConfig | Shootout | null, occasion: Occasion, titles?: [string, string]) {
+  shootout = config && 'match' in config ? config : null;
+  match = shootout ? shootout.match : config ? createMatch(config as MatchConfig) : practice!.match;
   view.setMatch(match, occasion);
   recorder.reset();
   rested = 0;
@@ -234,9 +240,24 @@ function careerMatch() {
   enter(config, { kit: opponent.kit, fill: attendance(fixture) }, [`${fixture.stage ? STAGE_NAMES[fixture.stage] : `Spieltag ${fixture.matchday}`} · ${where}`, `${club(fixture.home).name} – ${club(fixture.away).name}`]);
 }
 
+/** Christopher against another club, with the skills of the career if there is one. */
+function startShootout() {
+  kind = 'shootout';
+  live = false;
+  const mine = loadCareer(store, 'player').career;
+  const player = mine?.choice ?? settings.player;
+  const { config, opponent: foe } = quickSetup(newSeed(), player, 60);
+  opponent = club(foe);
+  const { seed, squads, reaction, pay } = withDifficulty(config, settings.difficulty);
+  if (mine) for (const m of squads![0].lines.flat()) if (m.id === PLAYER_ID) m.skills = { ...christopherOf(mine).skills };
+  const next = createShootout({ seed, squads, reaction, pay, player });
+  enter(next, { kit: opponent.kit, fill: 0.9 }, ['Penaltyschießen', `SCR – ${opponent.name}`]);
+}
+
 function startPractice() {
   kind = 'practice';
   live = false;
+  shootout = null;
   practice = createPractice(career?.choice ?? settings.player);
   enter(null, { kit: club('TAL').kit, fill: 0.02 });
 }
@@ -330,6 +351,7 @@ const actions: Record<string, (value: string) => void> = {
   career: () => open('player'),
   manager: () => open('manager'),
   quick: quickMatch,
+  shootout: startShootout,
   create: () => {
     save(newCareer('player', newSeed(), settings.player));
     show('opening');
@@ -615,6 +637,10 @@ const DRILL_TEXT: Record<Drill, [string, string]> = {
 };
 
 function hudExtra(): HudExtra {
+  if (shootout) {
+    const { results, turn, time, pause } = shootout;
+    return { opponent, tasks: [], hint: hintText(settings.bindings, turn === 0 ? 'shooter' : 'keeper'), caption: staged, shootout: { results, turn, time, over: pause > 0 } };
+  }
   if (!practice) {
     if (kind === 'career' && career?.mode === 'player' && career.playing && match && rated !== match.events.length) {
       rated = match.events.length;
@@ -629,6 +655,23 @@ function hudExtra(): HudExtra {
 
 /** One tick of the running match and what follows from it. Returns false when something else takes over the screen. */
 function tick(m: MatchState): boolean {
+  if (shootout) {
+    const command = input.command();
+    // The camera looks along the rink here: up on the stick is towards the other goal.
+    pointed = command.move = { x: -command.move.z, z: command.move.x };
+    const { turn } = shootout;
+    view.snapshot(m);
+    stepShootout(shootout, command);
+    if (shootout.turn !== turn) {
+      view.snapshot(m);
+      sound.play('whistle');
+    }
+    if (shootout.winner === null || shootout.pause > 0) return true;
+    prize = Math.round((m.score[0] * 2 + (shootout.winner === 0 ? 10 : 0)) * (m.config.pay ?? 1)) * 10;
+    keep(earn(profile, prize, 0));
+    show('shootoutEnd');
+    return false;
+  }
   const benched = isBenched(m);
   if (input.take('skip') && benched) benchToggled = !benchToggled;
   if (!benched) benchToggled = false;
@@ -738,7 +781,7 @@ function frame(now: number) {
   } else if (match && staged) playStage(dt);
   else if (match) {
     const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;
-    view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, aim: settings.aimAid && screen === 'game' && !fastForward ? aimAid(match, pointed) : null, closeUps: !practice && !fastForward, calm: calm.matches });
+    view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, aim: settings.aimAid && screen === 'game' && !fastForward ? aimAid(match, pointed) : null, penalty: shootout?.turn, closeUps: !practice && !fastForward && (!shootout || !!shootout.results[shootout.turn].at(-1)), calm: calm.matches });
   }
   if (match && screen === 'game') {
     view.setScore('SCR', match.score, opponent.id, clockOf(match));

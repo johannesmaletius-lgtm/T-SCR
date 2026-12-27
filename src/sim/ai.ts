@@ -87,7 +87,33 @@ function outlet(state: MatchState, s: Skater): Skater | null {
   return best;
 }
 
+/** A penalty: either an early shot or a deke close to the goalie. The plan is drawn when the attempt is set up. */
+function penalty(state: MatchState, s: Skater): Command | null {
+  const { guess: plan, seal: side } = s.ai;
+  const d = dist(s.pos, { x: attackDir(state, s.team) * GOAL.line, z: 0 });
+  if (s.ai.wantCharge > 0) return null;
+  const cmd = idleCommand();
+  cmd.move = normalize({ x: attackDir(state, s.team), z: -s.pos.z * 0.12 });
+  if (plan < 0.5) {
+    if (d < 5.5 + plan * 7) s.ai.wantCharge = 0.25 + plan;
+  } else if (s.deke > 0) {
+    cmd.move = { x: attackDir(state, s.team) * 0.8, z: side * 0.6 };
+    if (s.deke < 0.2) {
+      s.ai.wantCharge = 0.05;
+      s.ai.slap = true;
+    }
+  } else if (d < 4.6 + plan) {
+    cmd.check = true;
+    cmd.move = { x: 0, z: side };
+  }
+  return cmd;
+}
+
 function attack(state: MatchState, s: Skater): Command {
+  if (state.keeper) {
+    const solo = penalty(state, s);
+    if (solo) return solo;
+  }
   const cmd = idleCommand();
   const end = attackDir(state, s.team);
   const goal = { x: end * GOAL.line, z: 0 };

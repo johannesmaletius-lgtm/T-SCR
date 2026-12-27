@@ -2,6 +2,7 @@ import { ACTIONS, ACTION_LABELS, keyName, type Action } from '../input/bindings'
 import { taskList, type TaskLine } from './storyScreens';
 import { coachFeedback, periodTalk, grades, playerStats } from '../sim/report';
 import { PLAYER_ID } from '../sim/state';
+import type { Shootout } from '../sim/shootout';
 import type { MatchState } from '../sim/types';
 import { breakdown, pointsLog, verdict } from '../career/overall';
 import type { Report } from '../career/career';
@@ -15,11 +16,12 @@ export const title = (money: number) => `
   <div class="stack">
     <h1>T-SCR</h1>
     <div class="menu">
-      ${entry('career', 'Mein Weg', 'Eine Saison als Christopher.<br>Rund eine Stunde.')}
-      ${entry('manager', 'Manager', 'Aufstellung, Training,<br>Transfers.')}
-      ${entry('quick', 'Schnellspiel', 'Ein Spiel, du steuerst<br>das ganze Team.')}
-      ${entry('shop', 'Shop', `Skins für Christopher.<br>Du hast ${euro(money)}.`)}
-      ${entry('controls', 'Steuerung', 'Tasten ansehen<br>und ändern')}
+      ${entry('career', 'Mein Weg', 'Eine Saison als Christopher, rund eine Stunde')}
+      ${entry('manager', 'Manager', 'Aufstellung, Training, Transfers')}
+      ${entry('quick', 'Schnellspiel', 'Ein Spiel, du steuerst das ganze Team')}
+      ${entry('shootout', 'Penaltys', 'Fünf Schützen. Du schießt und du hältst')}
+      ${entry('shop', 'Shop', `Skins für Christopher. Du hast ${euro(money)}`)}
+      ${entry('controls', 'Steuerung', 'Tasten ansehen und ändern')}
     </div>
   </div>
   <p class="fine">3 gegen 3 plus Torwart. Alle Namen und Ergebnisse sind erfunden.</p>
@@ -46,7 +48,7 @@ export const setup = (s: Settings) => `
   <p class="fine">Eine Saison hat sechs Spiele. Bei normaler Länge dauert sie rund eine Stunde.</p>
 </div>`;
 
-export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice') => `
+export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice' | 'shootout') => `
 <div class="screen solid">
   <p class="meta">Spiel angehalten</p>
   <div class="stack">
@@ -61,6 +63,7 @@ export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice') => `
       ${entry('sound', 'Ton', s.sound ? 'An' : 'Aus')}
       ${kind === 'career' ? entry('bench', 'Bankzeit vorspulen', s.skipBench ? 'An' : 'Aus') : ''}
       ${kind === 'quick' ? entry('restart', 'Neu starten', '') : ''}
+      ${kind === 'shootout' ? entry('shootout', 'Neu starten', '') : ''}
       ${kind === 'practice' ? entry('hub', 'Training beenden', '') : ''}
       ${entry('home', 'Hauptmenü', '')}
     </div>
@@ -152,6 +155,23 @@ export function final(state: MatchState, opponent: Club, career: boolean, tasks:
     ${body}
     <div class="row">${career ? button('booked', 'Weiter') : button('restart', 'Nochmal') + button('home', 'Hauptmenü', 'link')}</div>
     </div>
+  </div>
+  <p></p>
+</div>`;
+}
+
+export function shootoutEnd(s: Shootout, opponent: Club, pay: number): string {
+  const [us, them] = s.match.score;
+  const row = (name: string, r: boolean[]) => `<div><span class="meta">${name}</span><p class="pips large">${r.map((x) => `<i class="${x ? 'in' : 'out'}"></i>`).join('')}</p></div>`;
+  return `
+<div class="screen">
+  <p class="meta">Penaltyschießen gegen ${opponent.name}</p>
+  <div class="stack">
+    <p class="meta">${s.winner === 0 ? 'Gewonnen' : 'Verloren'}</p>
+    <h2 class="score-line">${us}<i>:</i>${them}</h2>
+    <div class="row">${row('Du schießt', s.results[0])}${row('Du hältst', s.results[1])}</div>
+    <p class="meta">Verdient ${euro(pay)}</p>
+    <div class="row">${button('shootout', 'Nochmal')}${button('shop', 'Shop', 'ghost')}${button('home', 'Hauptmenü', 'link')}</div>
   </div>
   <p></p>
 </div>`;

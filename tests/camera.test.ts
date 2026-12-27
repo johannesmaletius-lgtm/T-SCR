@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frameShot } from '../src/render/camera';
+import { frameShot, penaltyShot } from '../src/render/camera';
 
 const at = (x: number, z: number) => ({ x, z });
 
@@ -26,5 +26,17 @@ describe('broadcast camera', () => {
     expect(frameShot(at(3, 0), at(0, 0), 0.35).zoom).toBe(1);
     expect(frameShot(at(26, 0), at(-10, 0), 0.35).zoom).toBeGreaterThan(1.3);
     expect(frameShot(at(29, 14), at(-29, -14), 0.35).zoom).toBeLessThanOrEqual(1.45);
+  });
+});
+
+describe('penalty camera', () => {
+  it('stands behind the shooter, and behind our own net when he is in goal', () => {
+    const shooting = penaltyShot(0, at(4, 2), at(5, 2));
+    expect(shooting.eye.x).toBeLessThan(0);
+    expect(shooting.target.x).toBeGreaterThan(10);
+    const saving = penaltyShot(1, at(-25, 0), at(0, 3));
+    expect(saving.eye.x).toBeLessThan(-27);
+    expect(saving.eye.x).toBeGreaterThan(-30);
+    expect(saving.target.x).toBeGreaterThan(-24);
   });
 });

@@ -86,3 +86,11 @@ describe('staged shots', () => {
     expect(goal(1)).toBeLessThan(crowdLevel(newMatch()));
   });
 });
+
+it('cheers a missed penalty of the visitors instead of the last goal', () => {
+  const m = newMatch();
+  m.phase = 'goal';
+  m.time = 30;
+  m.events.push({ id: 1, time: 5, period: 1, type: 'goal', team: 1, pos: { x: 0, z: 0 } });
+  expect(crowdLevel(m)).toBeGreaterThan(0.2);
+});

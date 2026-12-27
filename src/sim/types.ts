@@ -167,6 +167,7 @@ export interface MatchState {
   puck: Puck;
   events: MatchEvent[];
   controlledId: string;
+  keeper?: string | null; // shootout: the goalie the player controls
   chain: string[]; // one team's possession order, newest last (assists)
   teams: [TeamState, TeamState];
   deadTime: number;

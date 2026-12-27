@@ -25,12 +25,15 @@ export function chooseCut(state: MatchState): Cut {
   return 'broadcast';
 }
 
+/** The goal that has just stopped play. The clock stands still, so it carries the present time. */
+export const freshGoal = (state: MatchState) => state.events.findLast((e) => e.type === 'goal' && state.time - e.time < 0.1);
+
 /** 0..1: how loud the hall should be right now. */
 export function crowdLevel(state: MatchState): number {
   const [us, them] = state.score;
   if (state.phase === 'goal') {
-    const last = [...state.events].reverse().find((e) => e.type === 'goal');
-    return last?.team === 0 ? 1 : 0.04;
+    const last = freshGoal(state);
+    return last ? (last.team === 0 ? 1 : 0.04) : 0.4; // no goal: a penalty that was missed or saved
   }
   if (state.phase === 'final') return us > them ? 1 : 0.12;
   if (state.phase !== 'play') return 0.12;

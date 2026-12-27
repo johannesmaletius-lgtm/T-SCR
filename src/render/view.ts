@@ -3,11 +3,11 @@ import type { Kit } from '../career/skins';
 import { PLAYER_ID } from '../sim/state';
 import type { MatchState, Skater } from '../sim/types';
 import type { Vec } from '../sim/vec';
-import { frameShot } from './camera';
+import { frameShot, penaltyShot } from './camera';
 import { puckHeight, type AimAid } from './aim';
 import { Arena } from './arena';
 import { Crowd } from './crowd';
-import { chooseCut, crowdLevel, entranceShot, faceoffShot, finalShot, goalAngle, goalShot, hallShot, houseLights, replayShot, type Cut, type Shot, type Staged } from './director';
+import { chooseCut, crowdLevel, entranceShot, faceoffShot, finalShot, freshGoal, goalAngle, goalShot, hallShot, houseLights, replayShot, type Cut, type Shot, type Staged } from './director';
 import { IceEffects } from './iceEffects';
 import { createModelPlayer, setDetail, type Models } from './modelLoader';
 import { KITS, createPlayer, kitOf, type PlayerModel } from './playerMesh';
@@ -26,6 +26,7 @@ export interface ViewOptions {
   gate?: Vec | null; // practice: where to skate next
   closeUps: boolean; // ice-level shots for goals and the centre faceoff
   aim?: AimAid | null; // for the skater with the puck
+  penalty?: 0 | 1 | null; // shootout: who shoots
   calm: boolean; // reduced motion: no close-ups, no pulsing lamp
 }
 
@@ -44,9 +45,9 @@ export class View {
   private halo = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.34, 32), new THREE.MeshBasicMaterial({ color: 0x174d9c, transparent: true, opacity: 0.55 }));
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.9, 40), new THREE.MeshBasicMaterial({ color: 0x3d8bff }));
   private gate = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.6, 40), new THREE.MeshBasicMaterial({ color: 0x174d9c }));
-  private receiver = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.72, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }));
-  private power = new THREE.Mesh(new THREE.RingGeometry(0.98, 1.16, POWER_STEPS, 1, -Math.PI / 2, -Math.PI * 2), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
-  private corner = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.2, 28), new THREE.MeshBasicMaterial({ color: 0x3d8bff, side: THREE.DoubleSide, depthTest: false, transparent: true }));
+  private receiver = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 40), new THREE.MeshBasicMaterial({ color: 0x071b33, transparent: true, opacity: 0.8 }));
+  private power = new THREE.Mesh(new THREE.RingGeometry(0.98, 1.16, POWER_STEPS, 1, -Math.PI / 2, -Math.PI * 2), new THREE.MeshBasicMaterial({ color: 0x071b33, side: THREE.DoubleSide }));
+  private corner = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.27, 28), new THREE.MeshBasicMaterial({ color: 0x3d8bff, side: THREE.DoubleSide, depthTest: false, transparent: true }));
   private sun = new THREE.DirectionalLight(0xffffff, 1.5);
   private focus = new THREE.Vector2();
   private pull = 1;
@@ -61,6 +62,10 @@ export class View {
   private lastEvent = 0;
   private turn = 0.5; // of the skater in the shop
   private occasion: Occasion | null = null;
+  private penalty: 0 | 1 | null = null;
+  private settled = false;
+  private eye = new THREE.Vector3();
+  private target = new THREE.Vector3();
   private carry = new THREE.Vector2(); // puck riding on the blade while stickhandling
   skin: Kit | undefined; // what Christopher wears; everybody else keeps the club kit
   models: Models = {}; // delivered GLBs; empty means grey-box
@@ -78,7 +83,6 @@ export class View {
     Object.assign(c, { left: -34, right: 34, top: 20, bottom: -20, near: 1, far: 80 });
     this.scene.add(this.sun);
     this.halo.rotation.x = this.marker.rotation.x = this.gate.rotation.x = this.receiver.rotation.x = this.power.rotation.x = -Math.PI / 2;
-    this.corner.rotation.y = Math.PI / 2;
     this.receiver.visible = this.power.visible = this.corner.visible = false;
     this.scene.add(createRink(), this.puck, this.halo, this.marker, this.gate, this.receiver, this.power, this.corner, this.effects.group);
     this.resize();
@@ -141,7 +145,7 @@ export class View {
   }
 
   private context(state: MatchState, s: Skater): MotionContext {
-    const last = state.phase === 'goal' ? [...state.events].reverse().find((e) => e.type === 'goal') : undefined;
+    const last = state.phase === 'goal' ? freshGoal(state) : undefined;
     const lead = state.score[0] - state.score[1];
     const winner = last ? last.team : state.phase === 'final' && lead ? (lead > 0 ? 0 : 1) : null;
     return {
@@ -198,10 +202,13 @@ export class View {
     const meOnIce = !!me?.group.visible;
     // The grey-box figures do not hold up at ice level, so close-ups wait for the rigged skater.
     const cut = staged ? staged.shot : options.closeUps && !options.calm && this.models.skater ? chooseCut(state) : 'broadcast';
+    const penalty = cut === 'broadcast' ? options.penalty ?? null : null;
+    if (penalty !== this.penalty) this.settled = false;
+    this.penalty = penalty;
     const light = staged?.shot === 'entrance' && !options.calm ? houseLights(staged.t) : 1;
     this.sky.intensity = 1.35 * light;
     this.sun.intensity = 1.5 * light;
-    this.arena.setLook(light, cut !== 'broadcast');
+    this.arena.setLook(light, cut !== 'broadcast' || penalty !== null);
     this.marker.visible = meOnIce && cut === 'broadcast';
     if (cut !== 'broadcast') this.halo.visible = false;
     if (meOnIce) this.marker.position.set(me!.group.position.x, 0.011, me!.group.position.z);
@@ -218,6 +225,7 @@ export class View {
 
     if (staged) this.stage(state, staged, { x: px, z: pz });
     else if (cut === 'goal' || cut === 'faceoff') this.closeUp(state, cut, alpha);
+    else if (penalty !== null && skater) this.follow(penaltyShot(penalty, skater, { x: px, z: pz }), dt);
     else {
       const zoom = this.pull * Math.max(1, Math.pow(1.6 / this.camera.aspect, 0.75));
       this.setFov(36);
@@ -262,7 +270,21 @@ export class View {
     if (me) this.power.position.set(me.group.position.x, 0.014, me.group.position.z);
     this.power.geometry.setDrawRange(0, Math.ceil((aim?.charge ?? 0) * POWER_STEPS) * 6);
     this.corner.visible = !!aim?.corner;
-    if (aim?.corner) this.corner.position.set(aim.corner.x, 0.5, aim.corner.z);
+    if (aim?.corner) {
+      this.corner.position.set(aim.corner.x, 0.5, aim.corner.z);
+      this.corner.quaternion.copy(this.camera.quaternion);
+    }
+  }
+
+  /** A camera that moves along without shaking; it starts in place. */
+  private follow({ eye, target, fov }: Shot, dt: number) {
+    const k = this.settled ? 1 - Math.exp(-dt * 6) : 1;
+    this.settled = true;
+    this.eye.lerp(new THREE.Vector3(eye.x, eye.y, eye.z), k);
+    this.target.lerp(new THREE.Vector3(target.x, target.y, target.z), k);
+    this.setFov(this.camera.aspect < 1 ? fov * 1.35 : fov);
+    this.camera.position.copy(this.eye);
+    this.camera.lookAt(this.target);
   }
 
   private setFov(fov: number) {
@@ -315,7 +337,7 @@ export class View {
 
   /** True while an ice-level shot is on screen. */
   get inCloseUp() {
-    return this.cut !== 'broadcast';
+    return this.cut !== 'broadcast' || this.penalty !== null;
   }
 
   /** The simulation carries the puck at a fixed point; on screen it moves with the blade. */

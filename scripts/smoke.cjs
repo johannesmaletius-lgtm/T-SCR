@@ -39,12 +39,10 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     };
   }
 
-  // A whole career match on a fake clock, to reach Carsten's report (tiny viewport: faster). 
-  async function wholeMatch() {
-    const { page: fast } = await visit({ viewport: { width: 192, height: 108 } });
-    await fast.addInitScript(() => localStorage.setItem('t-scr.settings.v1', JSON.stringify({ pace: 1, highQuality: false })));
+  /** A clock wound by hand. While `skipDrawing` is set nothing is drawn, so minutes pass in seconds. */
+  async function fakeClock(page) {
     // Software rendering is the slow part, so nothing is drawn while the match is wound forward.
-    await fast.addInitScript(() => {
+    await page.addInitScript(() => {
       window.skipDrawing = true;
       for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
         const draw = WebGL2RenderingContext.prototype[name];
@@ -53,12 +51,19 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
         };
       }
     });
-    await fast.clock.install();
+    await page.clock.install();
     // Six ticks per frame instead of one: the simulation is the same, only the pictures in between are missing.
-    await fast.addInitScript(() => {
+    await page.addInitScript(() => {
       const paint = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = (f) => (window.skipDrawing ? setTimeout(() => f(performance.now()), 95) : paint(f));
     });
+  }
+
+  // A whole career match on a fake clock, to reach Carsten's report (tiny viewport: faster). 
+  async function wholeMatch() {
+    const { page: fast } = await visit({ viewport: { width: 192, height: 108 } });
+    await fast.addInitScript(() => localStorage.setItem('t-scr.settings.v1', JSON.stringify({ pace: 1, highQuality: false })));
+    await fakeClock(fast);
     await fast.goto(game);
     for (const action of ['career', 'create', 'scene', 'decide', 'brief', 'start']) await fast.click(`[data-action="${action}"]`);
     let finished = false;
@@ -251,7 +256,37 @@ const game = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
     await phone.screenshot({ path: path.join(out, '6-touch.png') });
   }
 
-  const parts = { wholeMatch, managerAndShop, player, season, touch };
+  // Five penalties each: the first shot, the view from the own net, the end on a fake clock.
+  async function penalties() {
+    const { page, shot, click, text } = await visit();
+    await fakeClock(page);
+    const see = async (name) => {
+      await page.evaluate(() => (window.skipDrawing = false));
+      await page.clock.runFor(200);
+      await shot(name);
+      await page.evaluate(() => (window.skipDrawing = true));
+    };
+    await page.goto(game);
+    await click('shootout');
+    await page.clock.runFor(500);
+    await page.keyboard.press('Enter');
+    await page.keyboard.down('KeyW');
+    await page.clock.runFor(1500);
+    await see('e1-shoot');
+    await page.keyboard.down('KeyK');
+    await page.clock.runFor(300);
+    await see('e2-charge');
+    await page.keyboard.up('KeyK');
+    await page.keyboard.up('KeyW');
+    for (let i = 0; i < 20 && !(await page.textContent('#hud')).includes('Du hältst'); i++) await page.clock.runFor(500);
+    await page.clock.runFor(1900);
+    await see('e3-keep');
+    for (let i = 0; i < 60 && !(await text()).includes('Verdient'); i++) await page.clock.runFor(8000);
+    await see('e4-end');
+    expect((await text()).includes('Verdient'), 'shootout ends');
+  }
+
+  const parts = { penalties, wholeMatch, managerAndShop, player, season, touch };
   const chosen = process.argv.slice(2);
   await Promise.all(Object.entries(parts).filter(([name]) => !chosen.length || chosen.includes(name)).map(async ([name, run]) => {
     const start = Date.now();

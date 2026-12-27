@@ -30,10 +30,12 @@ const NAMES: Record<string, string> = {
 export const keyName = (code: string) => NAMES[code] ?? code.replace(/^Key|^Digit/, '');
 
 /** The two lines at the bottom of the screen, with the keys that are really set. */
-export function hintText(b: Bindings, mode: 'player' | 'team'): string {
+export function hintText(b: Bindings, mode: 'player' | 'team' | 'shooter' | 'keeper'): string {
   const key = (a: Action) => (b[a][0] ? keyName(b[a][0]) : '–');
   const steer = (['up', 'left', 'down', 'right'] as const).map(key);
   const run = steer.every((k) => k.length === 1) ? steer.join('') : steer.join(' ');
+  if (mode === 'shooter') return `${run} Laufen · ${key('shoot')} Schuss (halten)<br>${key('check')} Finte · ${key('sprint')} Sprint · ${key('pause')} Pause`;
+  if (mode === 'keeper') return `${run} Bewegen<br>${key('shoot')} Runter aufs Eis · ${key('pause')} Pause`;
   const last = mode === 'player' ? `${key('change')} Wechsel` : `${key('switch')} Spieler`;
   return `${run} Laufen · ${key('pass')} Pass · ${key('shoot')} Schuss · ${key('check')} Check, Finte<br>${key('sprint')} Sprint · ${last} · ${key('pause')} Pause`;
 }

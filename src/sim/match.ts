@@ -127,7 +127,7 @@ function dropPuck(state: MatchState, command: Command) {
 
 function chooseControl(state: MatchState, command: Command) {
   if (state.config.mode === 'player') {
-    state.controlledId = PLAYER_ID;
+    state.controlledId = state.keeper ?? PLAYER_ID;
     return;
   }
   const mine = activeSkaters(state, 0);
@@ -162,7 +162,7 @@ function play(state: MatchState, command: Command) {
   for (const [s, c] of commands) act(state, s, c);
   if (penalise(state)) return;
   for (const [s, c] of commands) moveSkater(state, s, c);
-  if (updateGoalies(state)) return;
+  if (updateGoalies(state, command)) return;
   separateSkaters(state);
 
   const scorer = movePuck(state);

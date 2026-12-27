@@ -8,7 +8,7 @@ import './ui/style.css';
 import { cueFor, impactOf } from './audio/cues';
 import { Sound } from './audio/sound';
 import {
-  STAGE_NAMES, SEASON_DAYS, assign, attendance, christopherOf, commit, matchConfig, newCareer, nextFixture, opponentOf, quickMatch as quickSetup, settle, sign, startMatch, train,
+  STAGE_NAMES, SEASON_DAYS, assign, attendance, christopherOf, commit, matchConfig, newCareer, nextFixture, opponentOf, placement, quickMatch as quickSetup, settle, sign, startMatch, train,
   type Career, type Focus,
 } from './career/career';
 import { club } from './career/data';
@@ -87,6 +87,7 @@ let practice: Practice | null = null;
 let career: Career | null = null;
 let careerMode: Career['mode'] = 'player';
 let level: Difficulty = settings.difficulty; // of the running match
+let champions = false; // the match that just ended won the cup
 let live = false; // the career match in memory can still be resumed
 let opponent = club('NOR');
 let notice = '';
@@ -205,6 +206,7 @@ function enter(config: MatchConfig | Shootout | null, occasion: Occasion, titles
   match = shootout ? shootout.match : config ? createMatch(config as MatchConfig) : practice!.match;
   view.setMatch(match, occasion);
   recorder.reset();
+  champions = false;
   level = settings.difficulty;
   rested = 0;
   hud.reset();
@@ -754,11 +756,12 @@ function tick(m: MatchState): boolean {
   }
   if (m.phase === 'final') {
     if (kind === 'career' && career?.playing) book(commit(career, career.playing, m));
+    champions = kind === 'career' && !!career && placement(career)?.place === 1;
     live = false;
     const overall = kind === 'career' ? career?.reports.at(-1)?.overall?.[1] : undefined;
     reward([...awardsFor(m, level), ...seasonAwards(overall ?? 0, false)]);
     const [us, them] = m.score;
-    stage('final', 5, [`SCR ${us} : ${them} ${opponent.name}`, us > them ? 'Sieg' : us < them ? 'Niederlage' : 'Unentschieden'], () => show('final'));
+    stage('final', 5, [`SCR ${us} : ${them} ${opponent.name}`, champions ? 'Meister' : us > them ? 'Sieg' : us < them ? 'Niederlage' : 'Unentschieden'], () => show('final'));
     return false;
   }
   return true;
@@ -769,7 +772,7 @@ function playStage(dt: number) {
   const s = staged!;
   if (screen === 'game') s.t += dt;
   if (s.t >= s.length || input.take('pass') || input.take('shoot')) return endStage();
-  const options = { puckHalo: false, closeUps: false, calm: false, staged: { shot: s.shot, t: s.t } };
+  const options = { puckHalo: false, closeUps: false, calm: false, confetti: champions, staged: { shot: s.shot, t: s.t } };
   if (s.frames) {
     const at = s.t * 60 * REPLAY_SPEED;
     const i = Math.min(s.frames.length - 1, Math.floor(at) + 1);
@@ -816,7 +819,7 @@ function frame(now: number) {
   if (screen === 'shop' && showcase) view.renderShowcase(showcase, dt, calm.matches);
   else if (match && screen === 'ending') {
     seconds += dt;
-    view.render(match, 1, dt, { puckHalo: false, closeUps: false, calm: calm.matches, staged: { shot: 'hall', t: calm.matches ? 0 : seconds } });
+    view.render(match, 1, dt, { puckHalo: false, closeUps: false, calm: calm.matches, confetti: champions, staged: { shot: 'hall', t: calm.matches ? 0 : seconds } });
   } else if (match && staged) playStage(dt);
   else if (match) {
     const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;

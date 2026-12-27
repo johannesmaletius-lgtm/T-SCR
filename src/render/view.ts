@@ -6,6 +6,7 @@ import type { Vec } from '../sim/vec';
 import { chaseShot, frameShot, penaltyShot } from './camera';
 import { puckHeight, type AimAid } from './aim';
 import { Arena } from './arena';
+import { Confetti, streak } from './celebrate';
 import { Crowd } from './crowd';
 import { chooseCut, crowdLevel, entranceShot, faceoffShot, finalShot, freshGoal, goalAngle, goalShot, hallShot, houseLights, replayShot, type Cut, type Shot, type Staged } from './director';
 import { IceEffects } from './iceEffects';
@@ -28,6 +29,7 @@ export interface ViewOptions {
   aim?: AimAid | null; // for the skater with the puck
   penalty?: 0 | 1 | null; // shootout: who shoots
   chase?: 1 | -1 | null; // camera on the ice, looking at the goal on this side
+  confetti?: boolean; // for the champions
   calm: boolean; // reduced motion: no close-ups, no pulsing lamp
 }
 
@@ -53,6 +55,8 @@ export class View {
   private focus = new THREE.Vector2();
   private pull = 1;
   private effects = new IceEffects();
+  private confetti = new Confetti();
+  private streak = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.11).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3d8bff, transparent: true, opacity: 0.45, depthWrite: false }));
   private arena = new Arena();
   private crowd = new Crowd();
   private sky = new THREE.HemisphereLight(0xdfeaff, 0x2a3a56, 1.35);
@@ -86,7 +90,7 @@ export class View {
     this.scene.add(this.sun);
     this.halo.rotation.x = this.marker.rotation.x = this.gate.rotation.x = this.receiver.rotation.x = this.power.rotation.x = -Math.PI / 2;
     this.receiver.visible = this.power.visible = this.corner.visible = false;
-    this.scene.add(createRink(), this.puck, this.halo, this.marker, this.gate, this.receiver, this.power, this.corner, this.effects.group);
+    this.scene.add(createRink(), this.puck, this.halo, this.marker, this.gate, this.receiver, this.power, this.corner, this.effects.group, this.confetti.mesh, this.streak);
     this.resize();
     window.addEventListener('resize', () => this.resize());
   }
@@ -197,6 +201,14 @@ export class View {
     this.puck.position.set(px, 0.045 + height, pz);
     this.halo.position.set(px, 0.012, pz);
     this.halo.visible = options.puckHalo;
+    const line = state.phase === 'play' ? streak({ x: px, z: pz }, state.puck.vel, state.puck.shooter) : null;
+    this.streak.visible = !!line;
+    if (line) {
+      this.streak.position.set(line.x, 0.015, line.z);
+      this.streak.rotation.y = line.turn;
+      this.streak.scale.x = line.length;
+    }
+    this.confetti.update(!!options.confetti && !options.calm, dt);
     this.gate.visible = !!options.gate;
     if (options.gate) this.gate.position.set(options.gate.x, 0.012, options.gate.z);
 
@@ -251,6 +263,7 @@ export class View {
     group.visible = true;
     group.position.set(STAGE.x, 0, STAGE.z);
     group.rotation.y = this.turn;
+    this.confetti.mesh.visible = this.streak.visible = false;
     this.puck.visible = this.halo.visible = this.marker.visible = this.gate.visible = this.receiver.visible = this.power.visible = this.corner.visible = false;
     this.sky.intensity = 1.35;
     this.sun.intensity = 1.5;

@@ -42,6 +42,8 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 - `src/sim/shootout.ts` runs the normal engine with one skater and one goalie. `MatchState.keeper` hands our goalie to the player; only then goalies come out and stand firmer.
 - `src/career/difficulty.ts` changes the opponents' skills, their faceoff reaction and the pay. Our own team is never touched.
 
+`src/render/celebrate.ts` holds the confetti for the champions and the streak behind hard shots; `src/audio/song.ts` is our own goal tune as plain data.
+
 ## Career rules
 
 - SCR is always team 0 in the engine; home/away only affects the schedule and the income.

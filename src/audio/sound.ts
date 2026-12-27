@@ -1,4 +1,5 @@
 import type { Cue } from './cues';
+import { GOAL_SONG } from './song';
 
 /** All sounds are synthesised here; there are no recordings. */
 export class Sound {
@@ -137,7 +138,8 @@ export class Sound {
       case 'horn':
         return this.horn(t, 0.9);
       case 'goal':
-        this.horn(t, 1.6);
+        this.horn(t, 0.6);
+        this.song(t);
         return this.swell(t, 0.5, 2.8);
       case 'against':
         return this.swell(t, 0.12, 1.2);
@@ -176,6 +178,26 @@ export class Sound {
   private horn(t: number, seconds: number) {
     this.tone(t, 185, seconds, 0.22, 'sawtooth');
     this.tone(t, 233, seconds, 0.18, 'sawtooth');
+  }
+
+  /** The hall's organ: three pipes per note. */
+  private song(t: number) {
+    for (const { at, seconds, pitch } of GOAL_SONG) {
+      const gain = this.ctx!.createGain();
+      gain.gain.setValueAtTime(0.0001, t + at);
+      gain.gain.linearRampToValueAtTime(0.055, t + at + 0.015);
+      gain.gain.setValueAtTime(0.055, t + at + seconds - 0.03);
+      gain.gain.linearRampToValueAtTime(0.0001, t + at + seconds);
+      gain.connect(this.out);
+      for (const [i, pipe] of [1, 2, 3].entries()) {
+        const osc = this.ctx!.createOscillator();
+        osc.type = i ? 'sine' : 'triangle';
+        osc.frequency.value = pitch * pipe;
+        osc.connect(gain);
+        osc.start(t + at);
+        osc.stop(t + at + seconds);
+      }
+    }
   }
 
   private swell(t: number, level: number, seconds: number) {

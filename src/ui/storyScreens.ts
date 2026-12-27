@@ -6,7 +6,7 @@ import { overallOf, verdict } from '../career/overall';
 import { lineOf, reactions, rivalOf, surname, tasksFor, type Ending, type Line, type Review, type Scene } from '../career/story';
 import { taskText } from '../career/tasks';
 import { dayName, stats } from './careerScreens';
-import { button, screen } from './html';
+import { TURN, button, screen } from './html';
 
 export interface TaskLine {
   text: string;
@@ -38,6 +38,7 @@ export function brief(c: Career, periodSeconds: number): string {
     <p class="meta">${foe.motto}</p>
     <p class="quote">„${foe.scouting}“</p>
     <div class="field"><span class="meta">Deine Aufgaben · ${lineOf(c) === 1 ? 'Erste' : 'Zweite'} Reihe</span>${taskList(tasksFor(c).map((id) => ({ text: taskText(id, periodSeconds) })))}</div>
+    ${TURN}
     ${button('start', 'Aufs Eis')}`, button('hub', 'Zurück', 'link'));
 }
 

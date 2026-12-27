@@ -8,6 +8,8 @@ import { ROUNDS } from '../sim/shootout';
 import { faceoffTaker } from '../sim/stoppage';
 import type { MatchState } from '../sim/types';
 
+const COVERED = { top: 176, bottom: 210 }; // on a phone held upright: plates above, controls below
+
 export interface HudExtra {
   opponent: { id: string; name: string };
   tasks: TaskLine[];
@@ -164,7 +166,7 @@ export class Hud {
       this.el.tag.style.top = `${p.y}px`;
       this.html('tag', me.calling > 0 ? 'Hier!' : me.id === PLAYER_ID ? 'Christopher' : `${me.number} ${me.name}`);
     }
-    const away = view.inCloseUp || !me.onIce ? null : edgeMark(view.project(state.puck.pos, 0), window.innerWidth, window.innerHeight);
+    const away = view.inCloseUp || !me.onIce ? null : edgeMark(view.project(state.puck.pos, 0), window.innerWidth, window.innerHeight, view.upright && this.root.classList.contains('has-touch') ? COVERED : undefined);
     this.el['away-puck'].hidden = !away;
     if (away) this.el['away-puck'].style.transform = `translate(${away.x}px, ${away.y}px) rotate(${away.angle}rad)`;
     this.root.hidden = false;

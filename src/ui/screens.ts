@@ -8,13 +8,13 @@ import { breakdown, pointsLog, verdict } from '../career/overall';
 import type { Report } from '../career/career';
 import { starsOf, type Award } from '../career/awards';
 import { fresh } from './awardScreen';
-import { button, choice, entry } from './html';
+import { TURN, button, choice, entry } from './html';
 import { euro } from './shopScreen';
 import type { Settings } from './settings';
 
 export const title = (money: number) => `
-<div class="screen arena">
-  <p class="meta">Inoffizielles privates Projekt</p>
+<div class="screen arena title">
+  <p class="meta">Inoffizielles Fanprojekt · Beta</p>
   <div class="stack">
     <h1>T-SCR</h1>
     <div class="menu">
@@ -22,11 +22,26 @@ export const title = (money: number) => `
       ${entry('manager', 'Manager', 'Aufstellung, Training, Transfers')}
       ${entry('quick', 'Schnellspiel', 'Ein Spiel, du steuerst das ganze Team')}
       ${entry('shootout', 'Penaltys', 'Fünf Schützen. Du schießt und du hältst')}
-      ${entry('shop', 'Shop', `Skins für Christopher. Du hast ${euro(money)}`)}
+      ${entry('shop', 'Shop', `Skins für Christopher. Du hast ${euro(money)} Spielgeld`)}
       ${entry('controls', 'Steuerung', 'Tasten ansehen und ändern')}
     </div>
   </div>
-  <p class="fine">3 gegen 3 plus Torwart. Alle Namen und Ergebnisse sind erfunden.</p>
+  <div class="foot">${TURN}<p class="fine">Figuren, Namen und Ergebnisse sind erfunden. Kein echtes Geld im Spiel.</p>${button('about', 'Über das Spiel', 'link')}</div>
+</div>`;
+
+export const about = () => `
+<div class="screen solid">
+  ${button('home', 'Zurück', 'link')}
+  <div class="stack about">
+    <h2>Über das Spiel</h2>
+    <p><b>Fanprojekt.</b> T-SCR ist ein inoffizielles Fanprojekt in der Beta. Es gehört nicht zum SC Riessersee und ist weder von ihm beauftragt noch geprüft.</p>
+    <p><b>Erfunden.</b> Figuren, Gespräche, Gegner und Ergebnisse sind frei erfunden.</p>
+    <p><b>Kein echtes Geld.</b> Das Geld im Shop ist Spielgeld. Du verdienst es auf dem Eis, kaufen kann man es nicht.</p>
+    <p><b>Deine Daten.</b> Spielstände und Einstellungen liegen nur in diesem Browser. Löschst du seine Daten, sind sie weg: Karrieren kannst du vorher unter Speicherstand exportieren. Das Spiel hat kein Konto und kein Tracking und sendet nichts. Wer die Seite ausliefert (GitHub Pages), verarbeitet dabei wie jeder Webserver technische Zugriffsdaten.</p>
+    <p><b>Fremde Bausteine.</b> Das Spielermodell beruht auf „Mint Ice Hockey Player“ (CC0). Dazu kommen three.js und meshoptimizer (MIT) und die Schrift Barlow (OFL).</p>
+    <a class="link" href="THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">Lizenzen im Wortlaut</a>
+  </div>
+  <p></p>
 </div>`;
 
 const LEVELS: [string, string][] = [['leicht', 'Leicht'], ['normal', 'Normal'], ['schwer', 'Schwer']];
@@ -50,16 +65,17 @@ export const setup = (s: Settings) => `
   <p class="fine">Eine Saison hat sechs Spiele. Bei normaler Länge dauert sie rund eine Stunde.</p>
 </div>`;
 
-export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice' | 'shootout') => `
+export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice' | 'shootout', upright = false) => `
 <div class="screen solid">
   <p class="meta">Spiel angehalten</p>
   <div class="stack">
     <h2>Pause</h2>
+    ${TURN}
     <div class="menu">
       ${entry('resume', 'Weiter', '')}
       ${entry('controls', 'Steuerung', '')}
       ${entry('quality', 'Grafik', s.highQuality ? 'Hoch' : 'Sparsam')}
-      ${kind === 'shootout' ? '' : entry('camera', 'Kamera', s.camera === 'ice' ? 'Auf dem Eis' : 'Von der Tribüne')}
+      ${kind === 'shootout' ? '' : entry('camera', 'Kamera', s.camera === 'ice' ? 'Auf dem Eis' : upright ? 'Von oben' : 'Von der Tribüne')}
       ${entry('halo', 'Puck-Markierung', s.puckHalo ? 'An' : 'Aus')}
       ${entry('aim', 'Zielhilfe', s.aimAid ? 'An' : 'Aus')}
       ${kind === 'practice' ? '' : entry('next-level', 'Gegner', `${levelName(s)}<br>Gilt ab dem nächsten Spiel`)}

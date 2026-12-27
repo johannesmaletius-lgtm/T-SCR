@@ -94,16 +94,16 @@ td { padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 12px; }
 td + td { text-align: right; padding-left: 20px; }
 
 /* match HUD: small, at the edges, never over the play */
-#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); pointer-events: none; -webkit-touch-callout: none; }
 #hud button, #hud .touch { pointer-events: auto; }
-.score { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
+.score { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; }
 .score div { font: 800 34px/1 var(--head); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
 .score div span { font-size: 18px; color: var(--steel); margin: 0 12px; }
 .pause { position: absolute; top: 10px; right: 16px; }
 /* dark plates keep the small type readable over white ice */
 .score, .task, .energy, .hint, #hud .pause { background: rgba(6, 16, 31, 0.86); padding: 8px 12px; }
 .score { padding: 8px 18px 6px; }
-.task { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 12px; list-style: none; font-size: 11px; color: var(--steel); }
+.task { position: absolute; top: 12px; left: 12px; list-style: none; font-size: 11px; color: var(--steel); }
 .task li::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 9px; border: 1px solid var(--steel); }
 .task li.done { color: var(--ice); }
 .task li.done::before { background: var(--glow); border-color: var(--glow); }
@@ -117,27 +117,31 @@ td + td { text-align: right; padding-left: 20px; }
 .banner.aside { left: 3vw; right: auto; bottom: 16vh; text-align: left; }
 .banner.goal.aside .huge { font-size: clamp(56px, 9vw, 120px); }
 .hint { position: absolute; right: 12px; bottom: 12px; text-align: right; font-size: 11px; color: var(--steel); }
-.tag { position: absolute; transform: translate(-50%, -100%); font: 700 10px/1 var(--body); letter-spacing: 0.2em; text-transform: uppercase; padding: 4px 6px 4px 8px; background: rgba(6, 16, 31, 0.72); white-space: nowrap; }
+.tag { position: fixed; transform: translate(-50%, -100%); font: 700 10px/1 var(--body); letter-spacing: 0.2em; text-transform: uppercase; padding: 4px 6px 4px 8px; background: rgba(6, 16, 31, 0.72); white-space: nowrap; }
 
 .stick { position: absolute; left: 24px; bottom: 56px; width: 128px; height: 128px; border: 1px solid var(--steel); border-radius: 50%; background: rgba(6, 16, 31, 0.35); touch-action: none; }
 .stick i { position: absolute; left: 39px; top: 39px; width: 48px; height: 48px; border-radius: 50%; background: rgba(245, 248, 252, 0.6); }
 .pad { position: absolute; right: 18px; bottom: 30px; display: grid; grid-template-columns: repeat(2, 64px); gap: 8px; }
-.pad button { height: 50px; border: 1px solid var(--steel); background: rgba(6, 16, 31, 0.45); font: 700 15px/1 var(--head); text-transform: uppercase; touch-action: none; }
-.pad button:active { background: var(--blue); }
+.pad button { height: 50px; border: 1px solid var(--steel); background: rgba(6, 16, 31, 0.62); font: 700 15px/1 var(--head); text-transform: uppercase; touch-action: none; }
+.pad button:active, .eye:active { background: var(--blue); }
+.eye { position: absolute; right: 162px; bottom: 30px; width: 44px; height: 44px; padding: 11px; border: 1px solid var(--steel); background: rgba(6, 16, 31, 0.62); touch-action: none; }
+.eye svg { display: block; width: 100%; fill: none; stroke: var(--ice); stroke-width: 1.6; stroke-linejoin: round; }
+.is-shootout .eye { display: none; }
 .has-touch .hint { display: none; }
 .is-player [data-t='switch'] { visibility: hidden; }
-.has-touch .energy { bottom: auto; top: 70px; }
+.has-touch .energy { bottom: auto; top: 84px; }
 
 @media (max-width: 640px) {
   .task { top: 70px; }
-  .has-touch .energy { top: 126px; }
+  .has-touch .energy { top: 142px; }
   .hint { display: none; }
+  .has-touch .banner.aside, .has-touch.is-shootout .banner.aside { bottom: 226px; } /* above the stick and the buttons */
 }
 .banner .tip { display: inline-block; background: rgba(6, 16, 31, 0.86); padding: 10px 16px; font: 700 20px/1.2 var(--head); }
 .is-practice .score { display: none; }
 /* the coaching tip sits above the play, never on the player */
 .is-practice .banner:not(.goal) { bottom: auto; top: 12px; left: 180px; right: 110px; }
-@media (max-width: 640px) { .is-practice .banner:not(.goal) { top: 180px; left: 8px; right: 8px; } }
+@media (max-width: 640px) { .is-practice .banner:not(.goal) { top: 200px; left: 8px; right: 8px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* printed look: fine grain over every screen, halftone dots where nothing else is */
@@ -173,7 +177,7 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 .duel .behind b { color: var(--steel); }
 /* tapping the bench banner switches between winding forward and watching */
 .banner.tap { pointer-events: auto; z-index: 1; width: fit-content; margin-inline: auto; cursor: pointer; }
-.has-touch:not(.is-practice) .banner:not(.goal):not(.aside) { left: 160px; right: 170px; bottom: 12px; }
+.has-touch:not(.is-practice) .banner:not(.goal):not(.aside) { left: 160px; right: 214px; bottom: 12px; }
 @media (max-width: 640px) { .has-touch:not(.is-practice) .banner:not(.goal):not(.aside) { left: 8px; right: 8px; bottom: 214px; } }
 .has-touch.is-practice .energy { display: none; } /* the task list needs the room */
 
@@ -188,7 +192,7 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 .halves > div { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
 @media (min-width: 900px) { .halves { grid-template-columns: minmax(0, 460px) minmax(0, 400px); } }
 .halves table { padding: 18px 22px; background: rgba(6, 16, 31, 0.8); backdrop-filter: blur(12px); border-collapse: separate; border-spacing: 0; }
-.is-staged::before, .is-staged::after { content: ''; position: absolute; left: 0; right: 0; height: 9vh; background: #04080f; }
+.is-staged::before, .is-staged::after { content: ''; position: fixed; left: 0; right: 0; height: 9vh; background: #04080f; }
 .is-staged::before { top: 0; }
 .is-staged::after { bottom: 0; }
 .is-staged > :is(.ovr, .gains, .score, .task, .energy, .banner, .hint, .tag, div:not([class])) { display: none; }
@@ -224,14 +228,14 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 }
 
 /* live Overall: the one big number of the match, top right */
-.ovr { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 104px; padding: 10px 12px 12px; background: rgba(6, 16, 31, 0.86); }
+.ovr { position: absolute; top: 12px; right: 12px; width: 104px; padding: 10px 12px 12px; background: rgba(6, 16, 31, 0.86); }
 .ovr .meta { display: block; font-size: 9px; }
 .ovr b { display: block; font: 800 72px/0.88 var(--head); font-variant-numeric: tabular-nums; }
 .ovr .bar { height: 3px; margin-top: 8px; }
 .ovr .bar i { transition: width 0.5s ease-out; }
 .ovr.up b { animation: up 1.4s ease-out; }
 @keyframes up { 0% { transform: scale(1.35); color: var(--glow); text-shadow: 0 0 40px var(--glow); } 100% { transform: none; } }
-.gains { position: absolute; top: calc(max(12px, env(safe-area-inset-top)) + 122px); right: 12px; list-style: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.gains { position: absolute; top: 134px; right: 12px; list-style: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .gains li { display: flex; align-items: baseline; gap: 8px; padding: 4px 12px; background: rgba(6, 16, 31, 0.86); animation: gain 2.8s ease-out both; }
 .gains b { font: 800 24px/1 var(--head); color: var(--glow); }
 .gains span { font-size: 11px; color: var(--ice); }
@@ -325,7 +329,7 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 .awards .done i { color: var(--glow); }
 
 /* where the puck is when the picture does not show it */
-.away { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; pointer-events: none; }
+.away { position: fixed; left: -13px; top: -13px; width: 26px; height: 26px; pointer-events: none; }
 .away::before { content: ''; position: absolute; inset: 0; background: var(--glow); clip-path: polygon(30% 0, 100% 50%, 30% 100%, 48% 50%); }
 .is-staged .away { display: none; }
 
@@ -340,6 +344,30 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 .shop-deal { min-height: 100px; gap: 8px; }
 @media (max-aspect-ratio: 1/1) {
   .screen.shop { padding-top: max(28vh, 126px); background: linear-gradient(180deg, transparent 12%, rgba(6,16,31,.94) 36%); }
-  .shop-top { order: -1; }
+  .shop-top { position: absolute; top: 14px; left: 0; padding-inline: inherit; }
+  .shop-top .row { padding: 2px 14px; background: rgba(6, 16, 31, 0.76); }
   .original-rack img { height: 62px; }
 }
+
+/* the title: a quiet dark side for the small type, whatever the picture shows there */
+.foot { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.foot .link { padding: 6px 0; }
+.turn { display: none; }
+@media (min-width: 641px) { .screen.title { background-image: linear-gradient(90deg, rgba(6, 16, 31, 0.96), rgba(6, 16, 31, 0.86) min(600px, 70%), rgba(6, 16, 31, 0.1) min(980px, 100%)), url('../../design/assets/arena-bench.webp'); } }
+.screen.title .menu b { white-space: nowrap; }
+.screen.title .menu span { color: #d5e0ea; }
+.screen.title .fine, .screen.title > .meta { color: #d5e0ea; }
+@media (max-width: 640px) {
+  .screen.title { gap: 22px; background-image: linear-gradient(180deg, rgba(6, 16, 31, 0.55), rgba(6, 16, 31, 0.9) 34%, rgba(6, 16, 31, 0.93)), url('../../design/assets/arena-bench.webp'); }
+  .screen.title .menu button { flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; min-height: 64px; padding: 11px 0; }
+  .screen.title .menu span { font-size: 14px; line-height: 1.35; text-align: left; }
+  .screen.title .fine { font-size: 13px; }
+}
+@media (orientation: portrait) and (pointer: coarse) { .turn { display: block; } }
+.about { max-width: 640px; }
+.about h2 { font-size: clamp(40px, 6vw, 72px); }
+.about p { font-size: 14px; color: var(--steel); }
+.about p b { color: var(--ice); }
+
+/* a phone held sideways: nothing hides behind the camera island */
+.screen { padding-inline: max(clamp(22px, 5vw, 64px), env(safe-area-inset-left)) max(clamp(22px, 5vw, 64px), env(safe-area-inset-right)); }

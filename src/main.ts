@@ -49,7 +49,7 @@ type Screen =
   | 'title' | 'setup' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'game' | 'break' | 'pause' | 'controls' | 'final'
   | 'scene' | 'aftermath' | 'dressingRoom' | 'brief' | 'ending' | 'review'
   | 'shootoutEnd'
-  | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken' | 'shop' | 'awards';
+  | 'about' | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken' | 'shop' | 'awards';
 
 const settings = loadSettings();
 const input = new InputBuffer();
@@ -126,6 +126,7 @@ function show(next: Screen) {
   screen = next;
   const html: Record<Screen, () => string> = {
     title: () => screens.title(profile.money),
+    about: screens.about,
     setup: () => screens.setup(settings),
     opening: hubs.opening,
     locker: hubs.locker,
@@ -140,7 +141,7 @@ function show(next: Screen) {
     ending: () => story.ending(ending(career!)!, !!match, earned),
     review: () => story.review(career!, review(career!), profile.best),
     shootoutEnd: () => screens.shootoutEnd(shootout!, opponent, prize, earned),
-    pause: () => screens.pause(settings, kind),
+    pause: () => screens.pause(settings, kind, view.upright),
     controls: () => screens.controls(settings, waiting),
     final: () => screens.final(match!, opponent, kind === 'career', tasks(), earned, kind === 'career' ? career!.reports[career!.reports.length - 1] : undefined),
     hub: () => hubs.hub(career!, notice, profile.money),
@@ -373,6 +374,7 @@ const actions: Record<string, (value: string) => void> = {
     save(newCareer('player', newSeed(), settings.player));
     show('opening');
   },
+  about: () => show('about'),
   locker: () => show('locker'),
   drills: () => show('drills'),
   practice: startPractice,
@@ -621,6 +623,11 @@ const interrupt = () => {
 };
 window.addEventListener('blur', interrupt);
 window.addEventListener('gamepaddisconnected', interrupt);
+// Turning the phone moves the controls away from under the fingers.
+window.matchMedia('(orientation: portrait)').addEventListener('change', () => {
+  input.releaseAll();
+  if (screen === 'pause') show('pause');
+});
 document.addEventListener('visibilitychange', () => document.hidden && interrupt());
 
 /** An embedded page can be refused the gamepad; that must not stop the game. */
@@ -682,7 +689,7 @@ const chase = (m: MatchState) => (settings.camera === 'ice' && !shootout && skat
 /** The player's command, with the stick turned to fit the camera. */
 function steer(m: MatchState) {
   const command = input.command();
-  const dir = chase(m);
+  const dir = chase(m) ?? (view.upright ? attackDir(m, 0) : null);
   if (dir) command.move = turnStick(command.move, dir);
   return command;
 }
@@ -823,7 +830,7 @@ function frame(now: number) {
   } else if (match && staged) playStage(dt);
   else if (match) {
     const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;
-    view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, aim: settings.aimAid && screen === 'game' && !fastForward ? aimAid(match, pointed) : null, penalty: shootout?.turn, chase: chase(match), closeUps: !practice && !fastForward && (!shootout || !!shootout.results[shootout.turn].at(-1)), calm: calm.matches });
+    view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, aim: settings.aimAid && screen === 'game' && !fastForward ? aimAid(match, pointed) : null, penalty: shootout?.turn, chase: chase(match), attack: attackDir(match, 0), closeUps: !practice && !fastForward && (!shootout || !!shootout.results[shootout.turn].at(-1)), calm: calm.matches });
   }
   if (match && screen === 'game') {
     view.setScore('SCR', match.score, opponent.id, clockOf(match));

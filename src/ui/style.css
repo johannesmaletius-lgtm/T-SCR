@@ -132,8 +132,8 @@ td + td { text-align: right; padding-left: 20px; }
 .has-touch .energy { bottom: auto; top: 84px; }
 
 @media (max-width: 640px) {
-  .task { top: 70px; }
-  .has-touch .energy { top: 142px; }
+  .task { top: 76px; }
+  .has-touch .energy { top: 150px; }
   .hint { display: none; }
   .has-touch .banner.aside, .has-touch.is-shootout .banner.aside { bottom: 226px; } /* above the stick and the buttons */
 }
@@ -343,7 +343,7 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 .shop-floor { gap: 18px; }
 .shop-deal { min-height: 100px; gap: 8px; }
 @media (max-aspect-ratio: 1/1) {
-  .screen.shop { padding-top: max(28vh, 126px); background: linear-gradient(180deg, transparent 12%, rgba(6,16,31,.94) 36%); }
+  .screen.shop { padding-top: max(40vh, 126px); background: linear-gradient(180deg, transparent 12%, rgba(6,16,31,.94) 36%); }
   .shop-top { position: absolute; top: 14px; left: 0; padding-inline: inherit; }
   .shop-top .row { padding: 2px 14px; background: rgba(6, 16, 31, 0.76); }
   .original-rack img { height: 62px; }

@@ -34,7 +34,7 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 
 ## Cameras and aim
 
-- `src/render/camera.ts`: from the stands (`frameShot`), on the ice behind the skater (`chaseShot`, setting `camera`), shootout (`penaltyShot`). The last two look along the rink, so `turnStick` turns the player's stick before it becomes a command; the simulation knows nothing about cameras.
+- `src/render/camera.ts`: from the stands (`frameShot`), on the ice behind the skater (`chaseShot`, setting `camera`), shootout (`penaltyShot`). On a screen higher than wide `uprightShot` replaces the view from the stands: from above, along the rink, attack going up, framed between the plates and the controls. The last three look along the rink, so `turnStick` turns the player's stick before it becomes a command; the simulation knows nothing about cameras.
 - `src/render/aim.ts` asks the same functions as the simulation for the receiver and the corner, so the aid never promises something else.
 
 ## Shootout and difficulty
@@ -62,7 +62,7 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 ## Overall, money and skins (player career)
 
 - `src/career/overall.ts` turns the event ledger into points; 50 points are one Overall (mean of the four skills). The HUD shows the same calculation live that `commit` books at the end.
-- A match that was left or simulated gives no points and no money.
+- A match that was left is finished by the CPU for the team (`Report.auto`): no statistics, tasks, duel, points, money or awards, and trust, form, energy and skills stay as they were. The cup award needs a final he played (`playedFinal`). Reports from older saves are not rewritten.
 - Money and skins live in their own save (`src/career/profile.ts`, `t-scr.profile.v1`) and outlast a career.
 - Awards (`src/career/awards.ts`) and the three stars are read from the ledger of matches the player really played; `grant` pays each award once.
 - Skins (`src/career/skins.ts`) are colours by material name, worn by Christopher only. Shop pictures: `design/assets/skins/README.md`.

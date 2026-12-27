@@ -8,7 +8,7 @@ import { ROUNDS } from '../sim/shootout';
 import { faceoffTaker } from '../sim/stoppage';
 import type { MatchState } from '../sim/types';
 
-const COVERED = { top: 176, bottom: 210 }; // on a phone held upright: plates above, controls below
+const COVERED = { top: 196, bottom: 210 }; // on a phone held upright: plates above, controls below
 
 export interface HudExtra {
   opponent: { id: string; name: string };

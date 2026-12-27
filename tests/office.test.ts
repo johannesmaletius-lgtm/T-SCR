@@ -3,7 +3,7 @@ import { assign, commit, leagueDays, matchConfig, newCareer, nextFixture, placem
 import { FLOOR, account, cashAfter, demand, expiring, nextOffice, plan, proposal, settlement } from '../src/career/closing';
 import { SLOT_POSITIONS, SURNAMES, CLUBS, type ClubId } from '../src/career/data';
 import {
-  SCOUT_FEE, book, chooseGoalie, marketOf, mentor, needs, offerFor, promote, range, rating, rotate, saleOf, scout, sell, sign, teamRating, today, wageBill, whyNotSell, youthOf,
+  SCOUT_FEE, book, chooseGoalie, marketOf, mentor, needs, offerFor, promote, range, rating, rotate, saleOf, scout, sell, sign, teamRating, tiredness, today, wageBill, whyNotSell, youthOf,
 } from '../src/career/office';
 import { parseSave, serialize } from '../src/career/save';
 import { aims, nextTiers, seasonsOf } from '../src/career/seasons';
@@ -252,6 +252,15 @@ describe('rotation and style on the ice', () => {
     }
   });
 
+  it('updates team energy immediately on a manual lineup change', () => {
+    const base = fresh();
+    const c = { ...base, fatigue: 80, squad: base.squad.map(p => ({ ...p, load: base.lineup.includes(p.id) ? 80 : 0 })) };
+    const bench = c.squad.find(p => p.position !== 'G' && !c.lineup.includes(p.id))!;
+    const moved = assign(c, 0, bench.id);
+    expect(moved.fatigue).toBe(tiredness(moved));
+    expect(moved.fatigue).toBeLessThan(c.fatigue);
+  });
+
   it('finds the best legs without playing anybody twice', () => {
     let c = settle(settle(settle(fresh(4, 5), SHORT), SHORT), SHORT);
     const before = teamRating(c, (p, slot) => today(c, p, slot));
@@ -288,7 +297,7 @@ describe('the summer', () => {
     const sums = Object.values(account(over)).reduce((a, b) => a + b, 0);
     expect(over.office!.opening + sums).toBe(cash);
     const renewals = proposal(over);
-    const { after, wages } = plan(over, renewals);
+    const { after, wages, squad } = plan(over, renewals);
     const next = nextOffice(over, renewals, true).career;
     expect(next.budget).toBe(after);
     expect(next.office!.opening).toBe(cash);
@@ -296,7 +305,8 @@ describe('the summer', () => {
     expect(next.history[0]).toMatchObject({ season: 1, place: placement(over)!.place, cash });
     expect(next.long).toBe(true);
     expect(seasonDays(next)).toBe(10);
-    expect(wageBill(next)).toBeGreaterThanOrEqual(wages);
+    expect(wageBill(next)).toBe(wages);
+    expect(next.squad.length).toBe(squad);
     expect(nextOffice(over, renewals, true).career).toEqual(next); // looking twice changes nothing
     expect(nextOffice(next, renewals, true).career).toBe(next);
     sound(next);
@@ -320,7 +330,10 @@ describe('the summer', () => {
       let c = fresh(9, format);
       for (let season = 1; season <= 3; season++) {
         while (nextFixture(c)) c = settle(c, SHORT);
+        const expected = plan(c, {});
         c = nextOffice(c, {}, false).career;
+        expect(wageBill(c)).toBe(expected.wages);
+        expect(c.squad.length).toBe(expected.squad);
         sound(c);
         reload(c);
       }
@@ -414,6 +427,8 @@ describe('damaged saves', () => {
     ['a contract for ever', (c) => (c.squad[0].deal = 99)],
     ['a booking made twice', (c) => c.office.books.push(c.office.books[0])],
     ['an unknown kind of money', (c) => (c.office.books[0].kind = 'gift')],
+    ['a balance not supported by the books', (c) => (c.budget += 1)],
+    ['a corrupted booking amount', (c) => (c.office.books[0].amount += 1)],
     ['an unknown style', (c) => (c.office.style = 'toString')],
     ['markup in a booking', (c) => (c.office.books[0].id = '<b>')],
   ])('are refused with %s', (_, change) => {

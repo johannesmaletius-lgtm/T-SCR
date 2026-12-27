@@ -1,5 +1,5 @@
 import { benchSpot, shiftStart } from './shifts';
-import { DT, attackDir, emit, skaterById } from './state';
+import { DT, activeSkaters, attackDir, emit, skaterById } from './state';
 import { whistle } from './stoppage';
 import type { FoulReason, MatchState, Skater, TeamId } from './types';
 import { dist, fromAngle, normalize, sub } from './vec';
@@ -34,6 +34,9 @@ export function penalise(state: MatchState): boolean {
     // Never fewer than two skaters: a second foul makes the first penalty longer.
     team.box.left = Math.min(team.box.left + penaltySeconds(state), penaltySeconds(state) * 2);
   } else {
+    // With an empty net, two skaters can share the same line slot. Both must leave
+    // that slot when the goalie returns, including during a pending line change.
+    const companion = activeSkaters(state, s.team).find(m => m.id !== s.id && m.slot === s.slot);
     team.box = { id: s.id, role: s.role, left: penaltySeconds(state) };
     emit(state, 'shiftEnd', s.team, { actor: s.id, seconds: state.time - shiftStart(state, s.id) });
     s.onIce = false;
@@ -41,6 +44,10 @@ export function penalise(state: MatchState): boolean {
     s.charge = -1;
     s.anim = 'bench';
     s.pos = boxSpot(s.team);
+    if (companion) {
+      emit(state, 'shiftEnd', s.team, { actor: companion.id, seconds: state.time - shiftStart(state, companion.id) });
+      Object.assign(companion, { onIce: false, leaving: -1, charge: -1, anim: 'bench', pos: benchSpot(s.team) });
+    }
   }
   whistle(state, { x: -attackDir(state, s.team) * 20, z: foul.z > 0 ? 7 : -7 });
   return true;

@@ -7,7 +7,7 @@ import { endPenalty, penalise, updatePenalties } from './penalties';
 import { pullGoalies } from './pulled';
 import { createRng } from './rng';
 import { createRoster, defaultSquads } from './roster';
-import { enforce } from './rules';
+import { enforceBeforePickup, enforceAfterPickup } from './rules';
 import { callChange, updateShifts } from './shifts';
 import { DT, PLAYER_ID, active, activeSkaters, attackDir, emit, skaterById } from './state';
 import { faceoffTaker, nearestDot, setupFaceoff, whistle } from './stoppage';
@@ -172,10 +172,11 @@ function play(state: MatchState, command: Command) {
   separateSkaters(state);
 
   const scorer = movePuck(state);
+  if (enforceBeforePickup(state, scorer)) return;
   if (scorer !== null) return goal(state, scorer);
   contestPuck(state);
   bookCarry(state);
-  if (enforce(state)) return;
+  if (enforceAfterPickup(state)) return;
 
   updateShifts(state);
   updatePenalties(state);

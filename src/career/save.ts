@@ -74,6 +74,7 @@ function valid(c: any): c is Career {
   if (!open && (c.matchday !== seasonDays(c) + 1 || !placement(c))) return false;
 
   if ((c.mode === 'manager') !== (c.office !== undefined) || (c.office && !office(c.office))) return false;
+  if (c.office && Math.abs(c.budget - c.office.books.reduce((sum: number, entry: { amount: number }) => sum + entry.amount, c.office.opening)) > 1e-6) return false;
   if (c.office && !c.squad.every((p: any) => [p.age, p.top, p.load].every(isNumber) && isCount(p.deal) && p.deal >= 1 && p.deal <= 3)) return false;
 
   const slots = c.mode === 'manager' && c.format === 5 ? 10 : 6;

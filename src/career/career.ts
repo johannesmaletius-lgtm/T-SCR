@@ -9,7 +9,7 @@ import { CLUBS, ECONOMY, LINE_POSITIONS, SCR_PLAYERS, club, type ClubId, type Sq
 import { handicap, knockRisk, nextLineup, rivalOf, shiftsFor, tasksFor, trustFrom } from './story';
 import { develop, matchPay, overallOf, pointsLog, totalPoints } from './overall';
 import { checkTask, type TaskId } from './tasks';
-import { afterMatch, equip, onForm, trainSquad, type Kind, type Office } from './office';
+import { afterMatch, equip, onForm, tiredness, trainSquad, type Kind, type Office } from './office';
 import { withDifficulty, type Difficulty } from './difficulty';
 
 export { sign } from './office';
@@ -506,7 +506,8 @@ export function assign(c: Career, slot: number, playerId: string): Career {
   const from = lineup.indexOf(playerId);
   if (from >= 0) lineup[from] = lineup[slot];
   lineup[slot] = playerId;
-  return { ...c, lineup };
+  const next = { ...c, lineup };
+  return c.mode === 'manager' ? { ...next, fatigue: tiredness(next) } : next;
 }
 
 export interface Standing {

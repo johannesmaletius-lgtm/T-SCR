@@ -45,7 +45,8 @@ describe('saves', () => {
   it('keeps player and manager careers apart', () => {
     const store = memory();
     storeCareer(store, fresh('player'));
-    storeCareer(store, { ...fresh('manager'), budget: 1234 });
+    const manager = fresh('manager');
+    storeCareer(store, { ...manager, budget: 1234, office: { ...manager.office!, opening: 1234 } });
     expect(loadCareer(store, 'player').career!.budget).not.toBe(1234);
     expect(loadCareer(store, 'manager').career!.budget).toBe(1234);
   });

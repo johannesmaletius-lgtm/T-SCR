@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { brightness, inkOf } from '../career/colours';
 import { STANDS, type Side } from './crowd';
+import type { Hall } from './rinkMesh';
 
 /** The hall around the rink: stands, timber roof, lamps and the scoreboard. Stylised, not surveyed. */
 
@@ -43,7 +45,7 @@ function repeat(map: THREE.Texture, x: number, y: number) {
   return map;
 }
 
-function stand(side: Side, wood: THREE.Material, concrete: THREE.Material, seat: THREE.Material): THREE.Group {
+function stand(side: Side, wood: THREE.Material, concrete: THREE.Material, seat: THREE.Material, cloth: THREE.Material): THREE.Group {
   const s = STANDS[side];
   const group = new THREE.Group();
   const seated = side === 'north' || side === 'south';
@@ -73,6 +75,12 @@ function stand(side: Side, wood: THREE.Material, concrete: THREE.Material, seat:
   add(steps, side === 'north' ? wood : concrete);
   add(benches, side === 'north' ? wood : seat);
   add(rails, seat);
+  // Cloth of the supporters over the front rail.
+  const banner = new THREE.PlaneGeometry(s.half * 2, 0.86);
+  const uv = banner.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * Math.round((s.half * 2) / 14.5));
+  const hung = new THREE.Mesh(banner.translate(0, s.base + 0.3, front + 0.06), cloth);
+  group.add(hung);
   group.rotation.y = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 }[side];
   return group;
 }
@@ -154,13 +162,17 @@ export class Arena {
   private above = new THREE.Group(); // roof, lamps, scoreboard: only for shots from below
   private bulbs = new THREE.MeshBasicMaterial({ color: 0xffffff });
   private shine: THREE.MeshBasicMaterial;
+  private seat = new THREE.MeshLambertMaterial({ color: 0x174d9c });
+  private cloth = canvas(1024, 64, () => {});
+  private hall = '';
   private board!: { g: CanvasRenderingContext2D; map: THREE.CanvasTexture; shown: string };
 
   constructor() {
     const wood = new THREE.MeshLambertMaterial({ map: repeat(planks([122, 88, 62], 8), 6, 1) });
     const concrete = new THREE.MeshLambertMaterial({ color: 0x3a4250 });
-    const seat = new THREE.MeshLambertMaterial({ color: 0x174d9c });
-    for (const side of ['north', 'south', 'east', 'west'] as const) this.group.add(stand(side, wood, concrete, seat));
+    this.cloth.wrapS = THREE.RepeatWrapping;
+    const cloth = new THREE.MeshLambertMaterial({ map: this.cloth });
+    for (const side of ['north', 'south', 'east', 'west'] as const) this.group.add(stand(side, wood, concrete, this.seat, cloth));
     this.group.add(walls());
 
     this.above.add(roof());
@@ -198,6 +210,28 @@ export class Arena {
     }
     cube.add(new THREE.Mesh(boxes([[4.6, 0.16, 4.6, 0, 12.62, 0], [4.6, 0.16, 4.6, 0, 10.18, 0], [0.08, 3, 0.08, 1.8, 14, 1.8], [0.08, 3, 0.08, -1.8, 14, -1.8]]), new THREE.MeshLambertMaterial({ color: 0x1b2230 })));
     return cube;
+  }
+
+  /** Seats and cloth in the colours of the club that plays here. */
+  dress({ id, name, kit }: Hall) {
+    if (this.hall === id) return;
+    this.hall = id;
+    this.seat.color.setHex(inkOf(kit)).multiplyScalar(0.8);
+    const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+    const g = (this.cloth.image as HTMLCanvasElement).getContext('2d')!;
+    const ground = brightness(kit.jersey) < 0.7 ? kit.jersey : kit.dark;
+    const ink = ground === kit.jersey ? kit.trim : kit.jersey;
+    g.fillStyle = css(ground);
+    g.fillRect(0, 0, 1024, 64);
+    g.fillStyle = css(ink);
+    g.fillRect(0, 52, 1024, 5);
+    g.font = '800 38px "Barlow Condensed", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.letterSpacing = '6px';
+    g.fillText(name.toUpperCase(), 512, 28);
+    for (const x of [96, 928]) for (let i = -2; i <= 2; i++) g.fillRect(x + i * 26 - 8, 14, 16, 26);
+    this.cloth.needsUpdate = true;
   }
 
   setScore(home: string, score: [number, number], away: string, clock: string) {

@@ -4,7 +4,7 @@ import { GOAL, PUCK_RADIUS } from './rink';
 import { DT, activeSkaters, attackDir, emit, skaterById } from './state';
 import { whistle } from './stoppage';
 import { idleCommand, type Command, type MatchState, type Skater, type TeamId } from './types';
-import { angleOf, clamp, dist, distToSegment, length, normalize, sub } from './vec';
+import { angleOf, clamp, dist, distToSegment, length, normalize, sub, type Vec } from './vec';
 
 // Balance knobs.
 const REACTION = 0.2; // seconds before a goalie reads a shot
@@ -172,6 +172,14 @@ function save(state: MatchState, g: Skater) {
   puck.intended = null;
 }
 
+/** Whether a pass from `from` to `to` would go through or against the own net at the end `end`. */
+function throughNet(from: Vec, to: Vec, end: number): boolean {
+  const [before, after] = [GOAL.line - from.x * end, to.x * end - GOAL.line];
+  if (after <= -0.3) return false; // stays in front of it
+  const share = clamp(before / Math.max(0.01, before + after), 0, 1);
+  return Math.abs(from.z + (to.z - from.z) * share) < GOAL.halfMouth + 0.4;
+}
+
 function holdPuck(state: MatchState, g: Skater): boolean {
   const dir = attackDir(state, g.team);
   moveSkater(state, g, idleCommand());
@@ -179,7 +187,7 @@ function holdPuck(state: MatchState, g: Skater): boolean {
   g.ai.held += DT;
   const foes = activeSkaters(state, foeOf(g.team));
   const crowded = foes.some((f) => dist(f.pos, g.pos) < 3);
-  const mates = activeSkaters(state, g.team).filter((m) => m.leaving < 0);
+  const mates = activeSkaters(state, g.team).filter((m) => m.leaving < 0 && !throughNet(state.puck.pos, m.pos, -dir));
   if ((crowded && g.ai.held > 0.4) || (!mates.length && g.ai.held > 1.5)) {
     g.ai.held = 0;
     whistle(state, { x: -dir * 20, z: (Math.sign(state.puck.pos.z) || 1) * 7 });

@@ -118,9 +118,15 @@ export function createModelPlayer(gltf: GLTF, kit: Kit, skater: Skater): PlayerM
   group.add(model);
 
   const animator = new Animator(model, clipsOf(gltf), mirrored, skater.role === 'G');
+  const pair = (a: string, b: string) => {
+    const [first, second] = [model.getObjectByName(a), model.getObjectByName(b)];
+    return first && second ? ([first, second] as [THREE.Object3D, THREE.Object3D]) : undefined;
+  };
   return {
     group,
     animator,
+    feet: pair('footL', 'footR'),
+    stick: pair('stick', 'gripR'),
     pose: (s, dt, context) => animator.update(s, dt, context),
   };
 }

@@ -1,5 +1,9 @@
 import * as THREE from 'three';
+import boardsWear from '../../design/assets/arena/boards-wear.webp';
+import iceWear from '../../design/assets/arena/ice-wear.webp';
+import { inkOf, type ClubKit } from '../career/colours';
 import { GOAL, RINK } from '../sim/rink';
+import { signOf } from '../ui/clubMark';
 
 // Ice, lines, boards, glass, goals and benches. The hall around it is in arena.ts.
 
@@ -24,6 +28,47 @@ const flat = (mesh: THREE.Mesh, y: number) => {
 
 const paint = (color: number, opacity = 1) =>
   new THREE.MeshLambertMaterial({ color, transparent: opacity < 1, opacity, emissive: color, emissiveIntensity: 0.12 });
+
+/** Lays scratches and scuffs over a material. `amount` can change while the game runs. */
+function addWear(material: THREE.MeshStandardMaterial, url: string, mean: number, amount: { value: number }, across = false) {
+  const wear = new THREE.TextureLoader().load(url);
+  wear.anisotropy = 8;
+  if (across) wear.wrapS = THREE.RepeatWrapping;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { wear: { value: wear }, amount });
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D wear; uniform float amount;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float worn = (texture2D(wear, vMapUv).r - ${mean.toFixed(3)}) * amount;
+        diffuseColor.rgb *= 1.0 + worn;`);
+  };
+}
+
+/** Texture coordinates that run along the boards in eight-meter pieces, round the corners too. */
+function unroll(geometry: THREE.BufferGeometry, height: number) {
+  const position = geometry.getAttribute('position');
+  const straight = [RINK.halfLength - RINK.corner, RINK.halfWidth - RINK.corner];
+  const quarter = (Math.PI / 2) * RINK.corner;
+  const round = 4 * (straight[0] + straight[1] + quarter);
+  const pieces = Math.round(round / 8);
+  /** Way along the boards, starting in the middle of the right end. */
+  const along = (x: number, y: number) => {
+    const cx = Math.max(0, Math.abs(x) - straight[0]);
+    const cy = Math.max(0, Math.abs(y) - straight[1]);
+    const first = cx > 0 && cy > 0 ? straight[1] + Math.atan2(cy, cx) * RINK.corner : cy > 0 ? straight[1] + quarter + straight[0] - Math.abs(x) : Math.abs(y);
+    const half = round / 2;
+    const upper = x >= 0 ? first : half - first;
+    return y >= 0 ? upper : round - upper;
+  };
+  const uv = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i += 3) {
+    const way = [0, 1, 2].map((j) => along(position.getX(i + j), position.getY(i + j)));
+    // A triangle over the seam would squeeze the whole picture into itself.
+    if (Math.max(...way) - Math.min(...way) > round / 2) way.forEach((w, j) => w < round / 2 && (way[j] += round));
+    way.forEach((w, j) => uv.set([(w / round) * pieces, position.getZ(i + j) / height], (i + j) * 2));
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
 
 function wall(height: number, thickness: number, grow: number, material: THREE.Material, y: number) {
   const shape = roundedRect(new THREE.Shape(), RINK.halfLength + grow + thickness, RINK.halfWidth + grow + thickness, RINK.corner + grow + thickness);
@@ -72,6 +117,12 @@ function lines(rink: THREE.Group) {
   }
 }
 
+/** Where the net was hit and how far it gives way, in meters. */
+export interface Bulge {
+  hit: { value: THREE.Vector3 };
+  push: { value: number };
+}
+
 function goal(end: 1 | -1) {
   const group = new THREE.Group();
   const frame = new THREE.MeshStandardMaterial({ color: 0xb55436, roughness: 0.5 });
@@ -94,26 +145,44 @@ function goal(end: 1 | -1) {
   bar(v(GOAL.line, h, -w), v(GOAL.line, h, w));
   bar(v(back, h * 0.55, -w), v(back, h * 0.55, w));
 
+  // A finer net than the posts need, so that it can bulge where the puck hits it.
   const points: THREE.Vector3[] = [];
-  for (let i = 0; i <= 10; i++) {
-    const z = -w + (2 * w * i) / 10;
-    points.push(v(GOAL.line, h, z), v(back, h * 0.55, z), v(back, h * 0.55, z), v(back, 0, z));
+  const [across, up, deep] = [14, 6, 5];
+  const roofAt = (i: number, z: number) => v(GOAL.line + (GOAL.depth * i) / deep, h - (h * 0.45 * i) / deep, z);
+  const backAt = (i: number, z: number) => v(back, (h * 0.55 * i) / up, z);
+  for (let i = 0; i <= across; i++) {
+    const z = -w + (2 * w * i) / across;
+    for (let j = 0; j < deep; j++) points.push(roofAt(j, z), roofAt(j + 1, z));
+    for (let j = 0; j < up; j++) points.push(backAt(j, z), backAt(j + 1, z));
+    if (i === across) break;
+    const next = -w + (2 * w * (i + 1)) / across;
+    for (let j = 1; j <= deep; j++) points.push(roofAt(j, z), roofAt(j, next));
+    for (let j = 1; j < up; j++) points.push(backAt(j, z), backAt(j, next));
   }
-  for (let i = 1; i <= 4; i++) {
-    const y = (h * 0.55 * i) / 4;
-    points.push(v(back, y, -w), v(back, y, w));
-    for (const z of [-w, w]) points.push(v(GOAL.line, (h * i) / 4, z), v(back, y, z));
+  for (const z of [-w, w]) {
+    for (let i = 1; i <= up; i++) points.push(v(GOAL.line, (h * i) / up, z), v(back, (h * 0.55 * i) / up, z));
+    for (let i = 1; i < deep; i++) points.push(v(GOAL.line + (GOAL.depth * i) / deep, 0, z), roofAt(i, z));
   }
-  const net = new THREE.LineSegments(
-    new THREE.BufferGeometry().setFromPoints(points),
-    new THREE.LineBasicMaterial({ color: 0x5c6b80, transparent: true, opacity: 0.55 }),
-  );
+  const bulge: Bulge = { hit: { value: new THREE.Vector3() }, push: { value: 0 } };
+  const threads = new THREE.LineBasicMaterial({ color: 0x5c6b80, transparent: true, opacity: 0.55 });
+  threads.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, bulge);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 hit; uniform float push;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 gap = position - hit;
+        transformed.x += ${end.toFixed(1)} * push * exp(-dot(gap, gap) * 2.6) * smoothstep(${GOAL.line.toFixed(1)}, ${back.toFixed(1)}, abs(position.x));`);
+  };
+  const net = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), threads);
+  group.userData.bulge = bulge;
   group.add(net);
   return group;
 }
 
+const css = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+
 /** Freshly resurfaced ice: faint swirls, old scratches and the soft reflection of the lamps. */
-function iceTexture(name = 'SCR') {
+function iceTexture(name = 'SCR', ink = 0x174d9c) {
   const c = document.createElement('canvas');
   c.width = 2048;
   c.height = 1024;
@@ -145,16 +214,33 @@ function iceTexture(name = 'SCR') {
     g.arc(x, z, r, from, from + 0.2 + next() * 0.7);
     g.stroke();
   }
-  g.save();
-  g.translate(...at(0, 0));
-  g.scale(1, 1);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = '800 150px "Barlow Condensed", sans-serif';
-  g.fillStyle = 'rgba(23,77,156,0.2)';
-  g.fillText(name, 0, 8);
-  g.restore();
   const map = new THREE.CanvasTexture(c);
+  const [mx, mz] = at(0, 0);
+  const sign = signOf(name);
+  if (sign) {
+    // The invented clubs have a mark of their own; it is painted under the ice in their colour.
+    const image = new Image();
+    image.onload = () => {
+      const paint = document.createElement('canvas');
+      paint.width = paint.height = 256;
+      const p = paint.getContext('2d')!;
+      p.drawImage(image, 0, 0, 256, 256);
+      p.globalCompositeOperation = 'source-in';
+      p.fillStyle = css(ink);
+      p.fillRect(0, 0, 256, 256);
+      g.globalAlpha = 0.24;
+      g.drawImage(paint, mx - 125, mz - 125, 250, 250);
+      map.needsUpdate = true;
+    };
+    image.src = sign;
+  } else {
+    g.globalAlpha = 0.2;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '800 150px "Barlow Condensed", sans-serif';
+    g.fillStyle = css(ink);
+    g.fillText(name, mx, mz + 8);
+  }
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
   // Shape coordinates are meters; the texture covers the whole sheet.
@@ -164,12 +250,12 @@ function iceTexture(name = 'SCR') {
 }
 
 /** Plain lettering on the far boards. No sponsors. */
-function lettering(text: string, x: number, width: number) {
+function lettering(text: string, x: number, width: number, ink: number) {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 128;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#174d9c';
+  g.fillStyle = css(ink);
   g.font = '800 104px "Barlow Condensed", sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -199,10 +285,16 @@ function posts() {
   return mesh;
 }
 
-/** Whose hall it is: the name on the ice and on the boards. */
-export function letter(rink: THREE.Group, id: string, name: string, town: string) {
+export interface Hall {
+  id: string;
+  name: string;
+  town: string;
+  kit: ClubKit;
+}
+
+/** Whose hall it is: the name on the boards, the mark under the ice and the colour of the rail. */
+export function letter(rink: THREE.Group, { id, name, town, kit }: Hall) {
   if (rink.userData.hall === id) return;
-  const first = !rink.userData.hall;
   rink.userData.hall = id;
   for (const old of (rink.userData.boards ?? []) as THREE.Mesh[]) {
     rink.remove(old);
@@ -211,36 +303,52 @@ export function letter(rink: THREE.Group, id: string, name: string, town: string
     m.map?.dispose();
     m.dispose();
   }
-  const boards = [lettering(name, -15.5, 8), lettering(town, 0, 8), lettering(name, 15.5, 8)];
+  const ink = inkOf(kit);
+  const boards = [lettering(name.toUpperCase(), -15.5, 8, ink), lettering(town.toUpperCase(), 0, 8, ink), lettering(name.toUpperCase(), 15.5, 8, ink)];
   rink.userData.boards = boards;
   rink.add(...boards);
-  if (first) return; // the ice was just drawn
+  (rink.userData.rail as THREE.MeshStandardMaterial).color.setHex(ink);
   const ice = (rink.userData.ice as THREE.Mesh).material as THREE.MeshStandardMaterial;
   ice.map?.dispose();
-  ice.map = iceTexture(id);
-  ice.needsUpdate = true;
+  ice.map = iceTexture(id, ink);
+}
+
+/** Doors and marks of the two benches and penalty boxes, in the colours the teams wear. */
+export function dressBenches(rink: THREE.Group, colours: [number, number]) {
+  (rink.userData.benches as THREE.Material[][]).forEach((list, team) => {
+    for (const m of list as THREE.MeshLambertMaterial[]) {
+      m.color.setHex(colours[team]);
+      if (m.emissive.getHex()) m.emissive.setHex(colours[team]); // the marks on the ice shine a little, the doors do not
+    }
+  });
 }
 
 export function createRink(): THREE.Group {
   const rink = new THREE.Group();
 
-  const ice = flat(
-    new THREE.Mesh(
-      new THREE.ShapeGeometry(roundedRect(new THREE.Shape(), RINK.halfLength, RINK.halfWidth, RINK.corner), 24),
-      new THREE.MeshStandardMaterial({ map: iceTexture(), roughness: 0.42, metalness: 0 }),
-    ),
-    0,
-  );
+  const surface = new THREE.MeshStandardMaterial({ map: iceTexture(), roughness: 0.42, metalness: 0 });
+  const worn = { value: 1.5 };
+  addWear(surface, iceWear, 0.908, worn);
+  rink.userData.worn = worn;
+  const ice = flat(new THREE.Mesh(new THREE.ShapeGeometry(roundedRect(new THREE.Shape(), RINK.halfLength, RINK.halfWidth, RINK.corner), 24), surface), 0);
   ice.receiveShadow = true;
   rink.add(ice);
   rink.userData.ice = ice;
   lines(rink);
 
-  rink.add(wall(1.05, 0.14, 0, new THREE.MeshStandardMaterial({ color: 0xe3e9f1, roughness: 0.6 }), 0));
+  const white = document.createElement('canvas'); // a map switches the texture coordinates on
+  white.width = white.height = 1;
+  const plastic = new THREE.MeshStandardMaterial({ color: 0xe3e9f1, roughness: 0.6, map: new THREE.CanvasTexture(white) });
+  white.getContext('2d')!.fillStyle = '#fff';
+  white.getContext('2d')!.fillRect(0, 0, 1, 1);
+  addWear(plastic, boardsWear, 0.882, { value: 3.2 }, true);
+  const boards = wall(1.05, 0.14, 0, plastic, 0);
+  unroll(boards.geometry, 1.05);
+  rink.add(boards);
   rink.add(wall(0.2, 0.15, -0.015, new THREE.MeshLambertMaterial({ color: 0x8fa3b8 }), 0));
   rink.add(posts());
-  letter(rink, 'SCR', 'SC RIESSERSEE', 'GARMISCH');
-  rink.add(wall(0.09, 0.18, -0.02, new THREE.MeshStandardMaterial({ color: 0x174d9c }), 1.05));
+  rink.userData.rail = new THREE.MeshStandardMaterial({ color: 0x174d9c });
+  rink.add(wall(0.09, 0.18, -0.02, rink.userData.rail, 1.05));
 
   // Glass only on the far side and the ends, so nothing sits between camera and puck.
   const glass = wall(1.1, 0.02, 0.06, new THREE.MeshBasicMaterial({ color: 0xb9c9d8, transparent: true, opacity: 0.1, depthWrite: false }), 1.14);
@@ -248,16 +356,21 @@ export function createRink(): THREE.Group {
   glass.geometry = clipNearSide(glass.geometry as THREE.ExtrudeGeometry);
   rink.add(glass);
 
-  rink.add(goal(1), goal(-1));
+  const nets = [goal(1), goal(-1)];
+  rink.add(...nets);
+  rink.userData.nets = nets.map((n) => n.userData.bulge as Bulge);
 
   // Bench doors: where a skater has to go for a change.
-  for (const [x, color] of [[-6, 0x174d9c], [6, 0x6b7280]] as const) {
+  const benches: THREE.Material[][] = [[], []];
+  rink.userData.benches = benches;
+  for (const [x, color, team] of [[-6, 0x174d9c, 0], [6, 0x6b7280, 1]] as const) {
     const door = new THREE.Mesh(new THREE.BoxGeometry(4, 0.12, 0.5), new THREE.MeshStandardMaterial({ color }));
     door.position.set(x, 1.12, -RINK.halfWidth - 0.35);
     rink.add(door);
     const marker = flat(new THREE.Mesh(new THREE.PlaneGeometry(4, 0.5), paint(color, 0.5)), 0.007);
     marker.position.set(x, 0.007, -RINK.halfWidth + 0.35);
     rink.add(marker);
+    benches[team].push(door.material, marker.material as THREE.Material);
   }
 
   // Players' benches behind the far boards, penalty boxes across the ice.
@@ -267,10 +380,11 @@ export function createRink(): THREE.Group {
     seat.position.set(x, 0.62, -RINK.halfWidth - 1.5);
     rink.add(seat);
   }
-  for (const [x, color] of [[-4, 0x174d9c], [4, 0x6b7280]] as const) {
+  for (const [x, color, team] of [[-4, 0x174d9c, 0], [4, 0x6b7280, 1]] as const) {
     const mark = flat(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.3), paint(color, 0.45)), 0.007);
     mark.position.set(x, 0.007, RINK.halfWidth - 0.3);
     rink.add(mark);
+    benches[team].push(mark.material as THREE.Material);
   }
 
   const floor = flat(new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: 0x1c2432 })), -0.05);

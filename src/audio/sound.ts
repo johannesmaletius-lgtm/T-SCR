@@ -6,11 +6,13 @@ export class Sound {
   enabled = true;
   private ctx: AudioContext | null = null;
   private out!: GainNode;
+  private to!: AudioNode; // where the current cue goes: straight out, or a bit to one side
   private crowd!: GainNode;
   private noise!: AudioBuffer;
   private edges!: GainNode;
   private music!: GainNode;
   private nextClap = 0;
+  private nextOoh = 0;
   private nextChord = 0;
   private chord = 0;
   private playing = false;
@@ -27,6 +29,7 @@ export class Sound {
     this.out = ctx.createGain();
     this.out.gain.value = 0.5;
     this.out.connect(ctx.destination);
+    this.to = this.out;
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -112,9 +115,22 @@ export class Sound {
     this.edges.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
   }
 
-  play(cue: Cue) {
+  /** `pan` -1..1: where it happens, seen from the stands. */
+  play(cue: Cue, pan = 0) {
     if (!this.ctx || !this.enabled) return;
     const t = this.ctx.currentTime;
+    this.to = this.out;
+    if (pan && this.ctx.createStereoPanner) {
+      const side = this.ctx.createStereoPanner();
+      side.pan.value = pan;
+      side.connect(this.out);
+      this.to = side;
+    }
+    this.sing(cue, t);
+    this.to = this.out;
+  }
+
+  private sing(cue: Cue, t: number) {
     switch (cue) {
       case 'stick':
         return this.burst(t, 2600, 0.05, 0.5);
@@ -141,8 +157,27 @@ export class Sound {
         this.horn(t, 0.6);
         this.song(t);
         return this.swell(t, 0.5, 2.8);
+      case 'away':
+        // Not our hall: no organ, but our block is there.
+        this.horn(t, 0.35);
+        this.swell(t, 0.4, 2.4);
+        for (const at of [0, 2, 4, 5, 6]) this.clap(t + 0.5 + at * 0.24, 0.16);
+        return;
       case 'against':
-        return this.swell(t, 0.12, 1.2);
+        this.voices(t, [175, 131], 1.5, 0.1);
+        return this.swell(t, 0.1, 1.2);
+      case 'cheer':
+        return this.swell(t, 0.42, 2.2);
+      case 'ooh':
+        // Shots can come in quick succession; one breath at a time.
+        if (t < this.nextOoh) return;
+        this.nextOoh = t + 2.2;
+        return this.voices(t + 0.12, [220, 165], 1.1, 0.09);
+      case 'boo':
+        return this.voices(t + 0.2, [147, 139], 1.8, 0.1);
+      case 'scrape':
+        this.burst(t, 5200, 0.26, 0.2);
+        return this.burst(t + 0.03, 2900, 0.3, 0.12);
     }
   }
 
@@ -150,7 +185,7 @@ export class Sound {
     const gain = this.ctx!.createGain();
     gain.gain.setValueAtTime(level, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + seconds);
-    gain.connect(this.out);
+    gain.connect(this.to);
     return gain;
   }
 
@@ -200,6 +235,36 @@ export class Sound {
     }
   }
 
+  /** Many throats on one vowel, sliding from the first pitch to the second. */
+  private voices(t: number, [from, to]: [number, number], seconds: number, level: number) {
+    const ctx = this.ctx!;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(level, t + 0.16);
+    gain.gain.setValueAtTime(level, t + seconds * 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    gain.connect(this.to);
+    const mouths = [[430, 5], [820, 7]].map(([frequency, q]) => {
+      const mouth = ctx.createBiquadFilter();
+      mouth.type = 'bandpass';
+      mouth.frequency.value = frequency;
+      mouth.Q.value = q;
+      mouth.connect(gain);
+      return mouth;
+    });
+    for (let i = 0; i < 9; i++) {
+      const osc = ctx.createOscillator();
+      const own = (i % 3 === 2 ? 0.5 : 1) * (0.94 + Math.random() * 0.12);
+      const late = Math.random() * 0.12;
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(from * own, t);
+      osc.frequency.linearRampToValueAtTime(to * own, t + seconds);
+      for (const mouth of mouths) osc.connect(mouth);
+      osc.start(t + late);
+      osc.stop(t + seconds);
+    }
+  }
+
   private swell(t: number, level: number, seconds: number) {
     const source = this.ctx!.createBufferSource();
     source.buffer = this.noise;
@@ -212,7 +277,7 @@ export class Sound {
     gain.gain.setValueAtTime(0.001, t);
     gain.gain.exponentialRampToValueAtTime(level, t + 0.25);
     gain.gain.exponentialRampToValueAtTime(0.001, t + seconds);
-    source.connect(filter).connect(gain).connect(this.out);
+    source.connect(filter).connect(gain).connect(this.to);
     source.start(t);
     source.stop(t + seconds);
   }

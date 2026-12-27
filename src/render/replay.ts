@@ -1,9 +1,37 @@
+import type { Angle } from './director';
 import type { MatchState, Phase, Skater } from '../sim/types';
 
 const LENGTH = 200; // ticks kept: a good three seconds
-export const REPLAY_SPEED = 0.42;
 const SHOWN = 135; // ticks shown before the puck crosses the line
 const AFTER = 30; // and after it
+
+/** The build-up first, then the goal itself again, slower and from behind the net. Ticks count from the puck crossing the line. */
+const TAKES = [
+  { angle: 'corner', from: -SHOWN, to: 12, speed: 0.62 },
+  { angle: 'net', from: -42, to: AFTER - 1, speed: 0.34 },
+] as const satisfies { angle: Angle; from: number; to: number; speed: number }[];
+
+export interface Moment {
+  at: number; // position in the recorded frames, with a fraction
+  angle: Angle;
+  t: number; // seconds since the cut
+  speed: number;
+}
+
+const lengths = (frames: number) => TAKES.map(({ from, to, speed }) => (to - Math.max(from, AFTER - frames)) / 60 / speed);
+
+/** Seconds the replay of so many recorded frames takes. */
+export const replayLength = (frames: number) => lengths(frames).reduce((a, b) => a + b, 0);
+
+/** Which recorded frame to show after `t` seconds, and from where. */
+export function replayMoment(frames: number, t: number): Moment {
+  const line = frames - AFTER;
+  const [first] = lengths(frames);
+  const i = t < first ? 0 : 1;
+  const { angle, from, to, speed } = TAKES[i];
+  const since = t - (i ? first : 0);
+  return { at: Math.min(line + to, Math.max(0, line + from) + since * 60 * speed), angle, t: since, speed };
+}
 
 type Frame = Pick<MatchState, 'tick' | 'timer' | 'period' | 'clock'> & { phase: Phase; skaters: Skater[]; puck: MatchState['puck'] };
 

@@ -25,12 +25,18 @@ Rink: 60 × 30 m, corner radius 8.5 m, goal lines 4 m from the end boards. Blue 
 ## Ice effects and close-ups
 
 `src/render/iceEffects.ts` (snow, skate marks, goal lamp) and `src/render/director.ts` (goal and centre-faceoff cameras) only read the match state.
+Marks and snow come from the feet of the model (`footL`, `footR`), not from the middle of the skater. `src/render/ribbon.ts` draws the arc of the blade in a shot and the way of the puck in a replay.
+`ice-wear.webp` and `boards-wear.webp` are laid over ice and boards in the shader; the ice gets worse until the end of a period and is fresh after the break.
 Close-ups switch on once `skater.glb` is loaded; reduced motion and practice keep the broadcast view.
 Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 
 ## Staging
 
-`main.ts` puts a camera shot on stage (`entrance`, `replay`, `final`) while the simulation stands still. `src/render/replay.ts` records the last seconds of a match; `src/render/arena.ts` and `crowd.ts` build the hall. `crowdLevel` in `director.ts` drives both the stands and the sound. Reduced motion skips all staged shots.
+`main.ts` puts a camera shot on stage (`entrance`, `replay`, `final`) while the simulation stands still. `src/render/replay.ts` records the last seconds of a match; `src/render/arena.ts` and `crowd.ts` build the hall. `standsOf` in `director.ts` drives both the stands and the sound: the block of the hosts and the block of the visitors each have a mood of their own. Reduced motion skips all staged shots.
+
+- A replay shows the goal twice (`replayMoment`): from the corner, then slower from behind the net, on the side the puck did not go in.
+- `Occasion.away` puts the match into the opponents' hall. `src/career/colours.ts` decides what the visitors wear when two kits are too much alike and which colour is dark enough for lettering.
+- `src/render/pace.ts` lowers the resolution, never the simulation, when pictures come too slowly. From the stands figures are drawn with fewer triangles, near the ice with all of them. Pages that cover the hall are not rendered behind.
 
 ## Cameras and aim
 

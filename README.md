@@ -33,7 +33,7 @@ npm test
 
 Keys: WASD/arrows skate, J pass or call, K/Space shot (hold; held before the pass arrives it is a one-timer), L check, with the puck a deke, Shift sprint, Q switch (team mode), C line change, F bench speed, V camera (stands or ice; upright: from above or ice), Esc pause. At the faceoff press pass or shot when the puck touches the ice, not before.
 
-`npm run smoke` plays the built game in a browser; `npm run smoke -- season phones wardrobe` runs single parts, `npm run smoke -- playedSeason` plays all six matches to the end and `npm run smoke -- threeSeasons` plays three seasons in a row (about two minutes each); `npm run smoke -- managerSeasons` does the same for the manager, in both modes.
+`npm run smoke` plays the built game in a browser; `npm run smoke -- season phones wardrobe` runs single parts, `npm run smoke -- playedSeason` plays all six matches to the end and `npm run smoke -- threeSeasons` plays three seasons in a row (about two minutes each); `npm run smoke -- managerSeasons` does the same for the manager, in both modes; `npm run smoke -- halls` looks at an away hall and a goal replay.
 
 ## Saves and privacy
 

@@ -19,7 +19,8 @@ Still open: a check on a physical iPhone with Safari ([list](docs/RELEASE-CANDID
 - **Overall and shop:** every action on the ice moves Christopher's Overall live; matches pay play money for skins. There is no real money anywhere in the game.
 - **Manager:** lineup, tactic, training, one signing, lead the match or simulate it; same league and playoffs.
 - **A match you leave** is finished by the CPU and counts for the team only: no tasks, grades, duel, awards, Overall or money, and trust, form and energy stay as they were.
-- Every opponent plays differently. Checks from behind or away from the puck are penalties: the team plays short-handed.
+- **3 against 3 or 5 against 5:** the quick game stays the default. The optional full game has complete lines, power-play formations, offside and icing, as simplified rules of this game, not of any league. Chosen before a quick match, or once for a whole career; older careers stay 3 against 3.
+- Every opponent has its own way to play (forechecking, compact, counter, combination, strong power play); the briefing says what helps against it. Checks from behind or away from the puck are penalties: the team plays short-handed.
 - Time on the bench runs six times as fast (F or a tap for normal speed). Entrance, goal replay and final shot can be skipped with any key.
 - Synthesised match sounds and our own goal tune (switch off in the pause menu).
 - **Phones:** works upright and sideways. Upright the camera looks along the rink, our attack goes up the screen; sideways shows more ice. Left thumb skates, the right side has pass, shot, sprint, check and change; the small camera button switches to the view on the ice.

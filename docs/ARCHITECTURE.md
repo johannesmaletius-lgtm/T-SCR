@@ -59,6 +59,31 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 - `commit` books a result once, together with the other matches of the matchday. The table is always derived.
 - **All names and balance values are invented and provisional** (`src/career/data.ts`), waiting for James's season data.
 
+## Five against five, rules and play identities
+
+- One engine for both modes. `config.format` is 3 (default, also when missing) or 5, `config.rules` switches offside and icing on. The mode is chosen for a quick match or a new career; `Career.format` is only stored for 5, so every older save stays three against three.
+- `Skater.slot` is the place in a line: C, W, D and in the full game a second W and D. Changes, penalties and the bench match by slot, never by role alone.
+- The additional four players of a club come from `depth` in `data.ts`. They belong to the club and are not part of the saved squad or the manager's lineup.
+- `src/sim/rules.ts`: **simplified rules of this game, not those of any league.** Offside is called when the puck is carried in behind a team mate; after a pass or shot the call waits and lapses once everybody is back out. Icing needs a puck from the own half over the goal line, untouched, with a defender closer to it; a short-handed team may do it.
+- `src/sim/formation.ts`: where the skaters go in the full game, plus power play and box in both modes. A short-handed team clears the puck; the power play prefers one more pass to a shot from far out.
+- Identities (`Identity` in `types.ts`, one per club in `data.ts`) change where a side goes and when it passes, never its skills. `tests/fullGame.test.ts` measures the difference on the ice.
+- In the full game a goalie reads a shot later when somebody stands in his sight (`screened` in `goalie.ts`).
+- The `carry` event books who kept the puck for a second or longer; the tasks `hold`, `shield` and `powerplay` read the ledger like all others.
+- Single skills decide less in the full game, so the difficulty shifts opponents further there (`full` in `difficulty.ts`).
+
+Measured with the CPU playing Christopher, opponents of the first four matchdays, three-minute periods (72 matches per level in 3 v 3, 56 in 5 v 5). It shows the grading, not how it feels to a person:
+
+| Mode | Level | Goals | Shots | Penalties | Won |
+| --- | --- | --- | --- | --- | --- |
+| 3 v 3 | easy | 2.7 : 1.8 | 24 : 23 | 1.4 | 69 % |
+| 3 v 3 | normal | 2.6 : 2.4 | 24 : 23 | 1.5 | 56 % |
+| 3 v 3 | hard | 2.0 : 2.6 | 22 : 25 | 1.5 | 46 % |
+| 5 v 5 | easy | 2.2 : 1.3 | 18 : 15 | 1.1 | 68 % |
+| 5 v 5 | normal | 1.9 : 2.0 | 18 : 18 | 1.1 | 52 % |
+| 5 v 5 | hard | 1.4 : 2.1 | 17 : 16 | 1.2 | 41 % |
+
+A match takes 9 to 10 minutes of ice time in both modes; the full game has about four offside calls, icing is rare.
+
 ## Overall, money and skins (player career)
 
 - `src/career/overall.ts` turns the event ledger into points; 50 points are one Overall (mean of the four skills). The HUD shows the same calculation live that `commit` books at the end.
@@ -90,4 +115,4 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 
 ## Not built yet
 
-Further seasons for the manager, goalie control in matches, offside, icing, 5 v 5, injuries, goalie left/right save clips.
+Further seasons for the manager, goalie control in matches, injuries, goalie left/right save clips.

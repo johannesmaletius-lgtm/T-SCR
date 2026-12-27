@@ -37,12 +37,13 @@ export interface Move {
  */
 export function moves(c: Career): Move[] {
   const tier = c.tiers[c.club];
+  const out: Move[] = [];
   const drawn = (t: Tier, word: string, best: boolean) => {
-    const clubs = CLUBS.map((x) => x.id).filter((id) => c.tiers[id] === t);
+    // League exchanges happen simultaneously; a club cannot be moved a second time.
+    const clubs = CLUBS.map((x) => x.id).filter((id) => c.tiers[id] === t && !out.some((m) => m.up === id || m.down === id));
     const luck = (id: ClubId) => strength(c, id) + chance(c, `${word}${c.season}-${id}`) * 9;
     return clubs.sort((a, b) => (best ? luck(b) - luck(a) : luck(a) - luck(b)))[0];
   };
-  const out: Move[] = [];
   for (const upper of [1, 2] as const) {
     if (tier === upper + 1) out.push({ up: championOf(c), down: drawn(upper, 'last', false) });
     else if (tier === upper) {

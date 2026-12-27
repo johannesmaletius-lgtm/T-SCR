@@ -125,6 +125,7 @@ let game = ''; // set once the server below is up
 
     // Manager: lineup, training, one signing, a simulated matchday, survives a reload.
     await click('manager');
+    await click('manage');
     await shot('m1-hub');
     await click('slot');
     await shot('m2-pick');
@@ -288,6 +289,7 @@ let game = ''; // set once the server below is up
     const { page: phone } = await visit({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
     await phone.goto(game);
     await phone.click('[data-action="quick"]');
+    await phone.click('[data-action="drop"]');
     await phone.waitForTimeout(1500);
     await phone.touchscreen.tap(400, 200);
     await phone.waitForTimeout(3000);
@@ -585,7 +587,44 @@ let game = ''; // set once the server below is up
     expect((await text()).includes('Verdient'), 'shootout ends');
   }
 
-  const parts = { penalties, wholeMatch, managerAndShop, player, season, touch, phones, wardrobe, playedSeason, threeSeasons };
+  // Five against five: chosen before the match, twelve figures in three formats, a whole career match with its own rules.
+  async function fullGame() {
+    const look = async (width, height, high) => {
+      const name = `${width}x${height}${high ? '' : '-low'}`;
+      const { page, shot, click, text } = await visit({ viewport: { width, height }, ...(width < 1000 && { hasTouch: true, isMobile: true }) });
+      await page.addInitScript((highQuality) => localStorage.getItem('t-scr.settings.v1') ?? localStorage.setItem('t-scr.settings.v1', JSON.stringify({ highQuality })), high);
+      await page.goto(game);
+      await click('quick');
+      expect((await text()).includes('ohne Abseits und Icing'), `${name}: quick game is the default`);
+      await page.click('[data-action="format"][data-value="5"]');
+      expect((await text()).includes('keine Ligaordnung'), `${name}: rules are called simplified`);
+      await shot(`g1-${name}-choice`);
+      await click('drop');
+      await page.waitForTimeout(1200);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(3500);
+      expect(await page.isVisible('.score'), `${name}: match runs`);
+      await shot(`g2-${name}-match`);
+      expect((await page.evaluate(() => JSON.parse(localStorage.getItem('t-scr.settings.v1')).format)) === 5, `${name}: choice is kept`);
+    };
+    const career = async () => {
+      const { page } = await visit({ viewport: { width: 192, height: 108 } });
+      await page.addInitScript(() => localStorage.setItem('t-scr.settings.v1', JSON.stringify({ pace: 1, highQuality: false, format: 5 })));
+      await fakeClock(page);
+      await page.goto(game);
+      for (const action of ['career', 'create', 'scene', 'decide', 'brief', 'start']) await page.click(`[data-action="${action}"]`);
+      expect((await playOut(page)) !== null, 'full game reaches the report');
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('t-scr.career.player.v1')));
+      expect(JSON.stringify(saved).includes('"format":5'), 'the career stays five against five');
+      await page.evaluate(() => (window.skipDrawing = false));
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.clock.runFor(100);
+      await page.screenshot({ path: path.join(out, 'g3-report.png') });
+    };
+    await Promise.all([look(1280, 720, true), look(390, 844, false), look(844, 390, false), career()]);
+  }
+
+  const parts = { fullGame, penalties, wholeMatch, managerAndShop, player, season, touch, phones, wardrobe, playedSeason, threeSeasons };
   const onRequest = ['playedSeason', 'threeSeasons'];
   const chosen = process.argv.slice(2);
   await Promise.all(Object.entries(parts).filter(([name]) => (chosen.length ? chosen.includes(name) : !onRequest.includes(name))).map(async ([name, run]) => {

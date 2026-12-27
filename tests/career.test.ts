@@ -160,14 +160,18 @@ describe('manager career', () => {
     expect(matchConfig(after, SHORT).squads![0].lines.flat()).toHaveLength(6);
   });
 
-  it('signs one free agent within the budget', () => {
+  it('signs free agents only within the budget', () => {
     const c = fresh('manager');
     expect(sign({ ...c, budget: 100 }, 'f-1').problem).toMatch(/Budget/);
     const signed = sign(c, 'f-1');
     expect(signed.problem).toBeUndefined();
     expect(signed.career.budget).toBeLessThan(c.budget);
     expect(signed.career.squad.some((p) => p.id === 'f-1')).toBe(true);
-    expect(sign(signed.career, 'f-2').problem).toMatch(/Verpflichtung/);
+    expect(sign(signed.career, 'f-1').problem).toMatch(/nicht verfügbar/);
+    expect(sign(signed.career, 'f-2').problem).toMatch(/Budget/);
+    const second = sign({ ...signed.career, budget: 40_000 }, 'f-2');
+    expect(second.problem).toBeUndefined();
+    expect(second.career.budget).toBe(10_000);
   });
 
   it('keeps the lineup valid while players are moved', () => {

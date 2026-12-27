@@ -5,11 +5,14 @@ import { simulateMatch } from '../sim/simulate';
 import { PLAYER_ID } from '../sim/state';
 import type { Format, MatchState, Member, PlayerChoice, Skills, Squad, Tactic } from '../sim/types';
 import { clamp } from '../sim/vec';
-import { CLUBS, ECONOMY, FREE_AGENTS, LINE_POSITIONS, SCR_PLAYERS, club, type ClubId, type SquadPlayer, type Tier } from './data';
+import { CLUBS, ECONOMY, LINE_POSITIONS, SCR_PLAYERS, club, type ClubId, type SquadPlayer, type Tier } from './data';
 import { handicap, knockRisk, nextLineup, rivalOf, shiftsFor, tasksFor, trustFrom } from './story';
 import { develop, matchPay, overallOf, pointsLog, totalPoints } from './overall';
 import { checkTask, type TaskId } from './tasks';
+import { afterMatch, equip, onForm, trainSquad, type Kind, type Office } from './office';
 import { withDifficulty, type Difficulty } from './difficulty';
+
+export { sign } from './office';
 
 /** Everything after the regular season; a league match has no stage. */
 export const STAGES = ['qualifier', 'semi', 'third', 'relegation', 'final', 'friendly'] as const;
@@ -55,7 +58,7 @@ export interface Contract {
   loan?: boolean; // belongs to Garmisch
 }
 
-export const GOAL_IDS = ['stay', 'semi', 'podium', 'final', 'points', 'takeaways', 'duels', 'clean', 'tasks'] as const;
+export const GOAL_IDS = ['stay', 'semi', 'podium', 'final', 'points', 'takeaways', 'duels', 'clean', 'tasks', 'cash', 'young'] as const;
 export interface Goal {
   id: (typeof GOAL_IDS)[number];
   n: number; // what it takes; unused by the goals of the team
@@ -87,6 +90,8 @@ export interface SeasonRecord {
   awards: string[]; // paid out during it
   moments: string[];
   scenes: string[]; // told already, so that the next season tells others
+  cash?: number; // manager: money left after everything was settled
+  books?: Partial<Record<Kind, number>>; // manager: what came in and went out
 }
 
 export interface Career {
@@ -109,7 +114,7 @@ export interface Career {
   matchday: number; // seasonDays + 1 once the season is over
   fixtures: Fixture[];
   squad: SquadPlayer[];
-  lineup: string[]; // C, W, D of line 1, then line 2
+  lineup: string[]; // C, W, D of line 1, then line 2; the manager of a full game adds W, D of line 1 and of line 2
   goalie: string;
   choice: PlayerChoice;
   trust: number; // coach (player career) or board (manager career), 0..100
@@ -121,8 +126,9 @@ export interface Career {
   reports: Report[];
   budget: number;
   tactic: Tactic;
-  signed: string | null;
+  signed: string | null; // the one signing of a save from before the desk
   decisions: Record<string, string>; // scene id -> chosen option
+  office?: Office; // manager career
 }
 
 /** Four opponents once or, in a long season, twice; then two playoff matches. */
@@ -209,12 +215,12 @@ export function newCareer(mode: Career['mode'], seed: number, choice: PlayerChoi
     wage: 800,
   };
   const squad = [christopher, ...matesOf('SCR', choice)];
-  return {
+  return equip({
     ...firstSeason(), mode, seed: seed >>> 0, matchday: 1,
     fixtures: schedule(['SCR', 'NOR', 'TAL', 'STE', 'MOR']), squad, lineup: firstLineup(squad, choice.position), goalie: 'h-g', choice,
     trust: 50, form: 50, fatigue: 10, trained: false, playing: null, reports: [],
     budget: ECONOMY.budget, tactic: 'balanced', signed: null, decisions: {}, ...(format === 5 && { format }),
-  };
+  });
 }
 
 export const christopherOf = (c: Career): SquadPlayer => c.squad.find((p) => p.id === PLAYER_ID)!;
@@ -253,11 +259,10 @@ function clubSquad(c: Career, id: ClubId): Squad {
 }
 
 /** Form and tired legs change how the skills come across on the ice. */
-function onTheDay(c: Career, p: SquadPlayer): Member {
-  const affected = c.mode === 'manager' || p.id === PLAYER_ID;
+function onTheDay(c: Career, p: SquadPlayer, slot?: number): Member {
   // A rookie shrugs off some tiredness, so that training pays; the manager's squad does not.
-  const tired = c.mode === 'player' ? Math.max(0, c.fatigue - 30) : c.fatigue;
-  const bonus = (affected ? (c.form - 50) / 10 - tired / 8 : 0) - handicap(c, p.id);
+  const mine = p.id === PLAYER_ID ? (c.form - 50) / 10 - Math.max(0, c.fatigue - 30) / 8 : 0;
+  const bonus = c.mode === 'manager' ? onForm(c, p, slot) : mine - handicap(c, p.id);
   const shift = (v: number) => Math.round(clamp(v + bonus, 20, 99));
   const { skating, shooting, passing, defence } = p.skills;
   return {
@@ -267,10 +272,10 @@ function onTheDay(c: Career, p: SquadPlayer): Member {
 }
 
 function ownSquad(c: Career): Squad {
-  const get = (id: string) => onTheDay(c, c.squad.find((p) => p.id === id)!);
-  const depth = depthOf(c, c.club, c.squad.map((p) => p.number));
+  const get = (id: string, slot?: number) => onTheDay(c, c.squad.find((p) => p.id === id)!, slot);
+  const depth = c.mode === 'manager' ? [[6, 7], [8, 9]].map((slots) => slots.flatMap((i) => (c.lineup[i] ? [get(c.lineup[i], i)] : []))) : depthOf(c, c.club, c.squad.map((p) => p.number));
   return {
-    lines: [[...c.lineup.slice(0, 3).map(get), ...depth[0]], [...c.lineup.slice(3, 6).map(get), ...depth[1]]],
+    lines: [[...c.lineup.slice(0, 3).map((id, i) => get(id, i)), ...depth[0]], [...c.lineup.slice(3, 6).map((id, i) => get(id, i + 3)), ...depth[1]]],
     goalie: get(c.goalie),
   };
 }
@@ -296,7 +301,7 @@ export function matchConfig(c: Career, periodSeconds = PERIOD_DEFAULT): MatchCon
     squads: [ownSquad(c), clubSquad(c, opponent.id)],
     tactics: [c.tactic, opponent.tactic],
     styles: [club(c.club).style, opponent.style],
-    identities: [club(c.club).identity, opponent.identity],
+    identities: [c.office?.style ?? club(c.club).identity, opponent.identity],
     ...FULL[c.format ?? 3],
     player: c.choice,
     // The first line gets the longer shifts, so the place in it is worth fighting for.
@@ -385,16 +390,11 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
     report.pay = matchPay(report.overall[1], report.points, won, (match.config.pay ?? 1) * c.contract.pay);
     next.lineup = nextLineup(next);
   } else {
-    const wages = c.squad.reduce((sum, p) => sum + p.wage, 0);
-    const income = (atHome ? ECONOMY.homeGate : ECONOMY.awayShare) + (won ? ECONOMY.winBonus : 0);
-    next.budget = c.budget + income - wages;
+    const { career, news } = afterMatch(c, c.matchday, atHome, won);
+    Object.assign(next, { squad: career.squad, budget: career.budget, fatigue: career.fatigue, office: career.office });
     next.trust = Math.round(clamp(c.trust + (won ? 8 : -6), 0, 100));
     next.form = Math.round(clamp(c.form + (won ? 8 : -6), 0, 100));
-    next.fatigue = Math.round(clamp(c.fatigue + 14, 0, 100));
-    report.feedback = [
-      won ? `Sieg. Die Kasse bekommt ${income.toLocaleString('de-DE')} €, die Gehälter kosten ${wages.toLocaleString('de-DE')} €.`
-        : `Niederlage. Einnahmen ${income.toLocaleString('de-DE')} €, Gehälter ${wages.toLocaleString('de-DE')} €.`,
-    ];
+    report.feedback = news.slice(0, 4);
   }
   next.reports = [...c.reports, report];
   return advance(next);
@@ -484,40 +484,29 @@ const improve = (squad: SquadPlayer[], who: (p: SquadPlayer) => boolean, keys: (
 /** One training or recovery choice per matchday. */
 export function train(c: Career, focus: Focus): Career {
   if (c.trained || c.matchday > seasonDays(c)) return c;
+  if (c.mode === 'manager') return trainSquad(c, focus);
   if (focus === 'recovery') {
     return { ...c, trained: true, fatigue: Math.max(0, c.fatigue - 35), form: Math.min(100, c.form + 4), sore: Math.max(0, c.sore - 1) };
   }
-  const mine = c.mode === 'player';
   // A rookie learns fast. Later it takes longer, most of all what he is good at already.
-  const gain = !mine ? 1 : c.season === 1 ? 4 : christopherOf(c).skills[focus] < 80 ? 2 : 1;
+  const gain = c.season === 1 ? 4 : christopherOf(c).skills[focus] < 80 ? 2 : 1;
   return {
     ...c,
     trained: true,
-    fatigue: Math.min(100, c.fatigue + (mine ? 10 : 12)),
-    squad: improve(c.squad, (p) => !mine || p.id === PLAYER_ID, [focus], gain),
+    fatigue: Math.min(100, c.fatigue + 10),
+    squad: improve(c.squad, (p) => p.id === PLAYER_ID, [focus], gain),
   };
 }
 
 /** Puts a skater into a lineup slot; whoever stood there takes their old place. */
 export function assign(c: Career, slot: number, playerId: string): Career {
   const p = c.squad.find((x) => x.id === playerId);
-  if (!p || p.position === 'G' || slot < 0 || slot > 5) return c;
+  if (!p || p.position === 'G' || slot < 0 || slot >= c.lineup.length) return c;
   const lineup = [...c.lineup];
   const from = lineup.indexOf(playerId);
   if (from >= 0) lineup[from] = lineup[slot];
   lineup[slot] = playerId;
   return { ...c, lineup };
-}
-
-export function sign(c: Career, agentId: string): { career: Career; problem?: string } {
-  const agent = FREE_AGENTS.find((a) => a.id === agentId);
-  if (!agent) return { career: c, problem: 'Spieler nicht verfügbar.' };
-  if (c.signed) return { career: c, problem: 'Nur eine Verpflichtung pro Saison.' };
-  if (c.budget < agent.fee) return { career: c, problem: `Das Budget reicht nicht für ${agent.name}.` };
-  const { fee, ...player } = agent;
-  return {
-    career: { ...c, budget: c.budget - fee, signed: agentId, squad: [...c.squad, { ...player, skills: { ...player.skills } }] },
-  };
 }
 
 export interface Standing {

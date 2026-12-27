@@ -11,10 +11,12 @@ import {
   STAGE_NAMES, assign, attendance, christopherOf, commit, matchConfig, newCareer, nextFixture, opponentOf, placement, quickMatch as quickSetup, seasonDays, settle, sign, startMatch, train,
   type Career, type Focus,
 } from './career/career';
+import { nextOffice, proposal, type Renewals } from './career/closing';
 import { coachName, seasonOver } from './career/chapters';
 import { club, type ClubId } from './career/data';
 import { DIFFICULTIES, withDifficulty, type Difficulty } from './career/difficulty';
 import { awardsFor, seasonAwards, shootoutAwards, type Award } from './career/awards';
+import { chooseGoalie, mentor, promote, rotate, scout, sell, type Step } from './career/office';
 import { develop, overallOf, pointsLog } from './career/overall';
 import { buy, earn, grant, loadProfile, payOnce, payStep, rememberCareer, storeProfile, wear, type Profile } from './career/profile';
 import { skinOf } from './career/skins';
@@ -37,11 +39,12 @@ import { DRILLS, GATES, createPractice, drillsLeft, stepPractice, type Drill, ty
 import { createShootout, stepShootout, type Shootout } from './sim/shootout';
 import { isBenched, windForward } from './sim/flow';
 import { DT, PLAYER_ID, attackDir, skaterById } from './sim/state';
-import { idleCommand, type MatchState, type Position, type Handedness, type Tactic } from './sim/types';
+import { idleCommand, type Identity, type MatchState, type Position, type Handedness, type Tactic } from './sim/types';
 import type { Vec } from './sim/vec';
 import { awards } from './ui/awardScreen';
 import * as hubs from './ui/careerScreens';
 import { Hud, type HudExtra } from './ui/hud';
+import * as office from './ui/officeScreens';
 import * as screens from './ui/screens';
 import * as seasons from './ui/seasonScreens';
 import { shop } from './ui/shopScreen';
@@ -53,7 +56,7 @@ type Screen =
   | 'title' | 'setup' | 'kickoff' | 'office' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'game' | 'break' | 'pause' | 'controls' | 'final'
   | 'scene' | 'aftermath' | 'dressingRoom' | 'brief' | 'ending' | 'review' | 'summer' | 'outlook' | 'history'
   | 'shootoutEnd'
-  | 'about' | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken' | 'shop' | 'awards';
+  | 'about' | 'hub' | 'pick' | 'training' | 'market' | 'squad' | 'styles' | 'person' | 'books' | 'closing' | 'renew' | 'table' | 'data' | 'confirm' | 'broken' | 'shop' | 'awards';
 
 const settings = loadSettings();
 const input = new InputBuffer();
@@ -107,6 +110,9 @@ let outcome: { after: string; changes: string[] } = { after: '', changes: [] };
 let seconds = 0; // on the ending screen
 let deal: ClubId = 'SCR'; // offer picked in summer
 let long = false; // and the length of the next season
+let who = ''; // person on the manager's desk
+let term = 2; // seasons on offer
+let renewals: Renewals = {};
 
 /** A camera shot that interrupts the match. The simulation stands still until it is over. */
 let staged: { shot: Staged; t: number; length: number; small: string; big: string; frames?: MatchState[]; then: () => void } | null = null;
@@ -156,16 +162,22 @@ function show(next: Screen) {
     ending: () => story.ending(ending(career!)!, !!match, earned),
     review: () => story.review(career!, review(career!), profile.best, recordOf(career!).moments),
     summer: () => seasons.summer(career!, deal, long),
-    outlook: () => seasons.outlook(career!),
-    history: () => seasons.history(seasonsOf(career!), profile.best),
+    outlook: () => (career!.office ? office.managerOutlook(career!) : seasons.outlook(career!)),
+    history: () => (career!.office ? office.managerHistory(seasonsOf(career!)) : seasons.history(seasonsOf(career!), profile.best)),
     shootoutEnd: () => screens.shootoutEnd(shootout!, opponent, prize, earned),
     pause: () => screens.pause(settings, kind, view.upright),
     controls: () => screens.controls(settings, waiting),
     final: () => screens.final(match!, opponent, kind === 'career', tasks(), earned, kind === 'career' ? career!.reports[career!.reports.length - 1] : undefined, ownId(), trainer()),
     hub: () => hubs.hub(career!, notice, profile.money),
-    pick: () => hubs.pick(career!, slot),
+    pick: () => office.pick(career!, slot),
+    squad: () => office.squad(career!),
+    styles: () => office.styles(career!),
+    person: () => office.person(career!, who, term, problem),
+    books: () => office.books(career!),
+    closing: () => office.closing(career!),
+    renew: () => office.renew(career!, renewals, long, problem),
     training: () => hubs.training(career!),
-    market: () => hubs.market(career!, problem),
+    market: () => office.market(career!),
     table: () => hubs.table(career!),
     data: () => hubs.data(notice),
     confirm: () => hubs.confirm(careerMode),
@@ -341,6 +353,13 @@ function home() {
   show('hub');
 }
 
+/** One step at the manager's desk; a refused one says why and changes nothing. */
+function desk(result: Step, then: Screen = 'person') {
+  problem = result.problem ?? '';
+  if (result.career !== career) save(result.career);
+  show(problem ? 'person' : then);
+}
+
 function leaveIce() {
   practice = null;
   live = false;
@@ -443,7 +462,7 @@ const actions: Record<string, (value: string) => void> = {
   },
   length: (v) => {
     long = v === 'long';
-    show('summer');
+    show(screen);
   },
   'sign-offer': () => {
     const next = nextSeason(career!, deal, long);
@@ -470,7 +489,7 @@ const actions: Record<string, (value: string) => void> = {
     show('pick');
   },
   assign: (v) => {
-    save(assign(career!, slot, v));
+    save(slot < 0 ? chooseGoalie(career!, v) : assign(career!, slot, v));
     show('hub');
   },
   training: () => show('training'),
@@ -483,11 +502,54 @@ const actions: Record<string, (value: string) => void> = {
     problem = '';
     show('market');
   },
-  sign: (v) => {
-    const result = sign(career!, v);
-    problem = result.problem ?? '';
+  squad: () => show('squad'),
+  styles: () => show('styles'),
+  style: (v) => {
+    save({ ...career!, office: { ...career!.office!, style: v as Identity } });
+    show('hub');
+  },
+  rotate: () => {
+    save(rotate(career!));
+    show('hub');
+  },
+  books: () => show('books'),
+  person: (v) => {
+    who = v;
+    term = 2;
+    problem = '';
+    show('person');
+  },
+  years: (v) => {
+    term = Number(v);
+    show('person');
+  },
+  scout: (v) => desk(scout(career!, v)),
+  sign: (v) => desk(sign(career!, v, term)),
+  promote: (v) => desk(promote(career!, v)),
+  sell: (v) => desk(sell(career!, v), 'squad'),
+  mentor: (v) => desk({ career: mentor(career!, v) }),
+  closing: () => show('closing'),
+  renew: () => {
+    renewals = proposal(career!);
+    problem = '';
+    show('renew');
+  },
+  keep: (v) => {
+    const [id, n] = v.split(':');
+    renewals = { ...renewals, [id]: Number(n) };
+    const at = screenRoot.scrollTop;
+    show('renew');
+    screenRoot.scrollTop = at;
+    screenRoot.querySelector<HTMLElement>(`[data-action="keep"][data-value="${v}"]`)?.focus({ preventScroll: true });
+  },
+  'next-season': () => {
+    const result = nextOffice(career!, renewals, long);
+    if (result.problem) {
+      problem = result.problem;
+      return show('renew');
+    }
     save(result.career);
-    show('market');
+    show('outlook');
   },
   table: () => show('table'),
   awards: () => show('awards'),

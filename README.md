@@ -17,7 +17,7 @@ Still open: a check on a physical iPhone with Safari ([list](docs/RELEASE-CANDID
 - **Penaltys:** a shootout, five each. You shoot as Christopher and stand in goal yourself for the other half.
 - **Difficulty:** easy, normal, hard; hard pays more. **Awards:** eighteen things worth doing once, each pays money.
 - **Overall and shop:** every action on the ice moves Christopher's Overall live; matches pay play money for skins. There is no real money anywhere in the game.
-- **Manager:** lineup, tactic, training, one signing, lead the match or simulate it; same league and playoffs.
+- **Manager:** as many seasons as you like, with promotion and relegation. Lineup and rotation, tactic and style of play, training, transfers with contracts, a scout who is never quite sure, one boy from the youth every season, and books in which everything is written down once. Every price is shown before you sign. Lead the match or simulate it; same calendar, same result ledger. All people and money are invented.
 - **A match you leave** is finished by the CPU and counts for the team only: no tasks, grades, duel, awards, Overall or money, and trust, form and energy stay as they were.
 - **3 against 3 or 5 against 5:** the quick game stays the default. The optional full game has complete lines, power-play formations, offside and icing, as simplified rules of this game, not of any league. Chosen before a quick match, or once for a whole career; older careers stay 3 against 3.
 - Every opponent has its own way to play (forechecking, compact, counter, combination, strong power play); the briefing says what helps against it. Checks from behind or away from the puck are penalties: the team plays short-handed.
@@ -33,7 +33,7 @@ npm test
 
 Keys: WASD/arrows skate, J pass or call, K/Space shot (hold; held before the pass arrives it is a one-timer), L check, with the puck a deke, Shift sprint, Q switch (team mode), C line change, F bench speed, V camera (stands or ice; upright: from above or ice), Esc pause. At the faceoff press pass or shot when the puck touches the ice, not before.
 
-`npm run smoke` plays the built game in a browser; `npm run smoke -- season phones wardrobe` runs single parts, `npm run smoke -- playedSeason` plays all six matches to the end and `npm run smoke -- threeSeasons` plays three seasons in a row (about two minutes each).
+`npm run smoke` plays the built game in a browser; `npm run smoke -- season phones wardrobe` runs single parts, `npm run smoke -- playedSeason` plays all six matches to the end and `npm run smoke -- threeSeasons` plays three seasons in a row (about two minutes each); `npm run smoke -- managerSeasons` does the same for the manager, in both modes.
 
 ## Saves and privacy
 

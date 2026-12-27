@@ -5,6 +5,8 @@ import {
 } from './career';
 import { CLUBS, LEAGUE_NAMES, club, type ClubId, type Tier } from './data';
 import { chosenOn, remembers, seasonOver, toldScenes } from './chapters';
+import { account, cashAfter } from './closing';
+import { teamGoal, teamRating } from './office';
 import { overallOf } from './overall';
 import { contractOf, friends, nextLineup, review, rivalOf } from './story';
 
@@ -15,7 +17,8 @@ const strength = (c: Career, id: ClubId) => {
   return (overallOf(skills) * 3 + goalie) / 4 + tierShift(c.tiers, id);
 };
 const chance = (c: Career, word: string) => (fixtureSeed(c, word) % 1000) / 1000;
-const own = (c: Career) => overallOf(christopherOf(c).skills);
+/** The Overall of the career: Christopher's, or the strength of the manager's team. */
+const own = (c: Career) => (c.mode === 'manager' ? teamRating(c) : overallOf(christopherOf(c).skills));
 
 const championOf = (c: Career): ClubId => winner(c.fixtures.find((f) => f.stage === 'final')!);
 
@@ -74,6 +77,7 @@ export function goalText({ id, n }: Goal): string {
     stay: 'Die Klasse halten', semi: 'Ins Halbfinale kommen', podium: 'Unter die ersten drei', final: 'Ins Finale kommen',
     points: `${n} Tore und Vorlagen`, takeaways: `${n} Scheiben erobern`, duels: `${n} Duelle in der eigenen Mannschaft gewinnen`,
     clean: n === 1 ? 'Höchstens eine Strafe' : `Höchstens ${n} Strafen`, tasks: `${n} Aufgaben des Trainers erfüllen`,
+    cash: `Mit mindestens ${n.toLocaleString('de-DE')} € in die Abrechnung gehen`, young: `In ${n} Spielen ein Talent bis 21 aufstellen`,
   };
   return text[id];
 }
@@ -96,6 +100,8 @@ export function aims(c: Career): Aim[] {
     if (g.id === 'semi') return { text, done: inStage(c, 'semi') };
     if (g.id === 'podium') return { text, done: over && end!.place <= 3 };
     if (g.id === 'final') return { text, done: inStage(c, 'final') };
+    if (g.id === 'cash') return { text, done: over && c.budget >= g.n };
+    if (g.id === 'young') return { text, count: `${c.office?.young ?? 0}/${g.n}`, done: (c.office?.young ?? 0) >= g.n };
     const count = `${reached[g.id]}/${g.n}`;
     return { text, count, done: g.id === 'clean' ? over && r.penalties <= g.n : reached[g.id] >= g.n };
   });
@@ -111,14 +117,11 @@ export function goalMoney(c: Career): number {
 
 /** One goal for the team, one for his position and one for the character. */
 function goalsFor(c: Career): Goal[] {
-  const tier = c.tiers[c.club];
   const scale = (n: number) => Math.max(1, Math.round((n * seasonDays(c)) / 6));
   const { position } = c.choice;
-  const home = club(c.club).tier;
-  const team: Goal['id'] = tier < home ? 'stay' : tier > home ? 'final' : tier === 1 ? 'semi' : tier === 2 ? 'podium' : 'final';
   const personal: Goal = position === 'D' ? { id: 'takeaways', n: scale(6) } : chance(c, `goal${c.season}`) < 0.6 ? { id: 'points', n: scale(position === 'C' ? 6 : 5) } : { id: 'takeaways', n: scale(16) };
   const character: Goal[] = [{ id: 'duels', n: scale(3) }, { id: 'clean', n: scale(2) }, { id: 'tasks', n: scale(10) }];
-  return [{ id: team, n: 0 }, personal, character[fixtureSeed(c, `character${c.season}`) % character.length]];
+  return [{ id: teamGoal(c), n: 0 }, personal, character[fixtureSeed(c, `character${c.season}`) % character.length]];
 }
 
 /* looking back */
@@ -150,6 +153,12 @@ function moments(c: Career): string[] {
   if (big && big.us - big.them >= 3) list.push(`Höchster Sieg: ${big.us}:${big.them} gegen ${foeOf(big.fixtureId)}`);
   const late = c.reports.find((r) => r.overtime && r.us > r.them && r !== last);
   if (late) list.push(`Sieg nach Verlängerung gegen ${foeOf(late.fixtureId)}`);
+  if (c.office) {
+    const came = c.squad.filter((p) => c.office!.signed.includes(p.id)).map((p) => p.name);
+    if (came.length) list.push(`Verpflichtet: ${came.slice(0, 3).join(', ')}`);
+    const boy = c.squad.find((p) => p.id === c.office!.youth);
+    if (boy) list.push(`${boy.name} kommt aus dem Nachwuchs`);
+  }
   return list.slice(0, 5);
 }
 
@@ -167,7 +176,8 @@ export function recordOf(c: Career): SeasonRecord {
     goals: r.goals, assists: r.assists, takeaways: r.takeaways, penalties: r.penalties,
     passes: [passes('passesCompleted'), passes('passes')], tasks: r.tasks, duels: r.duels,
     aims: [aims(c).filter((a) => a.done).length, c.goals.length],
-    awards: c.awards, moments: moments(c), scenes: c.season > 1 ? toldScenes(c) : [],
+    awards: c.awards, moments: moments(c), scenes: c.season > 1 && c.mode === 'player' ? toldScenes(c) : [],
+    ...(c.office && { cash: cashAfter(c), books: account(c) }),
   };
 }
 

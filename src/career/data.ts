@@ -157,6 +157,11 @@ export const club = (id: ClubId) => CLUBS.find((c) => c.id === id)!;
 export interface SquadPlayer extends Member {
   position: Role;
   wage: number; // per matchday
+  // The rest is only kept by the manager career (office.ts).
+  age?: number;
+  deal?: number; // seasons left on the contract, this one included
+  top?: number; // the best he can become
+  load?: number; // tired legs, 0..100
 }
 
 const player = (id: string, name: string, number: number, position: Role, level: number, wage: number): SquadPlayer => ({
@@ -189,4 +194,16 @@ export const FREE_AGENTS: Agent[] = [
 
 export const LINE_POSITIONS: Position[] = ['C', 'W', 'D', 'C', 'W', 'D'];
 
-export const ECONOMY = { budget: 60_000, homeGate: 14_000, awayShare: 5_000, winBonus: 4_000 };
+/** The manager's lineup in five against five: the six above, then the second winger and defender of both lines. */
+export const SLOT_POSITIONS: Position[] = [...LINE_POSITIONS, 'W', 'D', 'W', 'D'];
+
+/** Money of the game, nothing else. `league` scales the gate, `full` is added in five against five for the larger squad. */
+export const ECONOMY = { budget: 60_000, homeGate: 14_000, awayShare: 5_000, winBonus: 4_000, full: 2_600, league: { 1: 1.4, 2: 1, 3: 0.9 } as Record<Tier, number> };
+
+/** Invented names for everybody who joins later; none of them plays for one of the clubs above. */
+export const SURNAMES = [
+  'Achthaler', 'Bachlechner', 'Dirnweber', 'Eckbauer', 'Fallmerer', 'Griesacher', 'Hallhuber', 'Irlbacher', 'Kienbichler', 'Leitwanger', 'Moosbichler',
+  'Niederkofler', 'Obermaurach', 'Plankensteig', 'Rainthaler', 'Schwarzenlack', 'Tiefenbrunn', 'Unterwegner', 'Vordermoser', 'Wiesrainer', 'Zirmhofer', 'Astbichler',
+  'Brandlechner', 'Dorfwirth', 'Ebenrain', 'Föhrenbach', 'Gamskogler', 'Hirschbichl', 'Kaltwasser', 'Lärchner', 'Mitterlahn', 'Nebelhorner', 'Ottenrain',
+  'Pechsteiner', 'Quellmoser', 'Rosswanger', 'Sonnbichler', 'Tannrieder', 'Uferer', 'Vogelrain', 'Wasserburger', 'Zeiselmoos', 'Almrauscher',
+];

@@ -1,3 +1,4 @@
+import type { Career } from './career';
 import { AWARDS, type Award } from './awards';
 import type { Store } from './save';
 import { SKINS, skinOf } from './skins';
@@ -66,6 +67,13 @@ export const payStep = (season: number, match: number | 'goals') => season * 100
 export function payOnce(p: Profile, career: number, step: number, money: number, overall: number): Profile {
   if ((p.paid[career] ?? 0) >= step) return p;
   return { ...earn(p, money, overall), paid: { ...p.paid, [career]: step } };
+}
+
+/** Anchor the known career position without crediting its old match reports again. */
+export function rememberCareer(p: Profile, c: Pick<Career, 'mode' | 'seed' | 'season' | 'reports'>): Profile {
+  if (c.mode !== 'player') return p;
+  const step = c.reports.length ? payStep(c.season, c.reports.length) : c.season > 1 ? payStep(c.season - 1, 'goals') : 0;
+  return step ? payOnce(p, c.seed, step, 0, 0) : p;
 }
 
 /** Pays the awards that are new. Known or unknown ones change nothing. */

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  advance, christopherOf, commit, leagueDays, leagueOf, matchConfig, newCareer, nextFixture, placement, seasonDays, settle, startMatch, train, type Career, type Report,
+  advance, christopherOf, commit, leagueDays, leagueOf, matchConfig, newCareer, nextFixture, placement, seasonDays, schedule, settle, startMatch, train, type Career, type Report,
 } from '../src/career/career';
 import { chapterFor, chosenOn, coachName, seasonOver, toldScenes } from '../src/career/chapters';
 import { CLUBS, club, type ClubId, type Tier } from '../src/career/data';
 import { develop, overallOf } from '../src/career/overall';
-import { newProfile, parseProfile, payOnce, payStep } from '../src/career/profile';
+import { newProfile, parseProfile, payOnce, payStep, rememberCareer } from '../src/career/profile';
 import { parseSave, serialize } from '../src/career/save';
 import { aims, careerAwards, goalMoney, moves, nextSeason, nextTiers, offersOf, recordOf, totals } from '../src/career/seasons';
 import { decide, ending, knockRisk, lineOf, needsFor, reactions, rivalOf, sceneFor, shiftsFor, tasksFor } from '../src/career/story';
@@ -417,4 +417,68 @@ describe('old saves', () => {
     ['an unknown goal', (c) => (c.goals = [{ id: 'x', n: 1 }])],
     ['a finished season without a result', (c) => (c.matchday = 7)],
   ])('are refused with %s', (_, change) => expect(broken(change)).toBeNull());
+});
+
+
+describe('adjacent simultaneous league exchanges', () => {
+  const atTier = (seed: number, tier: Tier, long = false) => {
+    const c = withTier(fresh(seed), 'SCR', tier);
+    return { ...c, season: 2, long, fixtures: schedule([c.club, ...leagueOf(c).filter(id => id !== c.club)], 2, long) };
+  };
+  it('does not relegate the same challenger that just won promotion (seed 9)', () => {
+    const c = finish(atTier(9, 1), 'down');
+    const m = moves(c);
+    expect(m[0]).toEqual({ up: 'MOR', down: 'SCR' });
+    expect(m[1].down).not.toBe('MOR');
+    expect(nextTiers(c)).toMatchObject({ MOR: 1, SCR: 2 });
+  });
+  it('each club moves at most one adjacent league at either boundary across all tiers', () => {
+    for (const tier of [1, 2, 3] as const) for (let seed = 1; seed <= 64; seed++) for (const way of ['champion', 'third', 'down'] as const) {
+      const c = finish(atTier(seed, tier, seed % 2 === 0), way);
+      const m = moves(c), next = nextTiers(c);
+      const ids = m.flatMap(x => [x.up, x.down]);
+      expect(new Set(ids).size).toBe(ids.length);
+      expect(fiveEach(next)).toBe(true);
+      for (const { up, down } of m) {
+        expect(c.tiers[up] - c.tiers[down]).toBe(1);
+        expect(next[up]).toBe(c.tiers[up] - 1);
+        expect(next[down]).toBe(c.tiers[down] + 1);
+      }
+      for (const x of CLUBS) if (!ids.includes(x.id)) expect(next[x.id]).toBe(c.tiers[x.id]);
+    }
+  });
+});
+
+describe('legacy wallet anchoring', () => {
+  it('keeps already earned wages and blocks replay of earlier imported match steps', () => {
+    const p = parseProfile(JSON.stringify({version: 1, money: 3000, owned: ['heim'], worn: 'heim', best: 60}));
+    const first = fresh(11);
+    const play = (c: Career) => commit(c, nextFixture(c)!.id, playedMatch(matchConfig(c, SHORT)));
+    const old = (c: Career) => {
+      const { history, tiers, season, club, contract, goals, start, long, bond, sore, memory, awards, ...legacy } = c;
+      return parseSave(JSON.stringify({ ...legacy, version: 3 })).career!;
+    };
+    const day2 = play(first);
+    const latest = old(play(day2));
+    expect(latest).not.toBeNull();
+    const remembered = rememberCareer(p, latest);
+    expect(remembered.money).toBe(3000);
+    expect(payOnce(remembered, latest.seed, payStep(1, 2), 500, 60)).toBe(remembered);
+    const earlier = old(day2);
+    expect(rememberCareer(remembered, earlier)).toBe(remembered);
+    expect(payOnce(remembered, latest.seed, payStep(1, 3), 500, 60).money).toBe(3500);
+  });
+});
+
+
+it('does not count old unverified auto-shaped season reports toward a veteran reward', () => {
+  const old = finish(fresh(23), 'third');
+  const unverified = { ...old, reports: old.reports.map(r => ({ ...r, overall: undefined, pay: undefined })) };
+  expect(recordOf(unverified).played).toBe(0);
+  expect(recordOf(unverified).goals).toBe(recordOf(old).goals); // retain historical stats
+  const two = finish(nextSeason(unverified, 'SCR', false), 'third');
+  const three = finish(nextSeason(two, 'SCR', false), 'third');
+  expect(careerAwards(three)).not.toContain('veteran');
+  const four = finish(nextSeason(three, 'SCR', false), 'third');
+  expect(careerAwards(four)).toContain('veteran');
 });

@@ -436,6 +436,7 @@ export function review(c: Career): Review {
     tasks: [tasks.filter((t) => t.done).length, tasks.length],
     duels: [duels.filter(([me, them]) => me > them).length, duels.length],
     best: c.reports.reduce<Report | null>((a, b) => (b.grades && (!a || average(b) > average(a)) ? b : a), null),
-    played: c.reports.filter((r) => !r.auto).length,
+    // Old reports without Overall may be CPU settlements from before the fair-play fix.
+    played: c.reports.filter((r) => !r.auto && r.overall !== undefined).length,
   };
 }

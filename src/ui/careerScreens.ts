@@ -7,6 +7,7 @@ import { hintText, type Bindings } from '../input/bindings';
 import { button, choice, screen } from './html';
 import { euro } from './shopScreen';
 import { aimList } from './seasonScreens';
+import { clubMark } from './clubMark';
 
 const rating = (p: SquadPlayer) => Math.round((p.skills.skating + p.skills.shooting + p.skills.passing + p.skills.defence) / 4);
 const roles = { C: 'Center', W: 'Flügel', D: 'Verteidiger', G: 'Torwart' };
@@ -130,7 +131,7 @@ export const market = (c: Career, problem: string) =>
 
 export function table(c: Career): string {
   const rows = standings(c)
-    .map((r, i) => `<tr class="${r.club === c.club ? 'own' : ''}"><td>${i + 1}. ${club(r.club).name}</td><td>${r.played}</td><td>${r.scored}:${r.conceded}</td><td>${r.points}</td></tr>`)
+    .map((r, i) => `<tr class="${r.club === c.club ? 'own' : ''}"><td>${i + 1}. ${clubMark(r.club)}${club(r.club).name}</td><td>${r.played}</td><td>${r.scored}:${r.conceded}</td><td>${r.points}</td></tr>`)
     .join('');
   const own = c.fixtures
     .filter((f) => isOwn(c, f))

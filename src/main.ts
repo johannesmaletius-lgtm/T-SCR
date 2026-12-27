@@ -16,7 +16,7 @@ import { club, type ClubId } from './career/data';
 import { DIFFICULTIES, withDifficulty, type Difficulty } from './career/difficulty';
 import { awardsFor, seasonAwards, shootoutAwards, type Award } from './career/awards';
 import { develop, overallOf, pointsLog } from './career/overall';
-import { buy, earn, grant, loadProfile, payOnce, payStep, storeProfile, wear, type Profile } from './career/profile';
+import { buy, earn, grant, loadProfile, payOnce, payStep, rememberCareer, storeProfile, wear, type Profile } from './career/profile';
 import { skinOf } from './career/skins';
 import { careerAwards, goalMoney, nextSeason, offersOf, recordOf, seasonsOf } from './career/seasons';
 import { loadCareer, parseSave, serialize, storeCareer, type Store } from './career/save';
@@ -317,7 +317,11 @@ function open(mode: Career['mode']) {
     return show('broken');
   }
   career = found;
-  if (career) return home();
+  if (career) {
+    const anchored = rememberCareer(profile, career);
+    if (anchored !== profile) keep(anchored);
+    return home();
+  }
   if (mode === 'player') return show('setup');
   save(newCareer('manager', newSeed(), settings.player));
   show('hub');
@@ -616,6 +620,8 @@ screenRoot.addEventListener('change', async (e) => {
   else {
     notice = 'Spielstand geladen.';
     live = false;
+    const anchored = rememberCareer(career ? rememberCareer(profile, career) : profile, loaded.career);
+    if (anchored !== profile) keep(anchored);
     save(loaded.career);
   }
   show('data');

@@ -1,11 +1,11 @@
-export const ACTIONS = ['up', 'down', 'left', 'right', 'pass', 'shoot', 'check', 'sprint', 'switch', 'change', 'skip', 'pause'] as const;
+export const ACTIONS = ['up', 'down', 'left', 'right', 'pass', 'shoot', 'check', 'sprint', 'switch', 'change', 'skip', 'camera', 'pause'] as const;
 export type Action = (typeof ACTIONS)[number];
 export type Bindings = Record<Action, string[]>; // KeyboardEvent.code values
 
 export const ACTION_LABELS: Record<Action, string> = {
   up: 'Hoch', down: 'Runter', left: 'Links', right: 'Rechts',
   pass: 'Pass / Anfordern', shoot: 'Schuss (halten)', check: 'Check / Finte', sprint: 'Sprint',
-  switch: 'Spieler wechseln', change: 'Reihenwechsel', skip: 'Vorspulen (Bank)', pause: 'Pause',
+  switch: 'Spieler wechseln', change: 'Reihenwechsel', skip: 'Vorspulen (Bank)', camera: 'Kamera wechseln', pause: 'Pause',
 };
 
 export const defaultBindings = (): Bindings => ({
@@ -20,6 +20,7 @@ export const defaultBindings = (): Bindings => ({
   switch: ['KeyQ'],
   change: ['KeyC'],
   skip: ['KeyF'],
+  camera: ['KeyV'],
   pause: ['Escape', 'KeyP'],
 });
 
@@ -37,7 +38,7 @@ export function hintText(b: Bindings, mode: 'player' | 'team' | 'shooter' | 'kee
   if (mode === 'shooter') return `${run} Laufen · ${key('shoot')} Schuss (halten)<br>${key('check')} Finte · ${key('sprint')} Sprint · ${key('pause')} Pause`;
   if (mode === 'keeper') return `${run} Bewegen<br>${key('shoot')} Runter aufs Eis · ${key('pause')} Pause`;
   const last = mode === 'player' ? `${key('change')} Wechsel` : `${key('switch')} Spieler`;
-  return `${run} Laufen · ${key('pass')} Pass · ${key('shoot')} Schuss · ${key('check')} Check, Finte<br>${key('sprint')} Sprint · ${last} · ${key('pause')} Pause`;
+  return `${run} Laufen · ${key('pass')} Pass · ${key('shoot')} Schuss · ${key('check')} Check, Finte<br>${key('sprint')} Sprint · ${last} · ${key('camera')} Kamera · ${key('pause')} Pause`;
 }
 
 export function rebind(bindings: Bindings, action: Action, code: string): Bindings {
@@ -49,7 +50,11 @@ export function rebind(bindings: Bindings, action: Action, code: string): Bindin
 export function loadBindings(saved: string | null): Bindings {
   try {
     const data = JSON.parse(saved ?? 'null');
-    const valid = data && ACTIONS.every((a) => Array.isArray(data[a]) && data[a].every((c: unknown) => typeof c === 'string'));
+    // An action that came with an update keeps its default key, unless the player uses that key already.
+    const used = Object.values(data ?? {}).flat();
+    const fresh = defaultBindings();
+    if (data) for (const a of ACTIONS) if (!(a in data)) data[a] = fresh[a].filter((c) => !used.includes(c));
+    const valid = data?.pass && ACTIONS.every((a) => Array.isArray(data[a]) && data[a].every((c: unknown) => typeof c === 'string'));
     if (valid) return data as Bindings;
   } catch {
     // broken storage falls through to the defaults

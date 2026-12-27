@@ -59,6 +59,7 @@ export const pause = (s: Settings, kind: 'quick' | 'career' | 'practice' | 'shoo
       ${entry('resume', 'Weiter', '')}
       ${entry('controls', 'Steuerung', '')}
       ${entry('quality', 'Grafik', s.highQuality ? 'Hoch' : 'Sparsam')}
+      ${kind === 'shootout' ? '' : entry('camera', 'Kamera', s.camera === 'ice' ? 'Auf dem Eis' : 'Von der Tribüne')}
       ${entry('halo', 'Puck-Markierung', s.puckHalo ? 'An' : 'Aus')}
       ${entry('aim', 'Zielhilfe', s.aimAid ? 'An' : 'Aus')}
       ${kind === 'practice' ? '' : entry('next-level', 'Gegner', `${levelName(s)}<br>Gilt ab dem nächsten Spiel`)}

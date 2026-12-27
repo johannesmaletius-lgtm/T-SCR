@@ -32,6 +32,16 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 
 `main.ts` puts a camera shot on stage (`entrance`, `replay`, `final`) while the simulation stands still. `src/render/replay.ts` records the last seconds of a match; `src/render/arena.ts` and `crowd.ts` build the hall. `crowdLevel` in `director.ts` drives both the stands and the sound. Reduced motion skips all staged shots.
 
+## Cameras and aim
+
+- `src/render/camera.ts`: from the stands (`frameShot`), on the ice behind the skater (`chaseShot`, setting `camera`), shootout (`penaltyShot`). The last two look along the rink, so `turnStick` turns the player's stick before it becomes a command; the simulation knows nothing about cameras.
+- `src/render/aim.ts` asks the same functions as the simulation for the receiver and the corner, so the aid never promises something else.
+
+## Shootout and difficulty
+
+- `src/sim/shootout.ts` runs the normal engine with one skater and one goalie. `MatchState.keeper` hands our goalie to the player; only then goalies come out and stand firmer.
+- `src/career/difficulty.ts` changes the opponents' skills, their faceoff reaction and the pay. Our own team is never touched.
+
 ## Career rules
 
 - SCR is always team 0 in the engine; home/away only affects the schedule and the income.
@@ -50,6 +60,7 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 - `src/career/overall.ts` turns the event ledger into points; 50 points are one Overall (mean of the four skills). The HUD shows the same calculation live that `commit` books at the end.
 - A match that was left or simulated gives no points and no money.
 - Money and skins live in their own save (`src/career/profile.ts`, `t-scr.profile.v1`) and outlast a career.
+- Awards (`src/career/awards.ts`) and the three stars are read from the ledger of matches the player really played; `grant` pays each award once.
 - Skins (`src/career/skins.ts`) are colours by material name, worn by Christopher only. Shop pictures: `design/assets/skins/README.md`.
 
 ## Story and flow (player career)
@@ -62,4 +73,4 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 
 ## Not built yet
 
-Further seasons, goalie control, offside, icing, 5 v 5, injuries, goalie left/right save clips.
+Further seasons, goalie control in matches, offside, icing, 5 v 5, injuries, goalie left/right save clips.

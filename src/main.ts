@@ -24,6 +24,7 @@ import { actionFor, defaultBindings, hintText, keyName, rebind, type Action } fr
 import { InputBuffer } from './input/buffer';
 import { readGamepad } from './input/gamepad';
 import { aimAid } from './render/aim';
+import { turnStick } from './render/camera';
 import { ENTRANCE, crowdLevel, type Staged } from './render/director';
 import { loadModels } from './render/modelLoader';
 import { REPLAY_SPEED, Recorder } from './render/replay';
@@ -32,7 +33,7 @@ import { createMatch, step, type MatchConfig } from './sim/match';
 import { DRILLS, GATES, createPractice, drillsLeft, stepPractice, type Drill, type Practice } from './sim/practice';
 import { createShootout, stepShootout, type Shootout } from './sim/shootout';
 import { isBenched, windForward } from './sim/flow';
-import { DT, PLAYER_ID, skaterById } from './sim/state';
+import { DT, PLAYER_ID, attackDir, skaterById } from './sim/state';
 import { idleCommand, type MatchState, type Position, type Handedness, type Tactic } from './sim/types';
 import type { Vec } from './sim/vec';
 import { awards } from './ui/awardScreen';
@@ -533,6 +534,11 @@ const actions: Record<string, (value: string) => void> = {
     saveSettings(settings);
     show('pause');
   },
+  camera: () => {
+    settings.camera = settings.camera === 'ice' ? 'tv' : 'ice';
+    saveSettings(settings);
+    show('pause');
+  },
   halo: () => {
     settings.puckHalo = !settings.puckHalo;
     saveSettings(settings);
@@ -668,12 +674,23 @@ function hudExtra(): HudExtra {
   return { opponent, hint: hintText(settings.bindings, 'player'), tasks: [], drills: { tasks: DRILLS.map((d) => [DRILL_TEXT[d][0], !!practice!.done[d]]), tip: next ? DRILL_TEXT[next][1] : '' } };
 }
 
+/** Which way the camera on the ice looks, or null for the view from the stands. */
+const chase = (m: MatchState) => (settings.camera === 'ice' && !shootout && skaterById(m, m.controlledId).onIce ? attackDir(m, 0) : null);
+
+/** The player's command, with the stick turned to fit the camera. */
+function steer(m: MatchState) {
+  const command = input.command();
+  const dir = chase(m);
+  if (dir) command.move = turnStick(command.move, dir);
+  return command;
+}
+
 /** One tick of the running match and what follows from it. Returns false when something else takes over the screen. */
 function tick(m: MatchState): boolean {
   if (shootout) {
     const command = input.command();
     // The camera looks along the rink here: up on the stick is towards the other goal.
-    pointed = command.move = { x: -command.move.z, z: command.move.x };
+    pointed = command.move = turnStick(command.move, 1);
     const { turn } = shootout;
     view.snapshot(m);
     stepShootout(shootout, command);
@@ -693,7 +710,7 @@ function tick(m: MatchState): boolean {
   if (!benched) benchToggled = false;
   view.snapshot(m);
   if (practice) {
-    const command = input.command();
+    const command = steer(m);
     pointed = command.move;
     stepPractice(practice, command);
     if (!drillsLeft(practice).length) {
@@ -704,7 +721,7 @@ function tick(m: MatchState): boolean {
   }
   const before = m.phase;
   const loose = m.puck.owner ? null : { ...m.puck.vel };
-  const command = input.command();
+  const command = steer(m);
   pointed = command.move;
   step(m, command);
   recorder.record(m);
@@ -775,6 +792,10 @@ function frame(now: number) {
     if (screen === 'game') show('pause');
     else if (screen === 'pause') show('game');
   }
+  if (input.take('camera') && screen === 'game' && !shootout) {
+    settings.camera = settings.camera === 'ice' ? 'tv' : 'ice';
+    saveSettings(settings);
+  }
   navigateMenus();
   sound.score(SCORED.includes(screen));
 
@@ -799,7 +820,7 @@ function frame(now: number) {
   } else if (match && staged) playStage(dt);
   else if (match) {
     const gate = practice && !practice.done.lanes ? GATES[practice.gate] : null;
-    view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, aim: settings.aimAid && screen === 'game' && !fastForward ? aimAid(match, pointed) : null, penalty: shootout?.turn, closeUps: !practice && !fastForward && (!shootout || !!shootout.results[shootout.turn].at(-1)), calm: calm.matches });
+    view.render(match, accumulator / DT, dt, { puckHalo: settings.puckHalo, gate, aim: settings.aimAid && screen === 'game' && !fastForward ? aimAid(match, pointed) : null, penalty: shootout?.turn, chase: chase(match), closeUps: !practice && !fastForward && (!shootout || !!shootout.results[shootout.turn].at(-1)), calm: calm.matches });
   }
   if (match && screen === 'game') {
     view.setScore('SCR', match.score, opponent.id, clockOf(match));

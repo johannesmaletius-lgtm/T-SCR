@@ -61,6 +61,15 @@ describe('input buffer', () => {
 });
 
 describe('bindings', () => {
+  it('keeps own keys when an update brings a new action, and never takes a key that is in use', () => {
+    const { camera: _, ...old } = rebind(defaultBindings(), 'pass', 'KeyM');
+    const loaded = loadBindings(JSON.stringify(old));
+    expect(loaded.pass).toEqual(['KeyM']);
+    expect(loaded.camera).toEqual(defaultBindings().camera);
+    const { camera: __, ...taken } = rebind(defaultBindings(), 'pass', defaultBindings().camera[0]);
+    expect(loadBindings(JSON.stringify(taken)).camera).toEqual([]);
+  });
+
   it('moves a key from its old action to the new one', () => {
     const next = rebind(defaultBindings(), 'check', 'KeyJ');
     expect(next.check).toEqual(['KeyJ']);

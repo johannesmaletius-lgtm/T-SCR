@@ -3,7 +3,7 @@ import type { Kit } from '../career/skins';
 import { PLAYER_ID } from '../sim/state';
 import type { MatchState, Skater } from '../sim/types';
 import type { Vec } from '../sim/vec';
-import { frameShot, penaltyShot } from './camera';
+import { chaseShot, frameShot, penaltyShot } from './camera';
 import { puckHeight, type AimAid } from './aim';
 import { Arena } from './arena';
 import { Crowd } from './crowd';
@@ -27,6 +27,7 @@ export interface ViewOptions {
   closeUps: boolean; // ice-level shots for goals and the centre faceoff
   aim?: AimAid | null; // for the skater with the puck
   penalty?: 0 | 1 | null; // shootout: who shoots
+  chase?: 1 | -1 | null; // camera on the ice, looking at the goal on this side
   calm: boolean; // reduced motion: no close-ups, no pulsing lamp
 }
 
@@ -63,6 +64,7 @@ export class View {
   private turn = 0.5; // of the skater in the shop
   private occasion: Occasion | null = null;
   private penalty: 0 | 1 | null = null;
+  private chase: 1 | -1 | null = null;
   private settled = false;
   private eye = new THREE.Vector3();
   private target = new THREE.Vector3();
@@ -203,12 +205,14 @@ export class View {
     // The grey-box figures do not hold up at ice level, so close-ups wait for the rigged skater.
     const cut = staged ? staged.shot : options.closeUps && !options.calm && this.models.skater ? chooseCut(state) : 'broadcast';
     const penalty = cut === 'broadcast' ? options.penalty ?? null : null;
-    if (penalty !== this.penalty) this.settled = false;
+    const chase = cut === 'broadcast' && penalty === null && meOnIce ? options.chase ?? null : null;
+    if (penalty !== this.penalty || chase !== this.chase) this.settled = false;
     this.penalty = penalty;
+    this.chase = chase;
     const light = staged?.shot === 'entrance' && !options.calm ? houseLights(staged.t) : 1;
     this.sky.intensity = 1.35 * light;
     this.sun.intensity = 1.5 * light;
-    this.arena.setLook(light, cut !== 'broadcast' || penalty !== null);
+    this.arena.setLook(light, cut !== 'broadcast' || penalty !== null || chase !== null);
     this.marker.visible = meOnIce && cut === 'broadcast';
     if (cut !== 'broadcast') this.halo.visible = false;
     if (meOnIce) this.marker.position.set(me!.group.position.x, 0.011, me!.group.position.z);
@@ -226,6 +230,7 @@ export class View {
     if (staged) this.stage(state, staged, { x: px, z: pz });
     else if (cut === 'goal' || cut === 'faceoff') this.closeUp(state, cut, alpha);
     else if (penalty !== null && skater) this.follow(penaltyShot(penalty, skater, { x: px, z: pz }), dt);
+    else if (chase !== null && skater) this.follow(chaseShot(skater, { x: px, z: pz }, chase), dt);
     else {
       const zoom = this.pull * Math.max(1, Math.pow(1.6 / this.camera.aspect, 0.75));
       this.setFov(36);
@@ -361,7 +366,7 @@ export class View {
   /** Screen position in CSS pixels of a point above the ice. */
   project(p: Vec, height: number) {
     const v = new THREE.Vector3(p.x, height, p.z).project(this.camera);
-    return { x: (v.x * 0.5 + 0.5) * this.container.clientWidth, y: (0.5 - v.y * 0.5) * this.container.clientHeight };
+    return { x: (v.x * 0.5 + 0.5) * this.container.clientWidth, y: (0.5 - v.y * 0.5) * this.container.clientHeight, behind: v.z > 1 };
   }
 
   skaterPosition(id: string): Vec | null {

@@ -80,6 +80,8 @@ describe('settings', () => {
   it('keep a valid difficulty and fall back to normal', () => {
     expect(parseSettings(JSON.stringify({ difficulty: 'schwer' })).difficulty).toBe('schwer');
     expect(parseSettings(JSON.stringify({ difficulty: 'x' })).difficulty).toBe('normal');
+    expect(parseSettings(JSON.stringify({ camera: 'ice' })).camera).toBe('ice');
+    expect(parseSettings(JSON.stringify({ camera: 7 })).camera).toBe('tv');
     expect(parseSettings('{broken').difficulty).toBe('normal');
     expect(parseSettings(null).aimAid).toBe(true);
     expect(parseSettings(JSON.stringify({ aimAid: false })).aimAid).toBe(false);

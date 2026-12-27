@@ -1,4 +1,5 @@
 import type { PointEntry } from '../career/overall';
+import { edgeMark } from '../render/camera';
 import type { View } from '../render/view';
 import type { TaskLine } from './storyScreens';
 import { nearlyOn } from '../sim/flow';
@@ -35,7 +36,8 @@ export class Hud {
       <div class="energy"><span class="meta">Energie</span><div class="bar"><i data-h="energy"></i></div></div>
       <div class="banner" data-h="banner"></div>
       <p class="hint" data-h="hint"></p>
-      <span class="tag" data-h="tag"></span>`;
+      <span class="tag" data-h="tag"></span>
+      <span class="away" data-h="away-puck" hidden></span>`;
     for (const node of root.querySelectorAll<HTMLElement>('[data-h]')) this.el[node.dataset.h!] = node;
   }
 
@@ -159,6 +161,9 @@ export class Hud {
       this.el.tag.style.top = `${p.y}px`;
       this.html('tag', me.calling > 0 ? 'Hier!' : me.id === PLAYER_ID ? 'Christopher' : `${me.number} ${me.name}`);
     }
+    const away = view.inCloseUp || !me.onIce ? null : edgeMark(view.project(state.puck.pos, 0), window.innerWidth, window.innerHeight);
+    this.el['away-puck'].hidden = !away;
+    if (away) this.el['away-puck'].style.transform = `translate(${away.x}px, ${away.y}px) rotate(${away.angle}rad)`;
     this.root.hidden = false;
   }
 }

@@ -323,3 +323,8 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 .awards b { display: block; font: 700 20px/1.1 var(--head); text-transform: uppercase; }
 .awards span { font-size: 12px; color: var(--steel); }
 .awards .done i { color: var(--glow); }
+
+/* where the puck is when the picture does not show it */
+.away { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; pointer-events: none; }
+.away::before { content: ''; position: absolute; inset: 0; background: var(--glow); clip-path: polygon(30% 0, 100% 50%, 30% 100%, 48% 50%); }
+.is-staged .away { display: none; }

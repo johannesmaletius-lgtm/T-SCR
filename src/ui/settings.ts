@@ -10,6 +10,7 @@ export interface Settings {
   sound: boolean;
   skipBench: boolean; // wind time on the bench forward
   difficulty: Difficulty;
+  camera: 'tv' | 'ice';
   aimAid: boolean; // pass target, shot power and corner
   bindings: Bindings;
 }
@@ -26,6 +27,7 @@ export function parseSettings(text: string | null): Settings {
     sound: true,
     skipBench: true,
     difficulty: 'normal',
+    camera: 'tv',
     aimAid: true,
     bindings: defaultBindings(),
   };
@@ -42,6 +44,7 @@ export function parseSettings(text: string | null): Settings {
       settings.sound = saved.sound !== false;
       settings.skipBench = saved.skipBench !== false;
       if (DIFFICULTIES.includes(saved.difficulty)) settings.difficulty = saved.difficulty;
+      if (saved.camera === 'ice') settings.camera = 'ice';
       settings.aimAid = saved.aimAid !== false;
       settings.bindings = loadBindings(JSON.stringify(saved.bindings ?? null));
     }

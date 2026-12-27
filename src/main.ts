@@ -21,7 +21,7 @@ import { develop, overallOf, pointsLog } from './career/overall';
 import { buy, earn, grant, loadProfile, payOnce, payStep, rememberCareer, storeProfile, wear, type Profile } from './career/profile';
 import { skinOf } from './career/skins';
 import { careerAwards, goalMoney, nextSeason, offersOf, recordOf, seasonsOf } from './career/seasons';
-import { loadCareer, parseSave, serialize, storeCareer, type Store } from './career/save';
+import { backupKey, loadBackup, loadCareer, parseSave, replaceCareer, saveKey, serialize, storeCareer, type Store } from './career/save';
 import { decide, ending, review, rivalOf, sceneFor, surname, tasksFor } from './career/story';
 import { checkTask, type TaskId } from './career/tasks';
 import { actionFor, defaultBindings, hintText, keyName, rebind, type Action } from './input/bindings';
@@ -56,7 +56,7 @@ type Screen =
   | 'title' | 'setup' | 'kickoff' | 'office' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'game' | 'break' | 'pause' | 'controls' | 'final'
   | 'scene' | 'aftermath' | 'dressingRoom' | 'brief' | 'ending' | 'review' | 'summer' | 'outlook' | 'history'
   | 'shootoutEnd'
-  | 'about' | 'hub' | 'pick' | 'training' | 'market' | 'squad' | 'styles' | 'person' | 'books' | 'closing' | 'renew' | 'table' | 'data' | 'confirm' | 'broken' | 'shop' | 'awards';
+  | 'about' | 'hub' | 'pick' | 'training' | 'market' | 'squad' | 'styles' | 'person' | 'books' | 'closing' | 'renew' | 'table' | 'data' | 'confirm' | 'replace' | 'broken' | 'shop' | 'awards';
 
 const settings = loadSettings();
 const input = new InputBuffer();
@@ -99,6 +99,7 @@ let live = false; // the career match in memory can still be resumed
 let opponent = club('NOR');
 let notice = '';
 let problem = '';
+let incoming: Career | null = null; // a file or the backup, waiting for a yes
 let slot = 0;
 let waiting: Action | null = null;
 let fastForward = false;
@@ -179,8 +180,9 @@ function show(next: Screen) {
     training: () => hubs.training(career!),
     market: () => office.market(career!),
     table: () => hubs.table(career!),
-    data: () => hubs.data(notice),
+    data: () => hubs.data(notice, !!loadBackup(store, careerMode)),
     confirm: () => hubs.confirm(careerMode),
+    replace: () => hubs.replace(career, incoming!),
     broken: () => hubs.broken(problem),
     shop: () => shop(profile, looking),
     awards: () => awards(profile),
@@ -351,6 +353,19 @@ function home() {
   }
   match = null;
   show('hub');
+}
+
+/** Another career takes the place of the current one, which stays as the backup. */
+function take(next: Career) {
+  if (!replaceCareer(store, next, career)) {
+    notice = 'Dieser Browser hat keinen Platz für die Sicherung. Es wurde nichts ersetzt.';
+    return;
+  }
+  notice = 'Spielstand geladen.';
+  live = false;
+  const anchored = rememberCareer(career ? rememberCareer(profile, career) : profile, next);
+  if (anchored !== profile) keep(anchored);
+  career = next;
 }
 
 /** One step at the manager's desk; a refused one says why and changes nothing. */
@@ -579,11 +594,25 @@ const actions: Record<string, (value: string) => void> = {
   },
   data: () => show('data'),
   export: () => download(`t-scr-${career!.mode}.json`, serialize(career!)),
-  'export-raw': () => download(`t-scr-${careerMode}-defekt.json`, localStorage.getItem(`t-scr.career.${careerMode}.v1`) ?? ''),
+  'export-raw': () => download(`t-scr-${careerMode}-defekt.json`, localStorage.getItem(saveKey(careerMode)) ?? ''),
   'ask-reset': () => show('confirm'),
+  'ask-backup': () => {
+    incoming = loadBackup(store, careerMode);
+    show(incoming ? 'replace' : 'data');
+  },
+  'replace-ok': () => {
+    if (incoming) take(incoming);
+    incoming = null;
+    show('data');
+  },
+  'replace-no': () => {
+    incoming = null;
+    show('data');
+  },
   reset: () => {
     try {
-      localStorage.removeItem(`t-scr.career.${careerMode}.v1`);
+      localStorage.removeItem(saveKey(careerMode));
+      localStorage.removeItem(backupKey(careerMode));
     } catch {
       // nothing stored, nothing to remove
     }
@@ -690,13 +719,10 @@ screenRoot.addEventListener('change', async (e) => {
   if (!loaded.career) notice = loaded.problem!;
   else if (loaded.career.mode !== careerMode) notice = 'Diese Datei gehört zur anderen Karriere.';
   else {
-    notice = 'Spielstand geladen.';
-    live = false;
-    const anchored = rememberCareer(career ? rememberCareer(profile, career) : profile, loaded.career);
-    if (anchored !== profile) keep(anchored);
-    save(loaded.career);
+    notice = '';
+    incoming = loaded.career;
   }
-  show('data');
+  show(incoming ? 'replace' : 'data');
 });
 screenRoot.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');

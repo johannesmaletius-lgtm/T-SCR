@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node scripts/notices.mjs",
+    "build": "tsc --noEmit && vite build && node scripts/notices.mjs && node scripts/csp.mjs",
     "test": "vitest run",
     "smoke": "node scripts/smoke.cjs"
   },

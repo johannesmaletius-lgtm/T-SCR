@@ -92,15 +92,22 @@ export function table(c: Career): string {
   return screen('solid', back(), `<h2>Tabelle</h2>${c.season > 1 ? `<p class="meta">${LEAGUE_NAMES[c.tiers[c.club]]}</p>` : ''}<table><tr><th>Verein</th><th>Sp</th><th>Tore</th><th>Pkt</th></tr>${rows}</table><p class="meta">Unsere Spiele</p><table>${own}</table>`);
 }
 
-export const data = (notice: string) =>
+export const data = (notice: string, backup: boolean) =>
   screen(
     'solid',
     back(),
     `<h2>Speicherstand</h2><p class="fine">Liegt nur in diesem Browser. Spieler- und Managerkarriere sind getrennt.</p>
     ${notice ? `<p class="fine notice">${notice}</p>` : ''}
     <div class="row">${button('export', 'Exportieren')}<label class="ghost">Importieren<input type="file" data-input="import" accept=".json,application/json" hidden></label></div>
+    ${backup ? button('ask-backup', 'Ersetzten Stand zurückholen', 'link') : ''}
     ${button('ask-reset', 'Karriere löschen', 'link')}`,
   );
+
+const where = (c: Career) => `Saison ${c.season}, ${c.matchday > seasonDays(c) ? 'beendet' : `Spieltag ${c.matchday}`}`;
+export const replace = (now: Career | null, next: Career) =>
+  screen('solid', '<p></p>', `<h2>Karriere ersetzen?</h2><p class="fine">${now ? `Jetzt: ${where(now)}<br>` : ''}Neu: ${where(next)}</p>
+    <p class="fine">Der jetzige Stand bleibt als Sicherung in diesem Browser. Du kannst ihn hier zurückholen, bis du den nächsten ersetzt.</p>
+    <div class="row">${button('replace-ok', 'Ersetzen')}${button('replace-no', 'Abbrechen', 'link')}</div>`);
 
 export const confirm = (mode: Career['mode']) =>
   screen('solid', '<p></p>', `<h2>Wirklich löschen?</h2><p class="fine">Die Karriere in diesem Browser ist danach weg. Exportiere sie vorher, wenn du sie behalten willst.${mode === 'player' ? ' Geld und Skins bleiben dir.' : ''}</p>

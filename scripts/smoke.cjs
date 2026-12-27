@@ -526,6 +526,7 @@ let game = ''; // set once the server below is up
     await again();
     await click('data');
     await page.setInputFiles('[data-input="import"]', await file.path());
+    await click('replace-ok');
     await page.waitForFunction(() => document.querySelector('#screen').textContent.includes('Spielstand geladen'));
     expect(JSON.stringify((await read()).career) === JSON.stringify(kept.career), 'export and import');
     console.log('threeSeasons', kept.career.history.map((h) => `${h.club} ${h.tier} ${h.place}. ${h.move}`).join(', '), 'money', kept.profile.money);
@@ -762,6 +763,7 @@ let game = ''; // set once the server below is up
       await click('manage');
       await click('data');
       await page.setInputFiles('[data-input="import"]', await file.path());
+      await click('replace-ok');
       await page.waitForFunction(() => document.querySelector('#screen').textContent.includes('Spielstand geladen'));
       expect(JSON.stringify(await read()) === kept, 'manager export and import');
       console.log('managerSeasons', format, JSON.parse(kept).history.map((h) => `T${h.tier} ${h.place}. ${h.move} ${h.cash}`).join(', '));

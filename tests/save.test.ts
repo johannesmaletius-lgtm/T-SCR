@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { commit, matchConfig, newCareer, nextFixture, train } from '../src/career/career';
 import { playedMatch } from './helpers';
-import { loadCareer, parseSave, serialize, storeCareer, type Store } from '../src/career/save';
+import { backupKey, loadBackup, loadCareer, parseSave, replaceCareer, serialize, storeCareer, type Store } from '../src/career/save';
 
 const fresh = (mode: 'player' | 'manager' = 'player') => newCareer(mode, 5, { position: 'D', number: 4, handedness: 'R' });
 const memory = (): Store & { data: Map<string, string> } => {
@@ -64,6 +64,34 @@ describe('saves', () => {
     const result = parseSave(text);
     expect(result.career).toBeNull();
     expect(result.problem).toBeTruthy();
+  });
+
+  it('rejects results that contradict each other', () => {
+    let c = fresh();
+    for (let i = 0; i < 2; i++) c = commit(c, nextFixture(c)!.id, playedMatch(matchConfig(c, 20)));
+    expect(parseSave(serialize(c)).career).toEqual(c);
+    const [first, ...others] = c.reports;
+    const broken: object[] = [
+      { reports: others }, { reports: [first, first] }, { reports: [{ ...first, us: first.us + 1 }, ...others] },
+      { matchday: 1 }, { matchday: 2.5 }, { matchday: 1e9 }, { trust: 500 }, { form: -1 }, { sore: 1e6 }, { budget: 1e300 },
+      { playing: first.fixtureId }, { fixtures: [...c.fixtures, c.fixtures[0]] },
+      { squad: c.squad.map((p) => ({ ...p, skills: { ...p.skills, skating: 1e9 } })) },
+      { decisions: { '<b>': 'x' } },
+    ];
+    for (const part of broken) expect(parseSave(JSON.stringify({ ...c, ...part })).career, JSON.stringify(part).slice(0, 60)).toBeNull();
+  });
+
+  it('keeps what an import replaces, and replaces nothing without room for that', () => {
+    const store = memory();
+    const old = { ...fresh(), seed: 1 }, next = { ...fresh(), seed: 2 };
+    storeCareer(store, old);
+    expect(loadBackup(store, 'player')).toBeNull();
+    expect(replaceCareer(store, next, old)).toBe(true);
+    expect(loadCareer(store, 'player').career).toEqual(next);
+    expect(loadBackup(store, 'player')).toEqual(old);
+    const full: Store = { getItem: store.getItem, setItem: (k, v) => { if (k === backupKey('player')) throw Error('full'); store.setItem(k, v); } };
+    expect(replaceCareer(full, old, next)).toBe(false);
+    expect(loadCareer(store, 'player').career).toEqual(next);
   });
 
   it('reports a damaged slot without touching it', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultBindings, loadBindings, rebind } from '../src/input/bindings';
+import { defaultBindings, keyName, loadBindings, rebind } from '../src/input/bindings';
 import { InputBuffer } from '../src/input/buffer';
 import { readGamepad } from '../src/input/gamepad';
 
@@ -89,5 +89,15 @@ describe('gamepad mapping', () => {
     const state = readGamepad(pad([1, 0], [0, 2]));
     expect(state.stick.x).toBeCloseTo(1);
     expect(state.actions.sort()).toEqual(['pass', 'shoot']);
+  });
+});
+
+describe('stored keys', () => {
+  it('takes plain key codes only', () => {
+    const saved = (code: unknown) => loadBindings(JSON.stringify({ ...defaultBindings(), pass: [code] })).pass;
+    expect(saved('KeyM')).toEqual(['KeyM']);
+    for (const bad of ['<img src=x onerror=alert(1)>', '', 5, 'x'.repeat(50)]) expect(saved(bad)).toEqual(defaultBindings().pass);
+    expect(keyName('<b>')).toBe('?');
+    expect(rebind(defaultBindings(), 'pass', '')).toEqual(defaultBindings());
   });
 });

@@ -28,7 +28,9 @@ const NAMES: Record<string, string> = {
   ArrowUp: 'Pfeil hoch', ArrowDown: 'Pfeil runter', ArrowLeft: 'Pfeil links', ArrowRight: 'Pfeil rechts',
   Space: 'Leertaste', ShiftLeft: 'Shift', ShiftRight: 'Shift rechts', Escape: 'Esc', ControlLeft: 'Strg', ControlRight: 'Strg rechts', AltLeft: 'Alt', Enter: 'Enter',
 };
-export const keyName = (code: string) => NAMES[code] ?? code.replace(/^Key|^Digit/, '');
+/** Key codes are short plain words. Their names end up in the page, so a saved setting may not bring anything else. */
+const isCode = (c: unknown): c is string => typeof c === 'string' && /^[A-Za-z0-9]{1,24}$/.test(c);
+export const keyName = (code: string) => (Object.hasOwn(NAMES, code) ? NAMES[code] : isCode(code) ? code.replace(/^Key|^Digit/, '') : '?');
 
 /** The two lines at the bottom of the screen, with the keys that are really set. */
 export function hintText(b: Bindings, mode: 'player' | 'team' | 'shooter' | 'keeper'): string {
@@ -42,6 +44,7 @@ export function hintText(b: Bindings, mode: 'player' | 'team' | 'shooter' | 'kee
 }
 
 export function rebind(bindings: Bindings, action: Action, code: string): Bindings {
+  if (!isCode(code)) return bindings; // some screen keyboards send no code
   const next = {} as Bindings;
   for (const a of ACTIONS) next[a] = a === action ? [code] : bindings[a].filter((c) => c !== code);
   return next;
@@ -54,8 +57,8 @@ export function loadBindings(saved: string | null): Bindings {
     const used = Object.values(data ?? {}).flat();
     const fresh = defaultBindings();
     if (data) for (const a of ACTIONS) if (!(a in data)) data[a] = fresh[a].filter((c) => !used.includes(c));
-    const valid = data?.pass && ACTIONS.every((a) => Array.isArray(data[a]) && data[a].every((c: unknown) => typeof c === 'string'));
-    if (valid) return data as Bindings;
+    const valid = data?.pass && ACTIONS.every((a) => Array.isArray(data[a]) && data[a].length <= 4 && data[a].every(isCode));
+    if (valid) return Object.fromEntries(ACTIONS.map((a) => [a, data[a]])) as Bindings;
   } catch {
     // broken storage falls through to the defaults
   }

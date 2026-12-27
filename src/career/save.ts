@@ -7,7 +7,9 @@ import { DIFFICULTIES } from './difficulty';
 export type Store = Pick<Storage, 'getItem' | 'setItem'>;
 export type Loaded = { career: Career | null; problem?: string };
 
-const key = (mode: Career['mode']) => `t-scr.career.${mode}.v1`;
+export const saveKey = (mode: Career['mode']) => `t-scr.career.${mode}.v1`;
+/** What an imported file replaced; one step back is enough. */
+export const backupKey = (mode: Career['mode']) => `t-scr.career.${mode}.backup.v1`;
 
 export const serialize = (c: Career) => JSON.stringify(c);
 
@@ -17,21 +19,24 @@ const isText = (v: unknown) => typeof v === 'string' && v.length < 200 && !/[<>&
 const isList = (v: unknown, test: (item: any) => boolean, most = 100) => Array.isArray(v) && v.length < most && v.every(test);
 const isPair = (v: unknown) => isList(v, isNumber) && (v as unknown[]).length === 2;
 const isCount = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
+const within = (v: unknown, low: number, high: number) => isNumber(v) && (v as number) >= low && (v as number) <= high;
+const isWhole = (v: unknown, low: number, high: number) => Number.isInteger(v) && within(v, low, high);
+const isScore = (v: unknown) => isList(v, (n) => isWhole(n, 0, 200)) && (v as unknown[]).length === 2;
 const isTier = (v: unknown) => v === 1 || v === 2 || v === 3;
 
 function valid(c: any): c is Career {
   const clubs = new Set<string>(CLUBS.map((x) => x.id));
   const person = (p: any) =>
-    isText(p?.id) && isText(p.name) && isNumber(p.number) && isNumber(p.wage) &&
+    isText(p?.id) && isText(p.name) && isWhole(p.number, 0, 199) && within(p.wage, 0, 1e9) &&
     ['C', 'W', 'D', 'G'].includes(p.position) && ['L', 'R'].includes(p.handedness) &&
-    ['skating', 'shooting', 'passing', 'defence'].every((k) => isNumber(p.skills?.[k])) &&
+    ['skating', 'shooting', 'passing', 'defence'].every((k) => within(p.skills?.[k], 0, 200)) &&
     [p.age, p.deal, p.top, p.load].every((v) => v === undefined || (isNumber(v) && v >= 0 && v <= 100));
   const fixture = (f: any) =>
-    isText(f?.id) && isNumber(f.matchday) && clubs.has(f.home) && clubs.has(f.away) &&
+    isText(f?.id) && isWhole(f.matchday, 1, seasonDays(c)) && clubs.has(f.home) && clubs.has(f.away) && f.home !== f.away &&
     (f.stage === undefined || STAGES.includes(f.stage)) &&
-    (f.score === undefined || (isList(f.score, isNumber) && f.score.length === 2));
+    (f.score === undefined || isScore(f.score)) && (f.overtime === undefined || typeof f.overtime === 'boolean');
   const report = (r: any) =>
-    isText(r?.fixtureId) && isNumber(r.us) && isNumber(r.them) && isList(r.feedback, isText) &&
+    isText(r?.fixtureId) && isScore([r.us, r.them]) && isList(r.feedback, isText) &&
     (r.grades === undefined || ['offence', 'defence', 'teamwork', 'discipline'].every((k) => isNumber(r.grades[k]))) &&
     (r.stats === undefined || (r.stats && Object.values(r.stats).every(isNumber))) &&
     (r.tasks === undefined || isList(r.tasks, (t) => TASK_IDS.includes(t?.id) && typeof t.done === 'boolean')) &&
@@ -53,17 +58,18 @@ function valid(c: any): c is Career {
     [o.youth, o.mentee].every((v) => v === null || isText(v)) && isCount(o.young) && Object.hasOwn(IDENTITIES, o.style) && (o.frozen === undefined || typeof o.frozen === 'boolean');
 
   if (c?.version !== 4 || !['player', 'manager'].includes(c.mode)) return false;
-  if (!['seed', 'matchday', 'trust', 'form', 'fatigue', 'budget'].every((k) => isNumber(c[k]))) return false;
+  if (!isNumber(c.seed) || typeof c.long !== 'boolean' || !isWhole(c.matchday, 1, seasonDays(c) + 1) || !within(c.budget, -1e9, 1e9)) return false;
+  if (!['trust', 'form', 'fatigue'].every((k) => within(c[k], 0, 100))) return false;
   if (!['defensive', 'balanced', 'offensive'].includes(c.tactic)) return false;
-  if (!['C', 'W', 'D'].includes(c.choice?.position) || !['L', 'R'].includes(c.choice.handedness) || !isNumber(c.choice.number)) return false;
+  if (!['C', 'W', 'D'].includes(c.choice?.position) || !['L', 'R'].includes(c.choice.handedness) || !isWhole(c.choice.number, 0, 99)) return false;
   if (!isList(c.squad, person) || !isList(c.fixtures, fixture) || !isList(c.reports, report)) return false;
-  if (!c.decisions || typeof c.decisions !== 'object' || !isList(Object.values(c.decisions), isText)) return false;
+  if (!c.decisions || typeof c.decisions !== 'object' || !isList(Object.entries(c.decisions).flat(), isText, 1000)) return false;
   if (typeof c.trained !== 'boolean') return false;
   if (!(c.playing === null || isText(c.playing)) || !(c.signed === null || isText(c.signed))) return false;
   if (c.playingSettings !== undefined && (!c.playing || !c.playingSettings || !Number.isInteger(c.playingSettings.periodSeconds) || c.playingSettings.periodSeconds < 1 || c.playingSettings.periodSeconds > 240 || !DIFFICULTIES.includes(c.playingSettings.difficulty))) return false;
 
-  if (!isCount(c.season) || c.season < 1 || typeof c.long !== 'boolean' || (c.format !== undefined && c.format !== 5) || !clubs.has(c.club) || !contract(c.contract)) return false;
-  if (!isNumber(c.start) || !isNumber(c.bond) || Math.abs(c.bond) > 3 || !isCount(c.sore)) return false;
+  if (!isCount(c.season) || c.season < 1 || (c.format !== undefined && c.format !== 5) || !clubs.has(c.club) || !contract(c.contract)) return false;
+  if (!within(c.start, 0, 200) || !within(c.bond, -3, 3) || !isWhole(c.sore, 0, 100)) return false;
   if (!isList(c.goals, goal) || !isList(c.memory, isText, 1000) || !isList(c.awards, isText)) return false;
   // One record for every season before this one, in order.
   if (!isList(c.history, season, 1000) || c.history.length !== c.season - 1 || !c.history.every((h: any, i: number) => h.season === i + 1)) return false;
@@ -72,6 +78,17 @@ function valid(c: any): c is Career {
   // While the season runs there has to be a match to play; after it there has to be a result.
   const open = c.fixtures.some((f: any) => f.matchday === c.matchday && !f.score && isOwn(c, f));
   if (!open && (c.matchday !== seasonDays(c) + 1 || !placement(c))) return false;
+
+  // Matches, results and reports have to tell the same story.
+  if (new Set(c.fixtures.map((f: any) => f.id)).size !== c.fixtures.length) return false;
+  const played = new Map<string, any>(c.fixtures.filter((f: any) => f.score && isOwn(c, f)).map((f: any) => [f.id, f]));
+  if (c.fixtures.some((f: any) => isOwn(c, f) && !f.score !== f.matchday >= c.matchday)) return false;
+  if (c.reports.length !== played.size || new Set(c.reports.map((r: any) => r.fixtureId)).size !== played.size) return false;
+  if (!c.reports.every((r: any) => {
+    const f = played.get(r.fixtureId);
+    return f && (f.home === c.club ? f.score[0] === r.us && f.score[1] === r.them : f.score[1] === r.us && f.score[0] === r.them);
+  })) return false;
+  if (c.playing !== null && !c.fixtures.some((f: any) => f.id === c.playing && f.matchday === c.matchday && !f.score && isOwn(c, f))) return false;
 
   if ((c.mode === 'manager') !== (c.office !== undefined) || (c.office && !office(c.office))) return false;
   if (c.office && Math.abs(c.budget - c.office.books.reduce((sum: number, entry: { amount: number }) => sum + entry.amount, c.office.opening)) > 1e-6) return false;
@@ -106,7 +123,7 @@ export function parseSave(text: string): Loaded {
 export function loadCareer(store: Store, mode: Career['mode']): Loaded {
   let text: string | null;
   try {
-    text = store.getItem(key(mode));
+    text = store.getItem(saveKey(mode));
   } catch {
     return { career: null };
   }
@@ -118,9 +135,30 @@ export function loadCareer(store: Store, mode: Career['mode']): Loaded {
 /** False when the browser will not keep it (private window, full storage). */
 export function storeCareer(store: Store, c: Career): boolean {
   try {
-    store.setItem(key(c.mode), serialize(c));
+    store.setItem(saveKey(c.mode), serialize(c));
     return true;
   } catch {
     return false;
   }
+}
+
+/** The career an import replaced, if there is a readable one. */
+export function loadBackup(store: Store, mode: Career['mode']): Career | null {
+  try {
+    const text = store.getItem(backupKey(mode));
+    const career = text === null ? null : parseSave(text).career;
+    return career?.mode === mode ? career : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Puts another career in place of the current one, which is kept as the backup. False: nothing was changed. */
+export function replaceCareer(store: Store, next: Career, current: Career | null): boolean {
+  try {
+    if (current) store.setItem(backupKey(next.mode), serialize(current));
+  } catch {
+    return false; // no room for the backup: rather keep what is there
+  }
+  return storeCareer(store, next);
 }

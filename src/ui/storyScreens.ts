@@ -1,7 +1,7 @@
 import type { Award } from '../career/awards';
 import { fresh } from './awardScreen';
 import { STAGE_NAMES, christopherOf, nextFixture, opponentOf, type Career } from '../career/career';
-import { club } from '../career/data';
+import { IDENTITIES, club, type Club } from '../career/data';
 import { overallOf, verdict } from '../career/overall';
 import { seasonOver } from '../career/chapters';
 import { lineOf, reactions, rivalOf, surname, tasksFor, type Ending, type Line, type Review, type Scene } from '../career/story';
@@ -33,12 +33,16 @@ export const aftermath = (after: string, changes: string[]) =>
     <p class="meta">${changes.join(' · ')}</p>
     ${button('brief', 'Weiter')}`);
 
+/** How the opponent plays and what helps against it. */
+export const playStyle = (foe: Club) => `<p class="fine"><b>${IDENTITIES[foe.identity].name}.</b> ${IDENTITIES[foe.identity].answer}.</p>`;
+
 export function brief(c: Career, periodSeconds: number): string {
   const f = nextFixture(c)!;
   const foe = club(opponentOf(c));
   return screen('arena scene', `<p class="meta">${dayName(c, f)} · ${f.home === c.club ? (c.club === 'SCR' ? 'Heimspiel in Garmisch' : 'Heimspiel') : `Auswärts in ${foe.name}`}</p>`, `<h2>${foe.name}</h2>
     <p class="meta">${foe.motto}</p>
     <p class="quote">„${foe.scouting}“</p>
+    ${playStyle(foe)}
     <div class="field"><span class="meta">Deine Aufgaben · ${lineOf(c) === 1 ? 'Erste' : 'Zweite'} Reihe</span>${taskList(tasksFor(c).map((id) => ({ text: taskText(id, periodSeconds) })))}</div>
     ${TURN}
     ${button('start', 'Aufs Eis')}`, button('hub', 'Zurück', 'link'));

@@ -55,7 +55,7 @@ function valid(c: any): c is Career {
   if (!(c.playing === null || isText(c.playing)) || !(c.signed === null || isText(c.signed))) return false;
   if (c.playingSettings !== undefined && (!c.playing || !c.playingSettings || !Number.isInteger(c.playingSettings.periodSeconds) || c.playingSettings.periodSeconds < 1 || c.playingSettings.periodSeconds > 240 || !DIFFICULTIES.includes(c.playingSettings.difficulty))) return false;
 
-  if (!isCount(c.season) || c.season < 1 || typeof c.long !== 'boolean' || !clubs.has(c.club) || !contract(c.contract)) return false;
+  if (!isCount(c.season) || c.season < 1 || typeof c.long !== 'boolean' || (c.format !== undefined && c.format !== 5) || !clubs.has(c.club) || !contract(c.contract)) return false;
   if (!isNumber(c.start) || !isNumber(c.bond) || Math.abs(c.bond) > 3 || !isCount(c.sore)) return false;
   if (!isList(c.goals, goal) || !isList(c.memory, isText, 1000) || !isList(c.awards, isText)) return false;
   // One record for every season before this one, in order.

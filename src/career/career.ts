@@ -1,9 +1,9 @@
 import { coachFeedback, grades, playerStats, type Grades, type PlayerStats } from '../sim/report';
 import type { MatchConfig } from '../sim/match';
-import { member, SLOTS } from '../sim/roster';
+import { DEPTH, member, SLOTS } from '../sim/roster';
 import { simulateMatch } from '../sim/simulate';
 import { PLAYER_ID } from '../sim/state';
-import type { MatchState, Member, PlayerChoice, Skills, Squad, Tactic } from '../sim/types';
+import type { Format, MatchState, Member, PlayerChoice, Skills, Squad, Tactic } from '../sim/types';
 import { clamp } from '../sim/vec';
 import { CLUBS, ECONOMY, FREE_AGENTS, LINE_POSITIONS, SCR_PLAYERS, club, type ClubId, type SquadPlayer, type Tier } from './data';
 import { handicap, knockRisk, nextLineup, rivalOf, shiftsFor, tasksFor, trustFrom } from './story';
@@ -95,6 +95,7 @@ export interface Career {
   seed: number;
   season: number; // from 1
   long: boolean; // every opponent twice
+  format?: Format; // skaters per side; 3 if left out
   club: ClubId;
   tiers: Record<ClubId, Tier>; // who plays where this season
   contract: Contract;
@@ -200,7 +201,7 @@ const firstSeason = () => ({
   goals: [], start: 58, bond: 0, sore: 0, memory: [], awards: [], history: [],
 });
 
-export function newCareer(mode: Career['mode'], seed: number, choice: PlayerChoice): Career {
+export function newCareer(mode: Career['mode'], seed: number, choice: PlayerChoice, format: Format = 3): Career {
   const christopher: SquadPlayer = {
     ...member(PLAYER_ID, 'Christopher', choice.number, 58),
     handedness: choice.handedness,
@@ -212,7 +213,7 @@ export function newCareer(mode: Career['mode'], seed: number, choice: PlayerChoi
     ...firstSeason(), mode, seed: seed >>> 0, matchday: 1,
     fixtures: schedule(['SCR', 'NOR', 'TAL', 'STE', 'MOR']), squad, lineup: firstLineup(squad, choice.position), goalie: 'h-g', choice,
     trust: 50, form: 50, fatigue: 10, trained: false, playing: null, reports: [],
-    budget: ECONOMY.budget, tactic: 'balanced', signed: null, decisions: {},
+    budget: ECONOMY.budget, tactic: 'balanced', signed: null, decisions: {}, ...(format === 5 && { format }),
   };
 }
 
@@ -230,11 +231,25 @@ export function fixtureSeed(c: Pick<Career, 'seed'>, word: string): number {
   return h;
 }
 
+/** The second winger and defender of both lines in the full game. They belong to the club, not to the squad that is saved. */
+function depthOf(c: Career, id: ClubId, taken: number[] = []): [Member[], Member[]] {
+  if (c.format !== 5) return [[], []];
+  const { depth, skills } = club(id);
+  const level = raise(skills, tierShift(c.tiers, id));
+  const all = depth.map((name, i) => {
+    let number = 61 + i;
+    while (taken.includes(number)) number += 10;
+    return { ...member(`${id}-d${i + 1}`, name, number), skills: { ...level } };
+  });
+  return [all.slice(0, DEPTH.length), all.slice(DEPTH.length)];
+}
+
 function clubSquad(c: Career, id: ClubId): Squad {
   const { players, skills, goalie } = club(id);
   const shift = tierShift(c.tiers, id);
   const at = (i: number): Member => ({ ...member(`${id}-${i + 1}`, players[i], 8 + i * 5), skills: raise(skills, shift) });
-  return { lines: [[at(0), at(1), at(2)], [at(3), at(4), at(5)]], goalie: member(`${id}-7`, players[6], 35, goalie + shift) };
+  const depth = depthOf(c, id);
+  return { lines: [[at(0), at(1), at(2), ...depth[0]], [at(3), at(4), at(5), ...depth[1]]], goalie: member(`${id}-7`, players[6], 35, goalie + shift) };
 }
 
 /** Form and tired legs change how the skills come across on the ice. */
@@ -253,8 +268,9 @@ function onTheDay(c: Career, p: SquadPlayer): Member {
 
 function ownSquad(c: Career): Squad {
   const get = (id: string) => onTheDay(c, c.squad.find((p) => p.id === id)!);
+  const depth = depthOf(c, c.club, c.squad.map((p) => p.number));
   return {
-    lines: [c.lineup.slice(0, 3).map(get), c.lineup.slice(3, 6).map(get)],
+    lines: [[...c.lineup.slice(0, 3).map(get), ...depth[0]], [...c.lineup.slice(3, 6).map(get), ...depth[1]]],
     goalie: get(c.goalie),
   };
 }
@@ -263,6 +279,9 @@ export const opponentOf = (c: Career): ClubId => {
   const f = nextFixture(c)!;
   return f.home === c.club ? f.away : f.home;
 };
+
+/** Five against five comes with offside and icing; three against three stays the quick game. */
+const FULL: Record<Format, Partial<MatchConfig>> = { 3: {}, 5: { format: 5, rules: true } };
 
 /** The next match of the own club, which is always team 0 in the engine. */
 export function matchConfig(c: Career, periodSeconds = PERIOD_DEFAULT): MatchConfig {
@@ -277,6 +296,8 @@ export function matchConfig(c: Career, periodSeconds = PERIOD_DEFAULT): MatchCon
     squads: [ownSquad(c), clubSquad(c, opponent.id)],
     tactics: [c.tactic, opponent.tactic],
     styles: [club(c.club).style, opponent.style],
+    identities: [club(c.club).identity, opponent.identity],
+    ...FULL[c.format ?? 3],
     player: c.choice,
     // The first line gets the longer shifts, so the place in it is worth fighting for.
     ...(c.mode === 'player' && { shifts: shiftsFor(c) }),
@@ -284,8 +305,8 @@ export function matchConfig(c: Career, periodSeconds = PERIOD_DEFAULT): MatchCon
 }
 
 /** A single match with full team control against one of the league clubs. */
-export function quickMatch(seed: number, choice: PlayerChoice, periodSeconds: number): { config: MatchConfig; opponent: ClubId } {
-  const c = { ...newCareer('manager', seed, choice), matchday: 1 + (seed % leagueDays({ long: false })) };
+export function quickMatch(seed: number, choice: PlayerChoice, periodSeconds: number, format: Format = 3): { config: MatchConfig; opponent: ClubId } {
+  const c = { ...newCareer('manager', seed, choice, format), matchday: 1 + (seed % leagueDays({ long: false })) };
   return { config: { ...matchConfig(c, periodSeconds), decisive: false }, opponent: opponentOf(c) };
 }
 
@@ -320,6 +341,8 @@ export function commit(c: Career, fixtureId: string, match: MatchState): Career 
       squads: [clubSquad(c, f.home), clubSquad(c, f.away)],
       tactics: [club(f.home).tactic, club(f.away).tactic],
       styles: [club(f.home).style, club(f.away).style],
+      identities: [club(f.home).identity, club(f.away).identity],
+      ...FULL[c.format ?? 3],
     });
     return { ...f, score: [other.score[0], other.score[1]] as [number, number], overtime: other.period > 3 };
   });

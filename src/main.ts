@@ -50,7 +50,7 @@ import { loadSettings, saveSettings } from './ui/settings';
 import { createTouchControls } from './ui/touch';
 
 type Screen =
-  | 'title' | 'setup' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'game' | 'break' | 'pause' | 'controls' | 'final'
+  | 'title' | 'setup' | 'kickoff' | 'office' | 'opening' | 'locker' | 'drills' | 'drillsDone' | 'game' | 'break' | 'pause' | 'controls' | 'final'
   | 'scene' | 'aftermath' | 'dressingRoom' | 'brief' | 'ending' | 'review' | 'summer' | 'outlook' | 'history'
   | 'shootoutEnd'
   | 'about' | 'hub' | 'pick' | 'training' | 'market' | 'table' | 'data' | 'confirm' | 'broken' | 'shop' | 'awards';
@@ -141,6 +141,8 @@ function show(next: Screen) {
     title: () => screens.title(profile.money),
     about: screens.about,
     setup: () => screens.setup(settings),
+    kickoff: () => screens.kickoff(settings),
+    office: () => screens.office(settings),
     opening: hubs.opening,
     locker: hubs.locker,
     drills: () => hubs.drills(settings.bindings, trainer()),
@@ -261,7 +263,7 @@ function endStage() {
 function quickMatch() {
   kind = 'quick';
   live = false;
-  const { config, opponent: foe } = quickSetup(newSeed(), settings.player, settings.pace * 60);
+  const { config, opponent: foe } = quickSetup(newSeed(), settings.player, settings.pace * 60, settings.format);
   opponent = club(foe);
   enter(withDifficulty(config, settings.difficulty), { kit: opponent.kit, fill: 0.7 }, ['Schnellspiel', `SCR – ${opponent.name}`]);
 }
@@ -318,9 +320,7 @@ function open(mode: Career['mode']) {
   }
   career = found;
   if (career) return home();
-  if (mode === 'player') return show('setup');
-  save(newCareer('manager', newSeed(), settings.player));
-  show('hub');
+  show(mode === 'player' ? 'setup' : 'office');
 }
 
 /** The hub, or the ending once Christopher's season is over. */
@@ -394,10 +394,15 @@ function pauseGame() {
 const actions: Record<string, (value: string) => void> = {
   career: () => open('player'),
   manager: () => open('manager'),
-  quick: quickMatch,
+  quick: () => show('kickoff'),
+  drop: quickMatch,
+  manage: () => {
+    save(newCareer('manager', newSeed(), settings.player, settings.format));
+    show('hub');
+  },
   shootout: startShootout,
   create: () => {
-    save(newCareer('player', newSeed(), settings.player));
+    save(newCareer('player', newSeed(), settings.player, settings.format));
     show('opening');
   },
   about: () => show('about'),
@@ -541,12 +546,17 @@ const actions: Record<string, (value: string) => void> = {
   pace: (v) => {
     settings.pace = Number(v);
     saveSettings(settings);
-    show('setup');
+    show(screen);
   },
   level: (v) => {
     settings.difficulty = v as Difficulty;
     saveSettings(settings);
-    show('setup');
+    show(screen);
+  },
+  format: (v) => {
+    settings.format = v === '5' ? 5 : 3;
+    saveSettings(settings);
+    show(screen);
   },
   'next-level': () => {
     settings.difficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(settings.difficulty) + 1) % DIFFICULTIES.length];

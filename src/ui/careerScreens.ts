@@ -1,3 +1,4 @@
+import { playStyle } from './storyScreens';
 import { STAGE_NAMES, christopherOf, isOwn, leagueDays, nextFixture, opponentOf, placement, seasonDays, standings, type Career, type Fixture, type Focus } from '../career/career';
 import { FREE_AGENTS, LEAGUE_NAMES, LINE_POSITIONS, club, type SquadPlayer } from '../career/data';
 import { aims } from '../career/seasons';
@@ -72,6 +73,7 @@ export function hub(c: Career, notice: string, money: number): string {
       <div class="stack">
         <h2>Manager</h2>
         <p class="meta">${fixtureText(c)} · ${club(opponentOf(c)).motto}</p>
+        ${playStyle(club(opponentOf(c)))}
         ${stats([['Budget', euro(c.budget)], ['Gehälter je Spieltag', euro(c.squad.reduce((s, p) => s + p.wage, 0))], ['Vorstand', c.trust], ['Energie', 100 - c.fatigue]])}
         <div class="row">${button('play', 'Spiel leiten')}${button('simulate', 'Simulieren', 'ghost')}</div>
         <div class="row">${button('training', c.trained ? 'Trainiert' : 'Training', 'link')}${button('market', 'Transfers', 'link')}</div>
@@ -79,7 +81,7 @@ export function hub(c: Career, notice: string, money: number): string {
       </div>
       <div class="stack panel">
         <div class="lineup">${c.lineup.map(tile).join('')}</div>
-        <p class="fine">Obere Zeile: erste Reihe. Tor: ${goalie.number} ${goalie.name}. Antippen zum Tauschen.</p>
+        <p class="fine">Obere Zeile: erste Reihe. Tor: ${goalie.number} ${goalie.name}. Antippen zum Tauschen.${c.format === 5 ? ' Den zweiten Flügel und den zweiten Verteidiger jeder Reihe stellt der Verein.' : ''}</p>
         ${choice('tactic', c.tactic, [['defensive', 'Defensiv'], ['balanced', 'Ausgewogen'], ['offensive', 'Offensiv']])}
       </div>
     </div>`;

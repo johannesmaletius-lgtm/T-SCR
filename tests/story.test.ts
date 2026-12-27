@@ -3,6 +3,7 @@ import { commit, matchConfig, newCareer, nextFixture, startMatch, train, type Ca
 import { parseSave, serialize } from '../src/career/save';
 import { contractOf, decide, ending, reactions, review, rivalOf, sceneFor, tasksFor, trustFrom } from '../src/career/story';
 import { checkTask, taskText } from '../src/career/tasks';
+import type { MatchEvent } from '../src/sim/types';
 import { PLAYER_ID } from '../src/sim/state';
 import type { Position } from '../src/sim/types';
 import { newMatch, playedMatch } from './helpers';
@@ -182,6 +183,33 @@ describe('tasks', () => {
     expect(checkTask('win', m).done).toBe(false);
     m.events.push({ ...pass(200), type: 'penalty' });
     expect(checkTask('clean', m).done).toBe(false);
+  });
+
+  it('count time with the puck, shots during own shifts and power plays', () => {
+    const m = newMatch(); // two-minute periods
+    m.events.length = 0;
+    let id = 0;
+    const add = (type: MatchEvent['type'], team: 0 | 1, over: Partial<MatchEvent> = {}) => m.events.push({ id: id++, time: 1, period: 1, type, team, pos: { x: 0, z: 0 }, ...over });
+    add('carry', 0, { actor: PLAYER_ID, seconds: 7 });
+    add('carry', 0, { actor: 'somebody', seconds: 30 });
+    expect(checkTask('hold', m).done).toBe(false);
+    add('carry', 0, { actor: PLAYER_ID, seconds: 5.5 });
+    expect(checkTask('hold', m).done).toBe(true);
+
+    for (let i = 0; i < 9; i++) add('shot', 1); // while he sits on the bench
+    add('shiftStart', 0, { actor: PLAYER_ID });
+    for (let i = 0; i < 5; i++) add('shot', 1);
+    expect(checkTask('shield', m).done).toBe(false); // open until the end
+    m.phase = 'final';
+    expect(checkTask('shield', m).done).toBe(true);
+    add('shot', 1);
+    expect(checkTask('shield', m).done).toBe(false);
+
+    expect(checkTask('powerplay', m).done).toBe(true); // there never was one
+    add('penalty', 1);
+    expect(checkTask('powerplay', m).done).toBe(false);
+    add('shot', 0);
+    expect(checkTask('powerplay', m).done).toBe(true);
   });
 
   it('ask for less in short periods', () => {

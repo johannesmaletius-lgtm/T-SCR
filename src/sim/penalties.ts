@@ -7,8 +7,8 @@ import { dist, fromAngle, normalize, sub } from './vec';
 /** The box sits across the ice from the benches. */
 export const boxSpot = (team: TeamId) => ({ x: team === 0 ? -4 : 4, z: 14.2 });
 
-/** Two minutes of a real twenty-minute period, in game time. */
-export const penaltySeconds = (state: MatchState) => Math.max(15, state.config.periodSeconds * 0.12);
+/** About two minutes of a real twenty-minute period, in game time. The full game needs longer to set up. */
+export const penaltySeconds = ({ config }: MatchState) => (config.format === 5 ? Math.max(20, config.periodSeconds * 0.16) : Math.max(15, config.periodSeconds * 0.12));
 
 /** Why a check is not allowed, or null for a clean one. */
 export function foulOf(state: MatchState, s: Skater, target: Skater, onCarrier: boolean): FoulReason | null {
@@ -50,9 +50,10 @@ export function penalise(state: MatchState): boolean {
 export function endPenalty(state: MatchState, team: TeamId) {
   const info = state.teams[team];
   if (!info.box) return;
-  const { id, role } = info.box;
+  const { id } = info.box;
+  const { slot } = skaterById(state, id);
   info.box = null;
-  const next = state.skaters.find((s) => s.team === team && s.role === role && s.line === info.line)!;
+  const next = state.skaters.find((s) => s.team === team && s.line === info.line && s.slot === slot)!;
   emit(state, 'penaltyEnd', team, { actor: id });
   if (next.onIce) return; // came on for the goalie in the meantime
   const own = next.id === id;

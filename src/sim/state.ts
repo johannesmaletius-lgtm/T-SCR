@@ -10,6 +10,10 @@ export const skaterById = (state: MatchState, id: string): Skater => state.skate
 export const attackDir = (state: MatchState, team: TeamId): 1 | -1 =>
   (state.period % 2 === 1) === (team === 0) ? 1 : -1;
 
+/** The box is empty on our side and full on theirs. */
+export const powerPlay = (state: MatchState, team: TeamId) => !!state.teams[team === 0 ? 1 : 0].box && !state.teams[team].box;
+export const shortHanded = (state: MatchState, team: TeamId) => powerPlay(state, team === 0 ? 1 : 0);
+
 export const active = (state: MatchState): Skater[] => state.skaters.filter((s) => s.onIce);
 
 export const activeSkaters = (state: MatchState, team: TeamId): Skater[] =>

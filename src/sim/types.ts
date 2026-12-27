@@ -28,13 +28,19 @@ export interface Member {
   skills: Skills;
 }
 
-/** Each line is [C, W, D]. */
+/** Skaters per team on the ice: 3 is the quick game, 5 the full one. */
+export type Format = 3 | 5;
+
+/** Each line is [C, W, D], in the full game followed by the second W and the second D. */
 export interface Squad {
   lines: [Member[], Member[]];
   goalie: Member;
 }
 
 export type Tactic = 'defensive' | 'balanced' | 'offensive';
+
+/** What a team is known for: it changes where its skaters go, not how good they are. */
+export type Identity = 'balanced' | 'forecheck' | 'trap' | 'counter' | 'combination' | 'powerplay';
 
 /** How a CPU side likes to play; 1 is neutral. */
 export interface Style {
@@ -48,6 +54,7 @@ export interface Skater {
   team: TeamId;
   role: Role;
   line: 0 | 1 | null; // null for goalies
+  slot: number; // place within the line: C, W, D, W, D
   name: string;
   number: number;
   handedness: Handedness;
@@ -84,7 +91,8 @@ export interface Puck {
 
 export type EventType =
   | 'faceoff' | 'pass' | 'passComplete' | 'interception' | 'takeaway' | 'shot' | 'save' | 'goal'
-  | 'check' | 'evade' | 'call' | 'shiftStart' | 'shiftEnd' | 'whistle' | 'periodEnd' | 'matchEnd' | 'penalty' | 'penaltyEnd' | 'goalieOut';
+  | 'check' | 'evade' | 'call' | 'shiftStart' | 'shiftEnd' | 'whistle' | 'periodEnd' | 'matchEnd' | 'penalty' | 'penaltyEnd' | 'goalieOut'
+  | 'offside' | 'icing' | 'carry';
 
 export type FoulReason = 'interference' | 'behind';
 
@@ -147,6 +155,9 @@ export interface MatchState {
     periods: number;
     tactics?: [Tactic, Tactic];
     styles?: [Style, Style];
+    identities?: [Identity, Identity];
+    format?: Format; // 3 if left out
+    rules?: boolean; // simplified offside and icing
     autoplay?: boolean; // CPU controls everyone
     decisive?: boolean; // overtime until someone scores
     shifts?: [number, number]; // seconds per shift for our first and second line
@@ -172,5 +183,9 @@ export interface MatchState {
   teams: [TeamState, TeamState];
   deadTime: number;
   draw: { held: boolean; early: boolean }; // the player's stick at the faceoff
+  carrying: { id: string; since: number } | null; // for the ledger: who has had the puck since when
+  lastX: number; // of the puck, one tick ago
+  sent: { id: string; team: TeamId } | null; // hit out of the own half and not touched since
+  offside: TeamId | null; // called, but the whistle waits until this team touches the puck
   foul: { actor: string; target: string; reason: FoulReason; z: number } | null; // of the current tick
 }

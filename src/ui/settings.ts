@@ -1,10 +1,11 @@
 import { DIFFICULTIES, type Difficulty } from '../career/difficulty';
 import { defaultBindings, loadBindings, type Bindings } from '../input/bindings';
-import type { PlayerChoice } from '../sim/types';
+import type { Format, PlayerChoice } from '../sim/types';
 
 export interface Settings {
   player: PlayerChoice;
   pace: number; // minutes per period
+  format: Format; // of quick matches and of careers that start from now on
   highQuality: boolean;
   puckHalo: boolean;
   sound: boolean;
@@ -21,6 +22,7 @@ export function parseSettings(text: string | null): Settings {
   const settings: Settings = {
     player: { position: 'W', number: 19, handedness: 'L' },
     pace: 3,
+    format: 3,
     // Phones start with the lighter picture; the pause menu can change it.
     highQuality: globalThis.matchMedia?.('(pointer: coarse)').matches !== true,
     puckHalo: true,
@@ -39,6 +41,7 @@ export function parseSettings(text: string | null): Settings {
       if (['L', 'R'].includes(p.handedness)) settings.player.handedness = p.handedness;
       if (Number.isInteger(p.number) && p.number >= 1 && p.number <= 99) settings.player.number = p.number;
       if ([1, 2, 3, 4].includes(saved.pace)) settings.pace = saved.pace;
+      if (saved.format === 5) settings.format = 5;
       settings.highQuality = saved.highQuality !== false;
       settings.puckHalo = saved.puckHalo !== false;
       settings.sound = saved.sound !== false;

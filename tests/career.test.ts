@@ -114,7 +114,13 @@ describe('player career', () => {
     expect(after.reports[0].grades).toBeDefined();
     expect(after.reports[0].feedback.length).toBeGreaterThan(0);
     expect(after.fatigue).toBeGreaterThan(c.fatigue);
-    expect(after.trust).not.toBe(c.trust);
+    expect(after.reports[0].trust).toBe(after.trust - c.trust);
+    // A single match can balance out to nothing; three different ones do not.
+    const trust = [11, 12, 13].map((seed) => {
+      const x = { ...c, seed };
+      return commit(x, nextFixture(x)!.id, playedMatch(matchConfig(x, 60))).trust;
+    });
+    expect(trust.some((t) => t !== c.trust)).toBe(true);
   });
 
   it('puts an untrusted rookie on the second line, still playable', () => {

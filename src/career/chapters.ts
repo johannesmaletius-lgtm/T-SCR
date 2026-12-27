@@ -84,7 +84,7 @@ const OPENERS: Chapter[] = [
     told: () => 'Gleiche Kabine, gleicher Haken. Nur die Tabelle ist wieder leer.',
     lines: (c) => [boss(c, 'Letztes Jahr steht im Buch. Dieses Jahr steht noch nichts drin. Fang an zu schreiben.'), mate(c, 'Diesmal mit meinem Namen oben.')],
     options: [
-      { id: 'calm', label: 'Ruhig anfangen', hint: 'Die Saison ist lang genug', tasks: ['passes', 'short', 'clean'], effect: () => ({ fatigue: -8, trust: 2 }), after: () => 'Du atmest einmal durch. Dann bindest du den zweiten Schuh.' },
+      { id: 'calm', label: 'Ruhig anfangen', hint: 'Die Saison ist lang genug', tasks: ['passes', 'hold', 'clean'], effect: () => ({ fatigue: -8, trust: 2 }), after: () => 'Du atmest einmal durch. Dann bindest du den zweiten Schuh.' },
       { id: 'fire', label: 'Sofort da sein', hint: 'Der erste Eindruck zählt auch im neuen Jahr', tasks: ['shots', 'point', 'win'], effect: () => ({ form: 9, fatigue: 5 }), after: () => '„So will ich das im Februar auch noch sehen.“' },
     ],
   },
@@ -106,7 +106,7 @@ const PLAYOFFS: Chapter[] = [
     lines: (c) => [boss(c, `Heute ${foe(c)}. Gewinnen wir, ist es fast vergessen. Verlieren wir, wird das nächste Spiel sehr lang.`)],
     options: [
       { id: 'fight', label: 'Jede Scheibe', hint: 'Kratzen und beißen', tasks: ['takeaways', 'win'], effect: () => ({ form: 8, fatigue: 6 }), after: () => '„Das ist kein schönes Eishockey. Das ist genau das richtige.“' },
-      { id: 'cool', label: 'Kopf kühl halten', hint: 'Einfache Pässe, keine Strafen', tasks: ['passes', 'clean'], effect: () => ({ trust: 3, fatigue: -6 }), after: () => 'Du denkst nur bis zum ersten Pass. Weiter muss man heute nicht denken.' },
+      { id: 'cool', label: 'Kopf kühl halten', hint: 'Einfache Pässe, keine Strafen', tasks: ['passes', 'powerplay', 'clean'], effect: () => ({ trust: 3, fatigue: -6 }), after: () => 'Du denkst nur bis zum ersten Pass. Weiter muss man heute nicht denken.' },
     ],
   },
   {
@@ -135,7 +135,7 @@ const PLAYOFFS: Chapter[] = [
     told: () => 'In der Kabine nebenan singen sie. Für die ist es das größte Spiel des Jahres. Für euch auch.',
     lines: (c) => [boss(c, `${foe(c)} will eure Plätze, eure Halle, eure Liga. Lasst es nicht höflich ablaufen.`), mate(c, 'Heute kein Streit um die Reihe. Heute alle.')],
     options: [
-      { id: 'wall', label: 'Hinten zumachen', hint: 'Kein Gegentor, dann reicht eins', tasks: ['takeaways', 'conceded', 'win'], effect: () => ({ trust: 4, skills: { defence: 1 } }), after: () => '„Eins zu null ist heute das schönste Ergebnis der Welt.“' },
+      { id: 'wall', label: 'Hinten zumachen', hint: 'Kein Gegentor, dann reicht eins', tasks: ['takeaways', 'shield', 'win'], effect: () => ({ trust: 4, skills: { defence: 1 } }), after: () => '„Eins zu null ist heute das schönste Ergebnis der Welt.“' },
       { id: 'storm', label: 'Sofort Druck', hint: 'Sie sollen gar nicht erst daran glauben', tasks: ['shots', 'point', 'win'], effect: () => ({ form: 11, fatigue: 6 }), after: () => 'Ihr seid zu früh am Tor zum Eis. Der Ordner muss lachen und macht auf.' },
     ],
   },
@@ -144,7 +144,7 @@ const PLAYOFFS: Chapter[] = [
     told: (c) => `Tiefer geht es nicht mehr, also geht es heute um nichts. ${foe(c)} kommt zum Abschluss vorbei und will es wissen.`,
     lines: (c) => [boss(c, 'Um nichts spielt man am ehrlichsten. Ich schreibe trotzdem mit.')],
     options: [
-      { id: 'show', label: 'Sich zeigen', hint: 'Auf der Tribüne sitzen heute andere Trainer', tasks: ['shots', 'point'], effect: () => ({ form: 9 }), after: () => 'In Reihe drei klappt jemand ein Notizbuch auf.' },
+      { id: 'show', label: 'Sich zeigen', hint: 'Auf der Tribüne sitzen heute andere Trainer', tasks: ['shots', 'powerplay'], effect: () => ({ form: 9 }), after: () => 'In Reihe drei klappt jemand ein Notizbuch auf.' },
       { id: 'thanks', label: 'Danke sagen', hint: 'Für die, die auch im Winter gekommen sind', tasks: ['passes', 'win'], effect: () => ({ trust: 4, bond: 1 }), after: () => 'Ihr fahrt eine Runde an der Bande entlang, bevor das Spiel überhaupt anfängt.' },
     ],
   },
@@ -202,7 +202,7 @@ const STOCK: Chapter[] = [
     id: 'keller', soon: true, when: (c) => c.matchday >= 3 && rank(c) === 5, place: () => 'Kabine · Tabellenletzter', title: 'Unten drin',
     lines: (c) => [boss(c, 'Schaut nicht auf die Tabelle. Schaut auf den nächsten Wechsel. Der ist klein genug.')],
     options: [
-      { id: 'simple', label: 'Einfach spielen', hint: 'Kurze Wechsel, kurze Pässe', tasks: ['passes', 'short', 'clean'], effect: () => ({ trust: 4, form: 3 }), after: () => 'Beim Hinausgehen tippt ihr alle einmal an den Türrahmen. Seit heute.' },
+      { id: 'simple', label: 'Einfach spielen', hint: 'Kurze Wechsel, kurze Pässe', tasks: ['passes', 'hold', 'clean'], effect: () => ({ trust: 4, form: 3 }), after: () => 'Beim Hinausgehen tippt ihr alle einmal an den Türrahmen. Seit heute.' },
       { id: 'risk', label: 'Etwas riskieren', hint: 'So wie bisher reicht es nicht', tasks: ['shots', 'goal', 'win'], effect: () => ({ form: 9, fatigue: 4 }), after: () => '„Meinetwegen. Schlechter als Letzter geht nicht.“' },
     ],
   },
@@ -255,7 +255,7 @@ const STOCK: Chapter[] = [
     told: () => 'Das Gegentor läuft zum dritten Mal. Beim dritten Mal wird es nicht besser.',
     lines: (c) => [boss(c, 'Da fehlt einer. Ich will keinen Namen. Ich will wissen, ob es derjenige selbst sieht.')],
     options: [
-      { id: 'mine', label: 'Das war meiner', hint: 'Auch wenn es nicht nur deiner war', tasks: ['takeaways', 'conceded', 'clean'], effect: () => ({ trust: 5, bond: 1, form: -3 }), after: (c) => `${surname(rivalOf(c))} schaut kurz herüber und dann schnell wieder auf die Leinwand.` },
+      { id: 'mine', label: 'Das war meiner', hint: 'Auch wenn es nicht nur deiner war', tasks: ['takeaways', 'shield', 'clean'], effect: () => ({ trust: 5, bond: 1, form: -3 }), after: (c) => `${surname(rivalOf(c))} schaut kurz herüber und dann schnell wieder auf die Leinwand.` },
       { id: 'look', label: 'Genau hinschauen', hint: 'Laufweg für Laufweg', tasks: ['takeaways', 'passes', 'win'], effect: () => ({ skills: { defence: 2 }, bond: -1 }), after: () => 'Du findest drei Fehler. Zwei davon sagst du laut.' },
     ],
   },
@@ -281,7 +281,7 @@ const STOCK: Chapter[] = [
     lines: (c) => [boss(c, 'Fünf Minuten. Dann will ich dich in der Kabine sehen.')],
     options: [
       { id: 'sign', label: 'Hingehen', hint: 'Gibt Schwung, kostet Ruhe', tasks: ['shots', 'point', 'win'], effect: () => ({ form: 8, fatigue: 3 }), after: () => 'Der Filzstift ist fast leer. Für eine Unterschrift reicht er noch.' },
-      { id: 'focus', label: 'Winken und weiter', hint: 'Der Kopf ist schon im Spiel', tasks: ['takeaways', 'passes', 'clean'], effect: () => ({ trust: 3, fatigue: -6 }), after: () => 'Du winkst mit dem Schläger. Dreißig Handschuhe winken zurück.' },
+      { id: 'focus', label: 'Winken und weiter', hint: 'Der Kopf ist schon im Spiel', tasks: ['hold', 'passes', 'clean'], effect: () => ({ trust: 3, fatigue: -6 }), after: () => 'Du winkst mit dem Schläger. Dreißig Handschuhe winken zurück.' },
     ],
   },
   {
@@ -298,7 +298,7 @@ const STOCK: Chapter[] = [
     told: () => 'Er sagt nie Hallo. Er fängt einfach an.',
     lines: (c) => [{ who: 'Carsten', says: won(last(c)) ? 'Gewonnen, ja. Aber dein zweiter Wechsel im letzten Drittel. Reden wir darüber?' : 'Ich hab es gesehen. Willst du reden oder willst du hören, dass es schon wird?' }],
     options: [
-      { id: 'advice', label: 'Darüber reden', hint: 'Er hat mitgeschrieben', tasks: ['passes', 'takeaways', 'clean'], effect: () => ({ skills: { passing: 1, defence: 1 } }), after: () => '„So, jetzt weißt du es. Iss etwas Ordentliches.“ Dann legt er auf.' },
+      { id: 'advice', label: 'Darüber reden', hint: 'Er hat mitgeschrieben', tasks: ['passes', 'powerplay', 'clean'], effect: () => ({ skills: { passing: 1, defence: 1 } }), after: () => '„So, jetzt weißt du es. Iss etwas Ordentliches.“ Dann legt er auf.' },
       { id: 'chat', label: 'Vom Leben erzählen', hint: 'Einmal nicht über Eishockey', tasks: ['shots', 'point', 'clean'], effect: () => ({ form: 8, fatigue: -4 }), after: () => 'Er hat jetzt einen Garten. Er brüllt die Tomaten an, sagt er. Sie wachsen.' },
     ],
   },

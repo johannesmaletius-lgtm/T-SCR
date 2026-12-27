@@ -47,6 +47,39 @@ export const about = () => `
 const LEVELS: [string, string][] = [['leicht', 'Leicht'], ['normal', 'Normal'], ['schwer', 'Schwer']];
 const levelName = (s: Settings) => LEVELS.find(([id]) => id === s.difficulty)![1];
 
+const FORMATS: [string, string][] = [['3', '3 gegen 3'], ['5', '5 gegen 5']];
+const formatField = (s: Settings, note = '') => `<div class="field"><span class="meta">Modus${note}</span>${choice('format', String(s.format), FORMATS)}
+      <p class="fine">${s.format === 5 ? 'Der erweiterte Modus: volle Reihen, Abseits und Icing. Vereinfachte Spielregeln, keine Ligaordnung.' : 'Schnell und offen, ohne Abseits und Icing.'}</p></div>`;
+
+/** Before a quick match. */
+export const kickoff = (s: Settings) => `
+<div class="screen arena">
+  ${button('home', 'Zurück', 'link')}
+  <div class="stack">
+    <h2>Schnellspiel</h2>
+    ${formatField(s)}
+    <div class="row">
+      <div class="field"><span class="meta">Spiellänge</span>${choice('pace', String(s.pace), [['2', 'Kurz'], ['3', 'Normal'], ['4', 'Lang']])}</div>
+      <div class="field"><span class="meta">Gegner</span>${choice('level', s.difficulty, LEVELS)}</div>
+    </div>
+    ${button('drop', 'Aufs Eis')}
+  </div>
+  <p class="fine">Du steuerst das ganze Team.</p>
+</div>`;
+
+/** Before the first day of a manager career. */
+export const office = (s: Settings) => `
+<div class="screen arena">
+  ${button('home', 'Zurück', 'link')}
+  <div class="stack">
+    <h2>Manager</h2>
+    ${formatField(s, ' · für die ganze Karriere')}
+    <div class="field"><span class="meta">Gegner</span>${choice('level', s.difficulty, LEVELS)}</div>
+    ${button('manage', 'Loslegen')}
+  </div>
+  <p></p>
+</div>`;
+
 export const setup = (s: Settings) => `
 <div class="screen arena">
   ${button('home', 'Zurück', 'link')}
@@ -60,6 +93,7 @@ export const setup = (s: Settings) => `
       <div class="field"><span class="meta">Spiellänge</span>${choice('pace', String(s.pace), [['2', 'Kurz'], ['3', 'Normal'], ['4', 'Lang']])}</div>
       <div class="field"><span class="meta">Gegner</span>${choice('level', s.difficulty, LEVELS)}</div>
     </div>
+    ${formatField(s, ' · für die ganze Karriere')}
     ${button('create', 'Weiter')}
   </div>
   <p class="fine">Die erste Saison hat sechs Spiele und dauert bei normaler Länge rund eine Stunde. Danach geht es weiter, so lange du willst.</p>
@@ -110,7 +144,8 @@ const COUNTED: [string, string][] = [['Schüsse', 'shot'], ['Paraden', 'save'], 
 
 function comparison(state: MatchState, opponent: Club, own: string): string {
   const count = (type: string, team: number) => state.events.filter((e) => e.type === type && e.team === team).length;
-  return `<table><tr><th></th><th>${own}</th><th>${opponent.id}</th></tr>${COUNTED.map(([n, type]) => `<tr><td>${n}</td><td>${count(type, 0)}</td><td>${count(type, 1)}</td></tr>`).join('')}</table>`;
+  const rows: [string, string][] = state.config.rules ? [...COUNTED, ['Abseits', 'offside']] : COUNTED;
+  return `<table><tr><th></th><th>${own}</th><th>${opponent.id}</th></tr>${rows.map(([n, type]) => `<tr><td>${n}</td><td>${count(type, 0)}</td><td>${count(type, 1)}</td></tr>`).join('')}</table>`;
 }
 
 /** Between the periods: the score, what Carsten saw, what is still to do. */

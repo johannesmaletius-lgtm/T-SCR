@@ -7,6 +7,7 @@ import { endPenalty, penalise, updatePenalties } from './penalties';
 import { pullGoalies } from './pulled';
 import { createRng } from './rng';
 import { createRoster, defaultSquads } from './roster';
+import { enforce } from './rules';
 import { callChange, updateShifts } from './shifts';
 import { DT, PLAYER_ID, active, activeSkaters, attackDir, emit, skaterById } from './state';
 import { faceoffTaker, nearestDot, setupFaceoff, whistle } from './stoppage';
@@ -22,7 +23,7 @@ export type MatchConfig = MatchState['config'] & {
 
 export function createMatch(config: MatchConfig): MatchState {
   const { player = { position: 'W', number: 19, handedness: 'L' } as PlayerChoice, squads, ...rest } = config;
-  const skaters = createRoster(squads ?? defaultSquads(player));
+  const skaters = createRoster(squads ?? defaultSquads(player, config.format), config.format);
   // Christopher if he plays for us, otherwise whoever starts.
   const first = skaters.find((s) => s.id === PLAYER_ID && s.team === 0) ?? skaters.find((s) => s.team === 0 && s.onIce)!;
   const state: MatchState = {
@@ -44,6 +45,10 @@ export function createMatch(config: MatchConfig): MatchState {
     teams: [{ line: 0, shiftTime: 0, box: null }, { line: 0, shiftTime: 0, box: null }],
     deadTime: 0,
     draw: { held: false, early: false },
+    carrying: null,
+    lastX: 0,
+    sent: null,
+    offside: null,
     foul: null,
   };
   setupFaceoff(state, { x: 0, z: 0 });
@@ -169,6 +174,8 @@ function play(state: MatchState, command: Command) {
   const scorer = movePuck(state);
   if (scorer !== null) return goal(state, scorer);
   contestPuck(state);
+  bookCarry(state);
+  if (enforce(state)) return;
 
   updateShifts(state);
   updatePenalties(state);
@@ -177,6 +184,19 @@ function play(state: MatchState, command: Command) {
   state.clock -= DT;
   if (state.clock <= 0) return endPeriod(state);
   watchDeadPuck(state);
+}
+
+/** Writes down who kept the puck for a second or longer. */
+function bookCarry(state: MatchState, over = false) {
+  const { carrying } = state;
+  const owner = over ? null : state.puck.owner;
+  if (carrying?.id === owner) return;
+  if (carrying) {
+    const seconds = state.time - carrying.since;
+    const s = skaterById(state, carrying.id);
+    if (seconds >= 1 && s.role !== 'G') emit(state, 'carry', s.team, { actor: s.id, seconds });
+  }
+  state.carrying = owner ? { id: owner, since: state.time } : null;
 }
 
 function watchDeadPuck(state: MatchState) {
@@ -219,6 +239,7 @@ function endPeriod(state: MatchState) {
 }
 
 function finish(state: MatchState) {
+  bookCarry(state, true);
   for (const s of state.skaters) if (s.onIce && s.role !== 'G') emit(state, 'shiftEnd', s.team, { actor: s.id });
   state.phase = 'final';
   state.clock = 0;

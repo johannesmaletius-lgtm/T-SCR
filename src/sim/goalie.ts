@@ -39,6 +39,14 @@ function shotAgainst(state: MatchState, g: Skater): boolean {
   return !!shooter && skaterById(state, shooter).team !== g.team;
 }
 
+/** In the crowd of the full game somebody can stand in his sight. */
+function screened(state: MatchState, g: Skater): boolean {
+  if (state.config.format !== 5) return false;
+  const { pos, vel } = state.puck;
+  const ahead = { x: pos.x + vel.x, z: pos.z + vel.z };
+  return state.skaters.some((s) => s.onIce && s.role !== 'G' && s.id !== state.puck.shooter && dist(s.pos, g.pos) < 6 && dist(s.pos, pos) > 1.5 && distToSegment(s.pos, pos, ahead) < 0.75);
+}
+
 /** Somebody comes in with nobody between him and the net. */
 function alone(state: MatchState, g: Skater): boolean {
   const { owner, pos } = state.puck;
@@ -74,8 +82,9 @@ function position(state: MatchState, g: Skater) {
   if (shotAgainst(state, g) && puck.vel.x * end > 5) {
     if (g.ai.held === 0) {
       // Every shot is read a little differently: how fast, and how well.
-      g.ai.wait = REACTION * (0.6 + state.rng.next() * 0.9) * (1 - (g.skills.defence - 60) / 150) * (puck.oneTimer ? 1.35 : rush || g.ai.sprint ? SET : 1);
-      g.ai.guess = (state.rng.next() - 0.5) * MISREAD * (rush ? 0.75 : 1);
+      const hidden = screened(state, g);
+      g.ai.wait = (hidden ? 2.1 : 1) * REACTION * (0.6 + state.rng.next() * 0.9) * (1 - (g.skills.defence - 60) / 150) * (puck.oneTimer ? 1.35 : rush || g.ai.sprint ? SET : 1);
+      g.ai.guess = (state.rng.next() - 0.5) * MISREAD * (rush ? 0.75 : hidden ? 1.6 : 1);
       g.ai.seal = (rush ? 0.74 : 0.62) + state.rng.next() * 0.5; // gaps under arms and pads
     }
     g.ai.held += DT;

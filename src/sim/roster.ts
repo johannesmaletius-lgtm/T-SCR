@@ -1,12 +1,17 @@
 import { PLAYER_ID } from './state';
-import type { Member, PlayerChoice, Position, Role, Skater, Skills, Squad, TeamId } from './types';
+import type { Format, Member, PlayerChoice, Position, Role, Skater, Skills, Squad, TeamId } from './types';
 
 // All names are invented; no real club roster is used.
 const HOME = ['J. Almsteiner', 'T. Gratwohl', 'L. Kargsattel', 'F. Lawinger', 'N. Firnhaber', 'M. Zirbler'];
+const HOME_DEPTH = ['R. Klammert', 'A. Partnach', 'E. Wankner', 'D. Loisachner'];
 const AWAY = ['A. Nordkamm', 'P. Schrofner', 'D. Wildbacher', 'S. Eisgruber', 'K. Talheim', 'R. Moorhuber', 'V. Steinach'];
+const AWAY_DEPTH = ['G. Tiefental', 'H. Querbach', 'J. Hochreut', 'M. Felsinger'];
 
 /** Slot order inside every line. */
 export const SLOTS: Position[] = ['C', 'W', 'D'];
+/** The full game adds a second winger and a second defender to every line. */
+export const DEPTH: Position[] = ['W', 'D'];
+export const slotsOf = (format: Format = 3): Position[] => (format === 5 ? [...SLOTS, ...DEPTH] : SLOTS);
 
 export const evenSkills = (level = 60): Skills => ({ skating: level, shooting: level, passing: level, defence: level });
 
@@ -17,7 +22,7 @@ export const member = (id: string, name: string, number: number, level = 60): Me
 });
 
 /** Rosters for a match without a career behind it. */
-export function defaultSquads(player: PlayerChoice): [Squad, Squad] {
+export function defaultSquads(player: PlayerChoice, format: Format = 3): [Squad, Squad] {
   const lines = (): [Member[], Member[]] => [[], []];
   const home = lines();
   const away = lines();
@@ -37,15 +42,24 @@ export function defaultSquads(player: PlayerChoice): [Squad, Squad] {
       a++;
     }
   }
+  if (format === 5) {
+    for (const line of [0, 1] as const) {
+      DEPTH.forEach((_, i) => {
+        const k = line * 2 + i;
+        home[line].push(member(`h-d${k + 1}`, HOME_DEPTH[k], [61, 62, 64, 65][k] + (player.number === [61, 62, 64, 65][k] ? 10 : 0)));
+        away[line].push(member(`a-d${k + 1}`, AWAY_DEPTH[k], [61, 62, 64, 65][k]));
+      });
+    }
+  }
   return [
     { lines: home, goalie: member('h-g', HOME[h], 30) },
     { lines: away, goalie: member('a-g', AWAY[a], 35) },
   ];
 }
 
-function skater(m: Member, team: TeamId, role: Role, line: 0 | 1 | null): Skater {
+function skater(m: Member, team: TeamId, role: Role, line: 0 | 1 | null, slot = 0): Skater {
   return {
-    id: m.id, team, role, line, name: m.name, number: m.number,
+    id: m.id, team, role, line, slot, name: m.name, number: m.number,
     handedness: m.handedness,
     skills: { ...m.skills },
     pos: { x: 0, z: 0 },
@@ -68,11 +82,11 @@ function skater(m: Member, team: TeamId, role: Role, line: 0 | 1 | null): Skater
   };
 }
 
-export function createRoster(squads: [Squad, Squad]): Skater[] {
+export function createRoster(squads: [Squad, Squad], format: Format = 3): Skater[] {
   const skaters: Skater[] = [];
   for (const line of [0, 1] as const) {
-    SLOTS.forEach((role, slot) => {
-      for (const team of [0, 1] as const) skaters.push(skater(squads[team].lines[line][slot], team, role, line));
+    slotsOf(format).forEach((role, slot) => {
+      for (const team of [0, 1] as const) skaters.push(skater(squads[team].lines[line][slot], team, role, line, slot));
     });
   }
   return [...skaters, skater(squads[0].goalie, 0, 'G', null), skater(squads[1].goalie, 1, 'G', null)];

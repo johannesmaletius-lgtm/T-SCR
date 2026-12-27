@@ -1,5 +1,6 @@
 import { GOAL_IDS, ROLES, STAGES, isOwn, placement, seasonDays, upgrade, type Career } from './career';
-import { CLUBS } from './data';
+import { CLUBS, IDENTITIES } from './data';
+import { KINDS, equip } from './office';
 import { TASK_IDS } from './tasks';
 import { DIFFICULTIES } from './difficulty';
 
@@ -23,7 +24,8 @@ function valid(c: any): c is Career {
   const person = (p: any) =>
     isText(p?.id) && isText(p.name) && isNumber(p.number) && isNumber(p.wage) &&
     ['C', 'W', 'D', 'G'].includes(p.position) && ['L', 'R'].includes(p.handedness) &&
-    ['skating', 'shooting', 'passing', 'defence'].every((k) => isNumber(p.skills?.[k]));
+    ['skating', 'shooting', 'passing', 'defence'].every((k) => isNumber(p.skills?.[k])) &&
+    [p.age, p.deal, p.top, p.load].every((v) => v === undefined || (isNumber(v) && v >= 0 && v <= 100));
   const fixture = (f: any) =>
     isText(f?.id) && isNumber(f.matchday) && clubs.has(f.home) && clubs.has(f.away) &&
     (f.stage === undefined || STAGES.includes(f.stage)) &&
@@ -43,7 +45,12 @@ function valid(c: any): c is Career {
   const season = (h: any) =>
     isCount(h?.season) && clubs.has(h.club) && clubs.has(h.champion) && isTier(h.tier) && typeof h.long === 'boolean' && ['up', 'down', 'stay'].includes(h.move) && ROLES.includes(h.role) &&
     ['place', 'trust', 'matches', 'played', 'wins', 'goals', 'assists', 'takeaways', 'penalties'].every((k) => isCount(h[k])) &&
-    [h.overall, h.passes, h.tasks, h.duels, h.aims].every(isPair) && [h.awards, h.moments, h.scenes].every((l) => isList(l, isText));
+    [h.overall, h.passes, h.tasks, h.duels, h.aims].every(isPair) && [h.awards, h.moments, h.scenes].every((l) => isList(l, isText)) &&
+    (h.cash === undefined || isNumber(h.cash)) && (h.books === undefined || (h.books && Object.entries(h.books).every(([k, v]) => KINDS.includes(k as any) && isNumber(v))));
+  const office = (o: any) =>
+    isNumber(o?.opening) && isList(o.books, (b) => isText(b?.id) && KINDS.includes(b.kind) && isNumber(b.amount), 400) && new Set(o.books.map((b: any) => b.id)).size === o.books.length &&
+    isList(o.signed, isText) && o.scouted && typeof o.scouted === 'object' && Object.values(o.scouted).every((n) => isCount(n) && (n as number) <= 2) &&
+    [o.youth, o.mentee].every((v) => v === null || isText(v)) && isCount(o.young) && Object.hasOwn(IDENTITIES, o.style) && (o.frozen === undefined || typeof o.frozen === 'boolean');
 
   if (c?.version !== 4 || !['player', 'manager'].includes(c.mode)) return false;
   if (!['seed', 'matchday', 'trust', 'form', 'fatigue', 'budget'].every((k) => isNumber(c[k]))) return false;
@@ -66,8 +73,12 @@ function valid(c: any): c is Career {
   const open = c.fixtures.some((f: any) => f.matchday === c.matchday && !f.score && isOwn(c, f));
   if (!open && (c.matchday !== seasonDays(c) + 1 || !placement(c))) return false;
 
+  if ((c.mode === 'manager') !== (c.office !== undefined) || (c.office && !office(c.office))) return false;
+  if (c.office && !c.squad.every((p: any) => [p.age, p.top, p.load].every(isNumber) && isCount(p.deal) && p.deal >= 1 && p.deal <= 3)) return false;
+
+  const slots = c.mode === 'manager' && c.format === 5 ? 10 : 6;
   const role = new Map<string, string>(c.squad.map((p: any) => [p.id, p.position]));
-  if (!Array.isArray(c.lineup) || c.lineup.length !== 6 || new Set(c.lineup).size !== 6) return false;
+  if (!Array.isArray(c.lineup) || c.lineup.length !== slots || new Set(c.lineup).size !== slots || role.size !== c.squad.length) return false;
   if (!c.lineup.every((id: string) => role.has(id) && role.get(id) !== 'G')) return false;
   if (role.get(c.goalie) !== 'G') return false;
   return c.mode !== 'player' || c.lineup.includes('h-christopher');
@@ -82,6 +93,8 @@ export function parseSave(text: string): Loaded {
   }
   try {
     if ([1, 2, 3].includes(data?.version)) data = upgrade(data);
+    // Manager saves from before the desk get one; nothing they had is lost.
+    if (data?.version === 4 && data.mode === 'manager') data = equip(data);
     if (valid(data)) return { career: data };
   } catch {
     // damaged in a way the upgrade could not read: same answer as below

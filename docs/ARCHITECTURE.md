@@ -63,7 +63,7 @@ Timings and poses to aim for: [MOTION-REFERENCE.md](MOTION-REFERENCE.md).
 
 - One engine for both modes. `config.format` is 3 (default, also when missing) or 5, `config.rules` switches offside and icing on. The mode is chosen for a quick match or a new career; `Career.format` is only stored for 5, so every older save stays three against three.
 - `Skater.slot` is the place in a line: C, W, D and in the full game a second W and D. Changes, penalties and the bench match by slot, never by role alone.
-- The additional four players of a club come from `depth` in `data.ts`. They belong to the club and are not part of the saved squad or the manager's lineup.
+- The additional four players of a club come from `depth` in `data.ts`. They belong to the club; only the manager career has its own four in the squad and in the lineup (`SLOT_POSITIONS`: ten places, the last four are W, D of line 1 and W, D of line 2).
 - `src/sim/rules.ts`: **simplified rules of this game, not those of any league.** Offside is called when the puck is carried in behind a team mate; after a pass or shot the call waits and lapses once everybody is back out. Icing needs a puck from the own half over the goal line, untouched, with a defender closer to it; a short-handed team may do it.
 - `src/sim/formation.ts`: where the skaters go in the full game, plus power play and box in both modes. A short-handed team clears the puck; the power play prefers one more pass to a shot from far out.
 - Identities (`Identity` in `types.ts`, one per club in `data.ts`) change where a side goes and when it passes, never its skills. `tests/fullGame.test.ts` measures the difference on the ice.
@@ -103,7 +103,20 @@ A match takes 9 to 10 minutes of ice time in both modes; the full game has about
 - From season 2 on the Overall grows more slowly the higher it is (`develop`).
 - Goals of a season pay once at its end, and only if he played at least half of the matches himself. `payOnce` in `profile.ts` remembers how far every career was paid, so an older save file played again earns nothing twice.
 - `Career.history` keeps one `SeasonRecord` per season; totals and records are derived.
-- The manager career still has one season.
+
+## Manager career
+
+- `src/career/office.ts` is the season at the desk, `src/career/closing.ts` the summer; both are pure functions. A refused step returns the same career and says why. Pages: `src/ui/officeScreens.ts`.
+- `Career.office` exists only in the manager career. Saves from before get it when they are loaded (`equip`): squad, lineup, budget, results and the old signing stay; age, contract and room to grow are added.
+- **Books:** every change of the budget goes through `book` with an id that can only be used once per season, so opening amount + bookings = budget at any time. Prize, goals, grant of the board and help after relegation are derived (`settlement`) and booked together with the step into the next season.
+- **Market:** drawn from the career seed and the season, so it is the same whenever the page is opened. The asking price follows a player's name, not always his strength. `offerFor` is both what the page shows and what `sign` books. Closed after the regular season. A sale pays at most half of the value, and nobody is sold in the season he came, so trading in circles never pays.
+- **Scouting:** `range` always contains the truth, but not in its middle; two reports narrow it.
+- **Youth:** two boys a season, one may come up. Up to 23 players grow by playing, more with extra sessions (`mentee`), never beyond `top`. From 32 on they get slower; after a season at 36 they stop.
+- **Rotation:** every player has his own load. Tired legs, form and a strange position (8 points) change the skills handed to the engine; the lineup page shows the same number (`today`).
+- **Style:** the manager picks one of the play identities; it goes into `config.identities` like that of every club.
+- **Never stuck:** a squad always keeps enough players for each position (`needs`); holes in summer are filled from the second team. A club below 20,000 is topped up by the board, which then allows no signings for a season. There is no dismissal.
+
+Measured with two scripted managers in simulated matches (three periods of two minutes, seven seasons, normal): one who does nothing keeps his place or slowly goes down while money piles up; one who rotates, signs and renews within the shown income moves between the two upper leagues and rarely needs the board. This shows the bookkeeping, not how it feels to a person.
 
 ## Story and flow (player career)
 
@@ -115,4 +128,4 @@ A match takes 9 to 10 minutes of ice time in both modes; the full game has about
 
 ## Not built yet
 
-Further seasons for the manager, goalie control in matches, injuries, goalie left/right save clips.
+Goalie control in matches, injuries, goalie left/right save clips.

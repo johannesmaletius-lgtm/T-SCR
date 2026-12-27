@@ -73,16 +73,24 @@ let game = ''; // set once the server below is up
   }
 
   /** Winds the match on the ice forward to Carsten's report; returns how many breaks there were, or null if it never ended. */
-  async function playOut(page) {
+  async function playOut(page, keys = false) {
     let pauses = 0;
-    // Nobody at the controls: overtime can take minutes until a goal falls.
-    for (let i = 0; i < 150; i++) {
-      await page.clock.runFor(8000);
+    // Nobody at the controls: overtime can take minutes until a goal falls. With `keys` somebody shoots, passes and switches now and then.
+    for (let i = 0; i < (keys ? 300 : 150); i++) {
+      if (keys) {
+        for (const [key, held] of [['KeyK', 700], ['KeyQ', 100], ['KeyJ', 100]]) {
+          if (await page.$('#screen button')) break; // in a menu the pass key presses buttons
+          await page.keyboard.down(key);
+          await page.clock.runFor(held);
+          await page.keyboard.up(key);
+          await page.clock.runFor(1000);
+        }
+      } else await page.clock.runFor(8000);
       if (await page.$('.score-line')) {
         pauses++;
         await page.click('[data-action="resume"]');
       }
-      if (await page.$('.grades')) return pauses;
+      if (await page.$('.grades, [data-action="booked"]')) return pauses;
     }
     return null;
   }
@@ -133,9 +141,12 @@ let game = ''; // set once the server below is up
     await click('training');
     await page.click('[data-action="train"][data-value="recovery"]');
     await click('market');
-    await page.click('[data-action="sign"][data-value="f-2"]');
-    expect((await text()).includes('verpflichtet'), 'signing');
     await shot('m3-market');
+    await page.click('[data-action="person"][data-value="f-2"]');
+    expect(/Kasse nach Unterschrift\s*30\.000/.test(await text()), 'the price before signing');
+    await click('sign');
+    expect((await text()).includes('noch 2 Saisons'), 'signing');
+    await click('squad');
     await click('hub');
     await click('simulate');
     expect((await text()).includes('Spieltag 2 von 4'), 'simulated matchday');
@@ -145,7 +156,7 @@ let game = ''; // set once the server below is up
     await click('manager');
     expect((await text()).includes('Spieltag 2 von 4'), 'manager save after reload');
     for (let day = 2; day <= 6; day++) await click('simulate');
-    expect((await text()).includes('Saison beendet') && !(await text()).includes('automatisch gewertet'), 'manager season simulated to the end');
+    expect((await text()).includes('Saison beendet') && (await text()).includes('Abrechnung') && !(await text()).includes('automatisch gewertet'), 'manager season simulated to the end');
     await shot('m5-season');
     await click('home');
 
@@ -624,8 +635,142 @@ let game = ''; // set once the server below is up
     await Promise.all([look(1280, 720, true), look(390, 844, false), look(844, 390, false), career()]);
   }
 
-  const parts = { fullGame, penalties, wholeMatch, managerAndShop, player, season, touch, phones, wardrobe, playedSeason, threeSeasons };
-  const onRequest = ['playedSeason', 'threeSeasons'];
+  // The manager over several seasons: scouting, youth, transfer, contracts, style, one match a season led live, reloads at every turn.
+  async function managerSeasons() {
+    const run = async (format, seasons) => {
+      const { page, shot, click, text } = await visit({ viewport: { width: 192, height: 108 }, acceptDownloads: true });
+      await page.addInitScript((f) => localStorage.getItem('t-scr.settings.v1') ?? localStorage.setItem('t-scr.settings.v1', JSON.stringify({ pace: 1, highQuality: false, format: f })), format);
+      await fakeClock(page);
+      const read = () => page.evaluate(() => JSON.parse(localStorage.getItem('t-scr.career.manager.v1')));
+      const again = async () => {
+        await page.reload();
+        await click('manager');
+      };
+      const sound = (c, when) => {
+        expect(c.office.books.reduce((n, b) => n + b.amount, c.office.opening) === c.budget, `${format} v ${format}, ${when}: the books add up`);
+        expect(new Set(c.lineup).size === (format === 5 ? 10 : 6) && c.lineup.every((id) => c.squad.some((p) => p.id === id && p.position !== 'G')), `${format} v ${format}, ${when}: valid lineup`);
+      };
+      const see = async (name) => {
+        await page.evaluate(() => (window.skipDrawing = false));
+        for (const [suffix, width, height] of [['', 1280, 720], ['-phone', 390, 844], ['-flat', 844, 390]]) {
+          await page.setViewportSize({ width, height });
+          await page.clock.runFor(200);
+          expect(await page.evaluate(() => document.querySelector('#screen').scrollWidth <= innerWidth), `${name}${suffix} fits the width`);
+          await shot(`o${format}-${name}${suffix}`);
+        }
+        await page.setViewportSize({ width: 192, height: 108 });
+        await page.evaluate(() => (window.skipDrawing = true));
+      };
+      await page.goto(game);
+      await click('manager');
+      await click('manage');
+      let bought = 0;
+      for (let season = 1; season <= seasons; season++) {
+        if (season === 2) await see('hub');
+        if (season > 1) {
+          // Room for the new ones: the first who may go is sold, for the money on the page.
+          await click('squad');
+          for (const id of await page.$$eval('.list button', (list) => list.map((b) => b.dataset.value).reverse())) {
+            await page.click(`[data-action="person"][data-value="${id}"]`);
+            if (await page.$('[data-action="sell"]')) {
+              const after = Number((await text()).match(/Kasse nach Verkauf\s*(-?[\d.]+)/)[1].replace(/\./g, ''));
+              await click('sell');
+              const c = await read();
+              expect(c.budget === after && !c.squad.some((p) => p.id === id), `season ${season}: sold for the price on the page`);
+              sound(c, 'after a sale');
+              break;
+            }
+            await click('squad');
+          }
+          await click('hub');
+        }
+        await click('market');
+        if (season === 2) await see('market');
+        const boy = await page.$eval('.list:last-of-type button', (b) => b.dataset.value);
+        await page.click(`[data-action="person"][data-value="${boy}"]`);
+        await click('scout');
+        await click('promote');
+        await click('squad');
+        await click('hub');
+        await click('market');
+        // The first one the club can pay for; the page says so before.
+        for (const id of await page.$$eval('.list:first-of-type button', (list) => list.map((b) => b.dataset.value))) {
+          await page.click(`[data-action="person"][data-value="${id}"]`);
+          if (await page.isEnabled('[data-action="sign"]')) {
+            await page.click('[data-action="years"][data-value="1"]');
+            if (season === 1) await see('offer');
+            const after = Number((await text()).match(/Kasse nach Unterschrift\s*([\d.]+)/)[1].replace(/\./g, ''));
+            await click('sign');
+            expect((await read()).budget === after, `season ${season}: the price is the one on the page`);
+            bought++;
+            await click('squad');
+            break;
+          }
+          await click('market');
+        }
+        await click('hub');
+        await click('styles');
+        await page.click(`[data-action="style"][data-value="${season === 1 ? 'trap' : 'counter'}"]`);
+        const days = (await read()).long ? 10 : 6;
+        for (let day = 1; day <= days; day++) {
+          await click('training');
+          await page.click(`[data-action="train"][data-value="${day % 2 ? 'passing' : 'recovery'}"]`);
+          await click('rotate');
+          if (day === 2) {
+            await click('play');
+            expect((await playOut(page, true)) !== null, `season ${season}: the match led by the manager ends`);
+            await click('booked');
+          } else if (day === 3) {
+            await click('play');
+            await again(); // left in the middle: it can only be settled
+            await click('settle');
+          } else await click('simulate');
+          const c = await read();
+          expect(c.season === season && c.reports.length === day, `season ${season}, match ${day} booked`);
+          sound(c, `season ${season}, match ${day}`);
+        }
+        const over = JSON.stringify(await read());
+        await again();
+        await click('closing');
+        if (season === 1) await see('closing');
+        expect(JSON.stringify(await read()) === over, `season ${season}: opening the settlement books nothing`);
+        const cash = Number((await text()).match(/Kasse im Sommer\s*([\d.]+)/)[1].replace(/\./g, ''));
+        await click('renew');
+        const first = await page.$('[data-action="keep"][data-value$=":3"]');
+        if (first) await first.click();
+        if (season === 1) await see('contracts');
+        if (await page.isDisabled('[data-action="next-season"]')) await page.click('[data-action="keep"][data-value$=":0"]');
+        await page.click(`[data-action="length"][data-value="${season === 1 && format === 3 ? 'long' : 'short'}"]`);
+        const start = Number((await text()).match(/Kasse zum Saisonstart\s*([\d.]+)/)[1].replace(/\./g, ''));
+        await click('next-season');
+        if (season === 1) await see('outlook');
+        const c = await read();
+        expect(c.season === season + 1 && c.budget === start && c.office.opening === cash && c.history.length === season, `season ${season + 1} opened with the money on the page`);
+        sound(c, `start of season ${season + 1}`);
+        await again();
+        expect(JSON.stringify(await read()) === JSON.stringify(c), `reload in season ${season + 1} changes nothing`);
+      }
+      expect(bought > 0, 'somebody was signed');
+      await click('history');
+      await see('history');
+      await click('hub');
+      await click('data');
+      const [file] = await Promise.all([page.waitForEvent('download'), click('export')]);
+      const kept = JSON.stringify(await read());
+      await click('ask-reset');
+      await click('reset');
+      await click('manage');
+      await click('data');
+      await page.setInputFiles('[data-input="import"]', await file.path());
+      await page.waitForFunction(() => document.querySelector('#screen').textContent.includes('Spielstand geladen'));
+      expect(JSON.stringify(await read()) === kept, 'manager export and import');
+      console.log('managerSeasons', format, JSON.parse(kept).history.map((h) => `T${h.tier} ${h.place}. ${h.move} ${h.cash}`).join(', '));
+    };
+    await Promise.all([run(3, 3), run(5, 1)]);
+  }
+
+  const parts = { fullGame, penalties, wholeMatch, managerAndShop, player, season, touch, phones, wardrobe, playedSeason, threeSeasons, managerSeasons };
+  const onRequest = ['playedSeason', 'threeSeasons', 'managerSeasons'];
   const chosen = process.argv.slice(2);
   await Promise.all(Object.entries(parts).filter(([name]) => (chosen.length ? chosen.includes(name) : !onRequest.includes(name))).map(async ([name, run]) => {
     const start = Date.now();

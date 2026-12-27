@@ -398,7 +398,7 @@ describe('old saves', () => {
 
   it('of the manager stay a manager career', () => {
     const c = newCareer('manager', 4, fresh().choice);
-    expect(parseSave(old(c)).career).toEqual(c);
+    expect(parseSave(old({ ...c, office: undefined })).career).toEqual(c); // the desk came later
   });
 
   const broken = (change: (c: any) => void) => {

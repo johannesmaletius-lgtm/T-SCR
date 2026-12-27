@@ -413,3 +413,34 @@ h1.end { font-size: clamp(66px, min(13vw, 17vh), 180px); }
 
 .club-mark { width: 1.65em; height: 1.65em; max-width: 28px; max-height: 28px; display: inline-block; vertical-align: middle; object-fit: contain; margin-right: .38em; flex: 0 0 auto; }
 .offers .club-mark { width: 1.15em; height: 1.15em; max-width: 36px; max-height: 36px; }
+
+/* the manager's desk */
+.career-office { --career-art: url('../../design/assets/manager/office-night.webp'); }
+.career-desk { --career-art: url('../../design/assets/manager/transfer-desk.webp'); }
+.lineup .bar { width: 100%; margin-top: 6px; }
+.lineup b, .goalie b { font-variant-numeric: tabular-nums; }
+.lineup.full { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.lineup.full button { padding: 8px; }
+.lineup.full b { font-size: 28px; }
+.goalie { width: min(440px, 100%); min-height: 44px; display: flex; align-items: center; gap: 14px; padding: 6px 12px; border: 1px solid var(--rule); background: rgba(6, 16, 31, 0.6); text-align: left; }
+.goalie:hover { border-color: var(--glow); }
+.goalie i { font: 600 10px/1 var(--body); letter-spacing: 0.22em; color: var(--steel); }
+.goalie b { font: 800 26px/1 var(--head); }
+.goalie span { font-size: 11px; color: var(--steel); }
+.list button[aria-pressed='true'] b { color: var(--glow); }
+.bill { width: min(520px, 100%); }
+.bill .sum td { font-weight: 600; color: var(--ice); }
+.renewals { list-style: none; width: min(640px, 100%); border-top: 1px solid var(--rule); }
+.renewals li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.renewals b { display: block; font: 800 24px/1.1 var(--head); text-transform: uppercase; }
+.renewals .choice button { min-width: 44px; padding: 8px 12px; }
+.career-desk .list, .career-desk .bill, .career-desk .renewals { background: rgba(6, 16, 31, 0.72); }
+.list b { white-space: nowrap; }
+.plate { padding: 16px 20px; background: rgba(6, 16, 31, 0.82); }
+@media (max-width: 640px) {
+  .career-desk .list button { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .career-desk .list span { text-align: left; }
+  .plate { padding: 0; background: none; }
+}
+.manager .season { flex-wrap: nowrap; width: 100%; max-width: 480px; }
+.manager .season li { flex: 1 1 0; width: auto; min-width: 0; }
